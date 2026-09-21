@@ -1,0 +1,13 @@
+---
+description: Use Tailwind and shared app-* classes; do not invent feature-prefixed CSS
+globs: **/*.{vue,css}
+alwaysApply: false
+---
+
+# Frontend styling
+
+- Style feature pages with Tailwind utilities, existing `app-*` classes from `resources/css/app.css`, and primitives under `resources/js/components/ui`.
+- Do not invent feature-prefixed CSS classes such as `cashier-action-button`, `cashier-pay-method`, or `is-primary` state hooks in `app.css`.
+- If a visual pattern is reused across pages, promote it to a generic `app-*` class. One-off POS or feature chrome stays as Tailwind on the component.
+- Click actions use `<Button>`, not native `<button>`. Destructive actions use `variant="outline"` with destructive color.
+- The product is light theme only: do not add `dark:` variants on feature pages.

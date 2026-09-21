@@ -1,0 +1,319 @@
+@import 'tailwindcss';
+
+@import 'tw-animate-css';
+@import 'vue-sonner/style.css';
+@import '@vuepic/vue-datepicker/dist/main.css';
+@import './date-picker.css';
+
+@source '../../vendor/laravel/framework/src/Illuminate/Pagination/resources/views/*.blade.php';
+@source '../../storage/framework/views/*.php';
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+    --font-sans:
+        Onest, Inter, ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji',
+        'Segoe UI Emoji', 'Segoe UI Symbol', 'Noto Color Emoji';
+
+    --radius-lg: var(--radius);
+    --radius-md: calc(var(--radius) - 2px);
+    --radius-sm: calc(var(--radius) - 4px);
+
+    --color-background: var(--background);
+    --color-foreground: var(--foreground);
+
+    --color-card: var(--card);
+    --color-card-foreground: var(--card-foreground);
+
+    --color-popover: var(--popover);
+    --color-popover-foreground: var(--popover-foreground);
+
+    --color-primary: var(--primary);
+    --color-primary-foreground: var(--primary-foreground);
+
+    --color-secondary: var(--secondary);
+    --color-secondary-foreground: var(--secondary-foreground);
+
+    --color-muted: var(--muted);
+    --color-muted-foreground: var(--muted-foreground);
+
+    --color-accent: var(--accent);
+    --color-accent-foreground: var(--accent-foreground);
+
+    --color-destructive: var(--destructive);
+    --color-destructive-foreground: var(--destructive-foreground);
+
+    --color-border: var(--border);
+    --color-input: var(--input);
+    --color-ring: var(--ring);
+
+    --color-chart-1: var(--chart-1);
+    --color-chart-2: var(--chart-2);
+    --color-chart-3: var(--chart-3);
+    --color-chart-4: var(--chart-4);
+    --color-chart-5: var(--chart-5);
+
+    --color-sidebar: var(--sidebar-background);
+    --color-sidebar-foreground: var(--sidebar-foreground);
+    --color-sidebar-primary: var(--sidebar-primary);
+    --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+    --color-sidebar-accent: var(--sidebar-accent);
+    --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+    --color-sidebar-border: var(--sidebar-border);
+    --color-sidebar-ring: var(--sidebar-ring);
+
+    --color-brand-emerald: #059669;
+    --color-brand-emerald-dark: #047857;
+    --color-brand-ink: hsl(164 48% 8%);
+}
+
+@media print {
+    @page {
+        size: 80mm auto;
+        margin: 4mm;
+    }
+
+    body * {
+        visibility: hidden !important;
+    }
+
+    .receipt-print,
+    .receipt-print * {
+        visibility: visible !important;
+    }
+
+    .receipt-print {
+        position: absolute !important;
+        inset: 0 auto auto 0 !important;
+        width: 72mm !important;
+        border: 0 !important;
+        border-radius: 0 !important;
+        box-shadow: none !important;
+    }
+}
+
+/*
+  The default border color has changed to `currentColor` in Tailwind CSS v4,
+  so we've added these compatibility styles to make sure everything still
+  looks the same as it did with Tailwind CSS v3.
+
+  If we ever want to remove these styles, we need to add an explicit border
+  color utility to any element that depends on these defaults.
+*/
+@layer base {
+    *,
+    ::after,
+    ::before,
+    ::backdrop,
+    ::file-selector-button {
+        border-color: var(--color-gray-200, currentColor);
+    }
+}
+
+@layer utilities {
+    body,
+    html {
+        --font-sans:
+            Onest, Inter, ui-sans-serif, system-ui, sans-serif,
+            'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol',
+            'Noto Color Emoji';
+    }
+}
+
+:root {
+    --background: hsl(150 20% 98%);
+    --foreground: hsl(164 35% 12%);
+    --card: hsl(0 0% 100%);
+    --card-foreground: hsl(0 0% 3.9%);
+    --popover: hsl(0 0% 100%);
+    --popover-foreground: hsl(0 0% 3.9%);
+    --primary: #059669;
+    --primary-foreground: hsl(0 0% 100%);
+    --secondary: hsl(0 0% 92.1%);
+    --secondary-foreground: hsl(0 0% 9%);
+    --muted: hsl(0 0% 96.1%);
+    --muted-foreground: hsl(0 0% 45.1%);
+    --accent: hsl(152 45% 94%);
+    --accent-foreground: hsl(161 94% 24%);
+    --destructive: hsl(0 84.2% 60.2%);
+    --destructive-foreground: hsl(0 0% 98%);
+    --border: hsl(0 0% 92.8%);
+    --input: hsl(0 0% 89.8%);
+    --ring: #059669;
+    --chart-1: #059669;
+    --chart-2: hsl(142 71% 45%);
+    --chart-3: hsl(197 37% 24%);
+    --chart-4: hsl(43 74% 66%);
+    --chart-5: hsl(27 87% 67%);
+    --radius: 0.5rem;
+    --sidebar-background: hsl(164 48% 8%);
+    --sidebar-foreground: hsl(150 15% 94%);
+    --sidebar-primary: #059669;
+    --sidebar-primary-foreground: hsl(0 0% 100%);
+    --sidebar-accent: hsl(163 38% 15%);
+    --sidebar-accent-foreground: hsl(0 0% 100%);
+    --sidebar-border: hsl(163 30% 18%);
+    --sidebar-ring: #059669;
+    --sidebar: hsl(164 48% 8%);
+}
+
+.dark {
+    --background: hsl(0 0% 3.9%);
+    --foreground: hsl(0 0% 98%);
+    --card: hsl(0 0% 3.9%);
+    --card-foreground: hsl(0 0% 98%);
+    --popover: hsl(0 0% 3.9%);
+    --popover-foreground: hsl(0 0% 98%);
+    --primary: #059669;
+    --primary-foreground: hsl(0 0% 100%);
+    --secondary: hsl(0 0% 14.9%);
+    --secondary-foreground: hsl(0 0% 98%);
+    --muted: hsl(0 0% 16.08%);
+    --muted-foreground: hsl(0 0% 63.9%);
+    --accent: hsl(162 28% 16%);
+    --accent-foreground: hsl(158 64% 64%);
+    --destructive: hsl(0 84% 60%);
+    --destructive-foreground: hsl(0 0% 98%);
+    --border: hsl(0 0% 14.9%);
+    --input: hsl(0 0% 14.9%);
+    --ring: #059669;
+    --chart-1: hsl(160 84% 39%);
+    --chart-2: hsl(160 60% 45%);
+    --chart-3: hsl(30 80% 55%);
+    --chart-4: hsl(280 65% 60%);
+    --chart-5: hsl(340 75% 55%);
+    --sidebar-background: hsl(0 0% 7%);
+    --sidebar-foreground: hsl(0 0% 95.9%);
+    --sidebar-primary: #059669;
+    --sidebar-primary-foreground: hsl(0 0% 100%);
+    --sidebar-accent: hsl(0 0% 15.9%);
+    --sidebar-accent-foreground: hsl(240 4.8% 95.9%);
+    --sidebar-border: hsl(0 0% 15.9%);
+    --sidebar-ring: #059669;
+    --sidebar: hsl(164 35% 7%);
+}
+
+@layer base {
+    * {
+        @apply border-border outline-ring/50;
+    }
+    body {
+        @apply bg-background text-foreground antialiased;
+        background-image: linear-gradient(
+            135deg,
+            hsl(150 20% 98%),
+            hsl(152 35% 97%) 52%,
+            hsl(160 30% 96%)
+        );
+        background-attachment: fixed;
+    }
+    .dark body {
+        background-image: linear-gradient(
+            135deg,
+            hsl(164 32% 5%),
+            hsl(160 20% 7%)
+        );
+    }
+}
+
+@layer components {
+    .app-page {
+        @apply flex min-w-0 flex-1 flex-col gap-6 p-4 sm:p-6 lg:p-8;
+    }
+
+    .app-page-header {
+        @apply flex flex-col gap-2;
+    }
+
+    .app-page-title {
+        @apply text-3xl font-semibold tracking-[-0.035em];
+    }
+
+    .app-card {
+        @apply bg-card rounded-xl border shadow-sm;
+    }
+
+    .app-card-header {
+        @apply border-b px-5 py-4;
+    }
+
+    .app-card-body {
+        @apply p-5;
+    }
+
+    .app-form-stack {
+        @apply flex flex-col gap-5;
+    }
+
+    .app-form-field {
+        @apply flex flex-col gap-2;
+    }
+
+    .app-input-error {
+        @apply mt-2 text-sm text-red-600;
+    }
+
+    .app-form-field > .app-input-error {
+        @apply mt-0;
+    }
+
+    .cashier-header {
+        @apply sticky top-0 z-40 h-16 border-b border-white/10 bg-[#0b1f1a] text-white print:hidden;
+    }
+
+    .cashier-nav-link {
+        @apply relative flex h-16 items-center px-3 text-sm font-medium text-white/50 transition-colors hover:text-white focus-visible:ring-2 focus-visible:ring-emerald-300 focus-visible:outline-none;
+    }
+
+    .cashier-nav-link-active {
+        @apply text-white after:absolute after:inset-x-3 after:bottom-0 after:h-0.5 after:bg-emerald-400;
+    }
+
+    .cashier-meta {
+        @apply hidden h-full items-stretch sm:flex;
+    }
+
+    .cashier-meta-item {
+        @apply flex h-full flex-col justify-center gap-0.5 border-l border-white/10 px-4;
+    }
+
+    .cashier-meta-label {
+        @apply text-[10px] leading-none font-medium tracking-[0.14em] text-white/40 uppercase;
+    }
+
+    .cashier-meta-value {
+        @apply max-w-36 truncate text-[13px] leading-none font-medium text-white;
+    }
+}
+
+[data-sonner-toast][data-type='success'][data-styled='true'] {
+    align-items: flex-start;
+    gap: 0.75rem;
+    padding-block: 0.875rem;
+}
+
+[data-sonner-toast][data-type='success'][data-styled='true'] [data-icon] {
+    width: 2rem;
+    height: 2rem;
+    margin: 0;
+    flex-shrink: 0;
+    justify-content: center;
+    border-radius: 9999px;
+    background: var(--primary);
+    color: var(--primary-foreground);
+    box-shadow: 0 1px 2px rgb(4 120 87 / 18%);
+}
+
+[data-sonner-toast][data-type='success'][data-styled='true'] [data-icon] svg {
+    margin: 0;
+}
+
+[data-sonner-toast][data-type='success'][data-styled='true'] [data-content] {
+    min-width: 0;
+    flex: 1;
+}
+
+[data-sonner-toast][data-type='success'][data-styled='true']
+    [data-description] {
+    color: color-mix(in oklab, var(--success-text) 78%, black);
+}

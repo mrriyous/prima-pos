@@ -1,0 +1,317 @@
+<?php
+
+namespace Tests\Feature\Inventory;
+
+use App\Models\InventoryBalance;
+use App\Models\Product;
+use App\Models\ProductCategory;
+use App\Models\ProductUnit;
+use App\Models\Sale;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Str;
+use Inertia\Testing\AssertableInertia as Assert;
+use Tests\TestCase;
+
+class InventoryCostTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_receiving_stock_updates_moving_average_cost_and_ledger(): void
+    {
+        $user = User::factory()->manager()->create();
+        $product = $this->createProduct(stock: 10, cost: 8000);
+        $unit = $product->units()->where('is_base_unit', true)->firstOrFail();
+
+        $this->actingAs($user)->post(route('inventory.receipts.store'), [
+            'product_unit_id' => $unit->id,
+            'quantity' => 10,
+            'unit_cost' => 10000,
+            'notes' => 'Penerimaan pengujian',
+        ])->assertRedirect(route('inventory.index'));
+
+        $balance = InventoryBalance::query()->where('product_id', $product->id)->firstOrFail();
+        $this->assertSame(20.0, (float) $balance->quantity);
+        $this->assertSame(9000.0, (float) $balance->average_cost);
+        $this->assertSame(180000.0, (float) $balance->stock_value);
+        $this->assertSame(20, $product->refresh()->stock_quantity);
+        $this->assertSame(9000.0, (float) $product->cost_price);
+
+        $this->assertDatabaseHas('inventory_transactions', ['type' => 'stock_receipt', 'notes' => 'Penerimaan pengujian']);
+        $this->assertDatabaseHas('inventory_transaction_lines', [
+            'product_id' => $product->id,
+            'quantity' => 10,
+            'base_quantity' => 10,
+            'unit_cost' => 10000,
+            'total_cost' => 100000,
+            'balance_quantity_after' => 20,
+            'average_cost_after' => 9000,
+        ]);
+    }
+
+    public function test_receiving_a_larger_unit_converts_quantity_and_cost_to_base_unit(): void
+    {
+        $user = User::factory()->manager()->create();
+        $product = $this->createProduct(stock: 0, cost: 0);
+        $carton = ProductUnit::create([
+            'product_id' => $product->id,
+            'name' => 'Karton',
+            'abbreviation' => 'ctn',
+            'conversion_quantity' => 10,
+            'is_base_unit' => false,
+            'is_default_sale_unit' => false,
+            'is_default_purchase_unit' => true,
+            'is_active' => true,
+        ]);
+
+        $this->actingAs($user)->post(route('inventory.receipts.store'), [
+            'product_unit_id' => $carton->id,
+            'quantity' => 2,
+            'unit_cost' => 90000,
+        ])->assertRedirect(route('inventory.index'));
+
+        $balance = InventoryBalance::query()->where('product_id', $product->id)->firstOrFail();
+        $this->assertSame(20.0, (float) $balance->quantity);
+        $this->assertSame(9000.0, (float) $balance->average_cost);
+        $this->assertSame(180000.0, (float) $balance->stock_value);
+        $this->assertDatabaseHas('inventory_transaction_lines', [
+            'product_unit_id' => $carton->id,
+            'quantity' => 2,
+            'base_quantity' => 20,
+            'unit_cost' => 9000,
+        ]);
+    }
+
+    public function test_sale_keeps_cost_and_profit_snapshot_after_mav_changes(): void
+    {
+        $manager = User::factory()->manager()->create();
+        $cashier = User::factory()->create();
+        $product = $this->createProduct(stock: 10, cost: 8000);
+        $unit = $product->units()->where('is_base_unit', true)->firstOrFail();
+
+        $this->actingAs($manager)->post(route('inventory.receipts.store'), [
+            'product_unit_id' => $unit->id,
+            'quantity' => 10,
+            'unit_cost' => 10000,
+        ])->assertRedirect(route('inventory.index'));
+        $this->actingAs($cashier)->postJson(route('store-operations.open'), ['opening_balance' => 100000])->assertOk();
+        $this->actingAs($cashier)->postJson(route('pos.checkout'), [
+            'idempotency_key' => (string) Str::uuid(),
+            'items' => [['product_id' => $product->id, 'product_unit_id' => $unit->id, 'quantity' => 2]],
+            'discount' => 0,
+            'payment_method' => Sale::PAYMENT_CASH,
+            'amount_received' => 30000,
+        ])->assertOk();
+
+        $this->assertDatabaseHas('sale_items', [
+            'product_id' => $product->id,
+            'base_quantity' => 2,
+            'unit_cost' => 9000,
+            'cost_total' => 18000,
+            'gross_profit' => 7000,
+        ]);
+        $balance = InventoryBalance::query()->where('product_id', $product->id)->firstOrFail();
+        $this->assertSame(18.0, (float) $balance->quantity);
+        $this->assertSame(9000.0, (float) $balance->average_cost);
+        $this->assertSame(162000.0, (float) $balance->stock_value);
+    }
+
+    public function test_physical_count_adjusts_stock_value_and_records_the_variance(): void
+    {
+        $manager = User::factory()->manager()->create();
+        $product = $this->createProduct(stock: 10, cost: 8000);
+
+        $this->actingAs($manager)->post(route('inventory.adjustments.store'), [
+            'product_id' => $product->id,
+            'counted_quantity' => 7,
+            'reason' => 'Stok opname bulanan',
+        ])->assertRedirect(route('inventory.index'));
+
+        $balance = InventoryBalance::query()->where('product_id', $product->id)->firstOrFail();
+        $this->assertSame(7.0, (float) $balance->quantity);
+        $this->assertSame(56000.0, (float) $balance->stock_value);
+        $this->assertSame(7, $product->refresh()->stock_quantity);
+        $this->assertDatabaseHas('inventory_transactions', [
+            'type' => 'stock_count',
+            'notes' => 'Stok opname bulanan',
+        ]);
+        $this->assertDatabaseHas('inventory_transaction_lines', [
+            'product_id' => $product->id,
+            'base_quantity' => -3,
+            'total_cost' => -24000,
+            'balance_quantity_after' => 7,
+            'average_cost_after' => 8000,
+        ]);
+        $this->assertDatabaseHas('activity_log', [
+            'description' => 'Stok disesuaikan berdasarkan hitung fisik',
+        ]);
+    }
+
+    public function test_inventory_page_lists_balances_without_unit_barcode_options(): void
+    {
+        $user = User::factory()->manager()->create();
+        $this->createProduct(stock: 10, cost: 8000);
+
+        $this->actingAs($user)->get(route('inventory.index'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('inventory/Index')
+                ->missing('units')
+                ->has('balances.data', 1)
+                ->where('balances.data.0.product', 'Biskuit Kelapa')
+                ->has('balances.data.0.product_option.units')
+                ->has('stats.total_value')
+                ->has('transactions'));
+    }
+
+    public function test_product_search_returns_the_product_not_each_barcode_or_unit(): void
+    {
+        $user = User::factory()->manager()->create();
+        $product = $this->createProduct(stock: 20, cost: 8000);
+        $carton = ProductUnit::create([
+            'product_id' => $product->id,
+            'name' => 'Karton',
+            'abbreviation' => 'ctn',
+            'conversion_quantity' => 10,
+            'is_base_unit' => false,
+            'is_default_sale_unit' => false,
+            'is_default_purchase_unit' => true,
+            'is_active' => true,
+        ]);
+        $cartonBarcode = '8991111222333';
+        $carton->barcodes()->create([
+            'product_id' => $product->id,
+            'barcode' => $cartonBarcode,
+            'barcode_type' => 'ean',
+            'is_primary' => false,
+            'is_active' => true,
+        ]);
+
+        $this->actingAs($user)
+            ->getJson(route('inventory.products.search', ['q' => $cartonBarcode]))
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $product->id)
+            ->assertJsonPath('data.0.name', 'Biskuit Kelapa')
+            ->assertJsonCount(2, 'data.0.units')
+            ->assertJsonMissingPath('data.0.barcode');
+
+        $this->actingAs($user)
+            ->getJson(route('inventory.products.search', ['q' => 'Biskuit']))
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.units.1.name', 'Karton');
+    }
+
+    public function test_issuing_stock_reduces_balance_and_records_the_ledger(): void
+    {
+        $user = User::factory()->manager()->create();
+        $product = $this->createProduct(stock: 20, cost: 8000);
+        $unit = $product->units()->where('is_base_unit', true)->firstOrFail();
+
+        $this->actingAs($user)->post(route('inventory.issues.store'), [
+            'product_unit_id' => $unit->id,
+            'quantity' => 3,
+            'notes' => 'Kemasan rusak saat kirim',
+        ])->assertRedirect(route('inventory.index'));
+
+        $balance = InventoryBalance::query()->where('product_id', $product->id)->firstOrFail();
+        $this->assertSame(17.0, (float) $balance->quantity);
+        $this->assertSame(136000.0, (float) $balance->stock_value);
+        $this->assertSame(17, $product->refresh()->stock_quantity);
+        $this->assertDatabaseHas('inventory_transactions', [
+            'type' => 'stock_issue',
+            'notes' => 'Kemasan rusak saat kirim',
+        ]);
+        $this->assertDatabaseHas('inventory_transaction_lines', [
+            'product_id' => $product->id,
+            'quantity' => -3,
+            'base_quantity' => -3,
+            'total_cost' => -24000,
+            'balance_quantity_after' => 17,
+        ]);
+    }
+
+    public function test_issuing_a_larger_unit_converts_to_base_stock(): void
+    {
+        $user = User::factory()->manager()->create();
+        $product = $this->createProduct(stock: 20, cost: 8000);
+        $carton = ProductUnit::create([
+            'product_id' => $product->id,
+            'name' => 'Karton',
+            'abbreviation' => 'ctn',
+            'conversion_quantity' => 10,
+            'is_base_unit' => false,
+            'is_default_sale_unit' => false,
+            'is_default_purchase_unit' => true,
+            'is_active' => true,
+        ]);
+
+        $this->actingAs($user)->post(route('inventory.issues.store'), [
+            'product_unit_id' => $carton->id,
+            'quantity' => 1,
+            'notes' => 'Pemakaian internal dapur',
+        ])->assertRedirect(route('inventory.index'));
+
+        $balance = InventoryBalance::query()->where('product_id', $product->id)->firstOrFail();
+        $this->assertSame(10.0, (float) $balance->quantity);
+        $this->assertDatabaseHas('inventory_transaction_lines', [
+            'product_unit_id' => $carton->id,
+            'quantity' => -1,
+            'base_quantity' => -10,
+        ]);
+    }
+
+    public function test_issuing_more_than_available_stock_is_rejected(): void
+    {
+        $user = User::factory()->manager()->create();
+        $product = $this->createProduct(stock: 2, cost: 8000);
+        $unit = $product->units()->where('is_base_unit', true)->firstOrFail();
+
+        $this->actingAs($user)->from(route('inventory.index'))->post(route('inventory.issues.store'), [
+            'product_unit_id' => $unit->id,
+            'quantity' => 5,
+            'notes' => 'Koreksi stok rusak',
+        ])->assertRedirect(route('inventory.index'))
+            ->assertSessionHasErrors('quantity');
+
+        $this->assertSame(2.0, (float) InventoryBalance::query()->where('product_id', $product->id)->value('quantity'));
+    }
+
+    public function test_cashiers_cannot_search_or_issue_inventory(): void
+    {
+        $cashier = User::factory()->create();
+        $product = $this->createProduct(stock: 10, cost: 8000);
+        $unit = $product->units()->where('is_base_unit', true)->firstOrFail();
+
+        $this->actingAs($cashier)->getJson(route('inventory.products.search', ['q' => 'Biskuit']))
+            ->assertForbidden();
+        $this->actingAs($cashier)->post(route('inventory.issues.store'), [
+            'product_unit_id' => $unit->id,
+            'quantity' => 1,
+            'notes' => 'Tidak boleh dari kasir',
+        ])->assertForbidden();
+    }
+
+    private function createProduct(int $stock, float $cost): Product
+    {
+        $category = ProductCategory::create([
+            'name' => 'Makanan',
+            'slug' => 'makanan-'.str()->lower(str()->random(6)),
+            'is_active' => true,
+        ]);
+
+        return Product::create([
+            'product_category_id' => $category->id,
+            'name' => 'Biskuit Kelapa',
+            'sku' => 'BSK-'.str()->upper(str()->random(6)),
+            'barcode' => (string) fake()->unique()->numberBetween(1000000000, 9999999999),
+            'unit' => 'pcs',
+            'cost_price' => $cost,
+            'selling_price' => 12500,
+            'stock_quantity' => $stock,
+            'minimum_stock' => 2,
+            'is_active' => true,
+        ]);
+    }
+}

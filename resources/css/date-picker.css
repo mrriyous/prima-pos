@@ -1,0 +1,202 @@
+/* Shared POS date picker. Keep this aligned with the global form primitives. */
+.date-picker-pos.dp__main {
+    width: unset;
+}
+
+.dp-inline-only .dp__input_wrap {
+    display: none !important;
+}
+
+.dp-inline-flush {
+    width: 100%;
+    --dp-menu-min-width: 0;
+}
+
+.dp-inline-flush .dp__menu,
+.dp-inline-flush .dp__menu_inner,
+.dp-inline-flush .dp__instance_calendar,
+.dp-inline-flush .dp__menu_content_wrapper {
+    width: 100% !important;
+    max-width: 100% !important;
+}
+
+.date-picker-pos .dp--highlighted {
+    background-color: color-mix(in srgb, var(--primary) 14%, transparent);
+}
+
+.date-picker-pos .dp__input_wrap {
+    border-radius: var(--radius);
+    transition:
+        box-shadow 0.2s,
+        border-color 0.2s;
+}
+
+.date-picker-pos .dp__input {
+    height: 2.75rem !important;
+    min-height: 2.75rem !important;
+    border: 1px solid var(--input) !important;
+    border-radius: var(--radius) !important;
+    padding: 0.5rem 2.25rem 0.5rem 2.25rem !important;
+    background: var(--card) !important;
+    color: var(--foreground) !important;
+    box-shadow: 0 1px 2px rgb(0 0 0 / 0.05) !important;
+    font-family: var(--font-sans) !important;
+    font-size: 0.875rem !important;
+}
+
+.date-picker-pos .dp__input:hover {
+    border-color: color-mix(
+        in srgb,
+        var(--foreground) 24%,
+        transparent
+    ) !important;
+    box-shadow: 0 4px 8px -3px rgb(0 0 0 / 0.1) !important;
+}
+
+.date-picker-pos .dp__input_focus,
+.date-picker-pos .dp__input:focus {
+    border-color: var(--primary) !important;
+    outline: none !important;
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 18%, transparent) !important;
+}
+
+.date-picker-pos .dp__input::placeholder {
+    color: var(--muted-foreground);
+    opacity: 1;
+}
+.date-picker-pos .dp__input_icon,
+.date-picker-pos .dp--clear-btn {
+    color: var(--muted-foreground) !important;
+}
+.date-picker-pos .dp__input_icon {
+    padding-inline-start: 0.7rem;
+}
+.date-picker-pos .dp--clear-btn {
+    padding-inline-end: 0.55rem;
+}
+
+.dp__theme_light.dp__menu,
+.dp__theme_dark.dp__menu {
+    z-index: 9999;
+    --dp-primary-color: var(--primary);
+    --dp-primary-disabled-color: color-mix(
+        in srgb,
+        var(--primary) 48%,
+        transparent
+    );
+    --dp-primary-text-color: var(--primary-foreground);
+    --dp-border-radius: 0.75rem;
+    --dp-cell-border-radius: 0.5rem;
+    --dp-font-family: var(--font-sans);
+    --dp-font-size: 0.875rem;
+    --dp-cell-size: 2.25rem;
+    --dp-cell-padding: 0.25rem;
+    --dp-month-year-row-height: 2.25rem;
+    --dp-month-year-row-button-size: 2rem;
+    --dp-button-icon-height: 1rem;
+    --dp-menu-padding: 0.75rem 0.5rem;
+    --dp-menu-min-width: 280px;
+    --dp-row-margin: 0.25rem 0;
+    --dp-common-padding: 0.5rem;
+    --dp-highlight-color: color-mix(in srgb, var(--primary) 12%, transparent);
+}
+
+.dp__theme_light.dp__menu {
+    background: var(--card) !important;
+    border: 1px solid var(--border) !important;
+    box-shadow: 0 12px 28px -8px rgb(0 0 0 / 0.2) !important;
+    --dp-text-color: var(--foreground);
+    --dp-hover-color: var(--accent);
+    --dp-hover-text-color: var(--accent-foreground);
+    --dp-border-color: var(--border);
+    --dp-menu-border-color: var(--border);
+    --dp-secondary-color: var(--muted-foreground);
+    --dp-icon-color: var(--muted-foreground);
+}
+
+.dp__theme_dark.dp__menu {
+    background: var(--popover) !important;
+    border: 1px solid var(--border) !important;
+    box-shadow: 0 12px 28px -8px rgb(0 0 0 / 0.5) !important;
+    --dp-text-color: var(--foreground);
+    --dp-hover-color: var(--accent);
+    --dp-hover-text-color: var(--accent-foreground);
+    --dp-border-color: var(--border);
+    --dp-menu-border-color: var(--border);
+    --dp-secondary-color: var(--muted-foreground);
+    --dp-icon-color: var(--muted-foreground);
+}
+
+.dp__theme_light .dp__month_year_row,
+.dp__theme_dark .dp__month_year_row {
+    margin-bottom: 0.5rem;
+    padding: 0 0.25rem;
+}
+
+.dp__theme_light .dp__inner_nav,
+.dp__theme_dark .dp__inner_nav {
+    border-radius: 9999px;
+    transition:
+        background 0.15s,
+        color 0.15s;
+}
+
+.dp__theme_light .dp__inner_nav:hover:not(.dp__inner_nav_disabled),
+.dp__theme_dark .dp__inner_nav:hover:not(.dp__inner_nav_disabled) {
+    background: var(--dp-hover-color) !important;
+    color: var(--primary) !important;
+}
+
+.dp__theme_light .dp__month_year_select,
+.dp__theme_dark .dp__month_year_select {
+    border-radius: 0.5rem;
+    font-size: 0.9375rem;
+    font-weight: 600;
+}
+
+.dp__theme_light .dp__calendar_header_item,
+.dp__theme_dark .dp__calendar_header_item {
+    color: var(--dp-secondary-color);
+    font-size: 0.6875rem;
+    font-weight: 600;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+}
+
+.dp__theme_light .dp__cell_inner,
+.dp__theme_dark .dp__cell_inner {
+    font-size: 0.8125rem;
+    font-weight: 500;
+    transition:
+        background 0.15s,
+        color 0.15s;
+}
+
+.dp__theme_light .dp__active_date.dp__cell_inner,
+.dp__theme_dark .dp__active_date.dp__cell_inner,
+.dp__theme_light .dp__range_start,
+.dp__theme_light .dp__range_end,
+.dp__theme_dark .dp__range_start,
+.dp__theme_dark .dp__range_end {
+    background: var(--primary) !important;
+    color: var(--primary-foreground) !important;
+    font-weight: 600;
+}
+
+.dp__theme_light .dp__today.dp__cell_inner:not(.dp__active_date),
+.dp__theme_dark .dp__today.dp__cell_inner:not(.dp__active_date) {
+    border: 1.5px solid var(--primary) !important;
+}
+
+.dp__theme_light .dp__range_between,
+.dp__theme_dark .dp__range_between {
+    background: color-mix(in srgb, var(--primary) 12%, transparent) !important;
+}
+
+@media (max-width: 639px) {
+    .dp__theme_light.dp__menu,
+    .dp__theme_dark.dp__menu {
+        --dp-cell-size: 2rem;
+        --dp-menu-padding: 0.5rem 0.25rem;
+    }
+}

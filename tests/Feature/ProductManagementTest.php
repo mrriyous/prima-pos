@@ -1,0 +1,221 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Product;
+use App\Models\ProductCategory;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Inertia\Testing\AssertableInertia as Assert;
+use Tests\TestCase;
+
+class ProductManagementTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_manager_can_create_a_category_for_the_product_form(): void
+    {
+        $user = User::factory()->manager()->create();
+
+        $this->actingAs($user)->postJson(route('product-categories.store'), [
+            'name' => 'Perawatan Tubuh',
+            'code' => 'PRW',
+        ])->assertCreated()
+            ->assertJsonPath('category.name', 'Perawatan Tubuh')
+            ->assertJsonPath('category.code', 'PRW');
+
+        $this->assertDatabaseHas('product_categories', [
+            'name' => 'Perawatan Tubuh',
+            'code' => 'PRW',
+            'slug' => 'perawatan-tubuh',
+            'is_active' => true,
+        ]);
+    }
+
+    public function test_category_creation_rejects_duplicate_names(): void
+    {
+        $user = User::factory()->manager()->create();
+        ProductCategory::create([
+            'name' => 'Minuman',
+            'code' => 'MIN',
+            'slug' => 'minuman',
+            'is_active' => true,
+        ]);
+
+        $this->actingAs($user)->postJson(route('product-categories.store'), [
+            'name' => 'Minuman',
+            'code' => 'MNM',
+        ])->assertUnprocessable()->assertJsonValidationErrors('name');
+
+        $this->assertSame(1, ProductCategory::query()->count());
+    }
+
+    public function test_cashier_cannot_create_product_categories(): void
+    {
+        $cashier = User::factory()->create();
+
+        $this->actingAs($cashier)->postJson(route('product-categories.store'), [
+            'name' => 'Rahasia',
+            'code' => 'RAH',
+        ])->assertForbidden();
+    }
+
+    public function test_live_category_code_must_be_unique_but_archived_code_can_be_reused(): void
+    {
+        $user = User::factory()->manager()->create();
+        $archived = ProductCategory::create([
+            'name' => 'Lama',
+            'code' => 'MIN',
+            'slug' => 'lama',
+            'is_active' => true,
+        ]);
+        $archived->delete();
+        ProductCategory::create([
+            'name' => 'Minuman',
+            'code' => 'DRK',
+            'slug' => 'minuman',
+            'is_active' => true,
+        ]);
+
+        $this->actingAs($user)->postJson(route('product-categories.store'), [
+            'name' => 'Snack',
+            'code' => 'DRK',
+        ])->assertUnprocessable()->assertJsonValidationErrors('code');
+
+        $this->actingAs($user)->postJson(route('product-categories.store'), [
+            'name' => 'Minuman Dingin',
+            'code' => 'MIN',
+        ])->assertCreated()->assertJsonPath('category.code', 'MIN');
+    }
+
+    public function test_product_index_searches_and_filters_and_shows_main_barcode_only(): void
+    {
+        $user = User::factory()->manager()->create();
+        $drinks = ProductCategory::create([
+            'name' => 'Minuman',
+            'code' => 'MIN',
+            'slug' => 'minuman',
+            'is_active' => true,
+        ]);
+        $this->actingAs($user)->post(route('products.store'), [
+            ...$this->payload(),
+            'product_category_id' => $drinks->id,
+        ]);
+        $this->actingAs($user)->post(route('products.store'), [
+            ...$this->payload(),
+            'name' => 'Air Mineral',
+            'sku' => 'AIR-001',
+            'units' => [[
+                'name' => 'Pcs',
+                'abbreviation' => 'pcs',
+                'conversion_quantity' => 1,
+                'price' => 3000,
+                'barcode' => '8991001001',
+                'is_base_unit' => true,
+                'is_default_sale_unit' => true,
+                'is_default_purchase_unit' => true,
+            ]],
+        ]);
+
+        $this->actingAs($user)->get(route('products.index'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('products/Index')
+                ->where('products.total', 2)
+                ->where('products.data.0.barcode', '8991001001')
+                ->where('products.data.1.barcode', '8990000000005')
+                ->where('products.data.1.category_code', 'MIN')
+                ->missing('products.data.1.units'));
+
+        $this->actingAs($user)->get(route('products.index', ['search' => '8990000000012']))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('products.total', 1)
+                ->where('products.data.0.sku', 'KOPI-001')
+                ->where('products.data.0.barcode', '8990000000005'));
+
+        $this->actingAs($user)->get(route('products.index', ['category' => $drinks->id]))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page->where('products.total', 1)->where('products.data.0.sku', 'KOPI-001'));
+
+        $this->actingAs($user)->get(route('products.index', ['category' => 'none']))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page->where('products.total', 1)->where('products.data.0.sku', 'AIR-001'));
+    }
+
+    public function test_product_can_be_created_with_multiple_units_prices_and_barcodes(): void
+    {
+        $user = User::factory()->manager()->create();
+
+        $this->actingAs($user)->post(route('products.store'), $this->payload())
+            ->assertRedirect();
+
+        $product = Product::query()->where('sku', 'KOPI-001')->firstOrFail();
+        $this->assertSame(2, $product->units()->count());
+        $this->assertDatabaseHas('product_units', ['product_id' => $product->id, 'name' => 'Dus', 'conversion_quantity' => 12]);
+        $this->assertDatabaseHas('product_barcodes', ['product_id' => $product->id, 'barcode' => '8990000000012']);
+        $this->assertDatabaseHas('product_prices', ['amount' => 54000]);
+        $this->assertDatabaseHas('inventory_balances', ['product_id' => $product->id, 'quantity' => 0]);
+    }
+
+    public function test_product_configuration_can_be_updated_and_removed_units_are_archived(): void
+    {
+        $user = User::factory()->manager()->create();
+        $this->actingAs($user)->post(route('products.store'), $this->payload());
+        $product = Product::query()->where('sku', 'KOPI-001')->firstOrFail();
+        $units = $product->units()->orderBy('id')->get();
+        $payload = $this->payload();
+        $payload['name'] = 'Kopi Susu Premium';
+        $payload['units'] = [[...$payload['units'][0], 'id' => $units[0]->id, 'price' => 6000, 'is_default_purchase_unit' => true]];
+
+        $this->actingAs($user)->put(route('products.update', $product), $payload)->assertSessionHasNoErrors()->assertRedirect();
+
+        $this->assertDatabaseHas('products', ['id' => $product->id, 'name' => 'Kopi Susu Premium', 'selling_price' => 6000]);
+        $this->assertSoftDeleted('product_units', ['id' => $units[1]->id]);
+        $this->assertDatabaseHas('product_prices', ['product_unit_id' => $units[0]->id, 'amount' => 6000]);
+    }
+
+    public function test_archiving_product_removes_it_from_pos_without_removing_history_structures(): void
+    {
+        $user = User::factory()->manager()->create();
+        $this->actingAs($user)->post(route('products.store'), $this->payload());
+        $product = Product::query()->where('sku', 'KOPI-001')->firstOrFail();
+
+        $this->actingAs($user)->delete(route('products.destroy', $product))->assertRedirect(route('products.index'));
+
+        $this->assertSoftDeleted('products', ['id' => $product->id]);
+        $cashier = User::factory()->create();
+        $this->actingAs($cashier)->get(route('pos.index'))->assertInertia(fn (Assert $page) => $page->has('products', 0));
+    }
+
+    public function test_barcodes_can_be_swapped_between_existing_units(): void
+    {
+        $user = User::factory()->manager()->create();
+        $this->actingAs($user)->post(route('products.store'), $this->payload());
+        $product = Product::query()->where('sku', 'KOPI-001')->firstOrFail();
+        $units = $product->units()->orderBy('id')->get();
+        $payload = $this->payload();
+        $payload['units'][0]['id'] = $units[0]->id;
+        $payload['units'][1]['id'] = $units[1]->id;
+        [$payload['units'][0]['barcode'], $payload['units'][1]['barcode']] = [$payload['units'][1]['barcode'], $payload['units'][0]['barcode']];
+
+        $this->actingAs($user)->put(route('products.update', $product), $payload)
+            ->assertSessionHasNoErrors()->assertRedirect();
+
+        $this->assertDatabaseHas('product_barcodes', ['product_unit_id' => $units[0]->id, 'barcode' => '8990000000012']);
+        $this->assertDatabaseHas('product_barcodes', ['product_unit_id' => $units[1]->id, 'barcode' => '8990000000005']);
+    }
+
+    /** @return array<string, mixed> */
+    private function payload(): array
+    {
+        return [
+            'name' => 'Kopi Susu', 'sku' => 'KOPI-001',
+            'minimum_stock' => 5, 'is_active' => true,
+            'units' => [
+                ['name' => 'Pcs', 'abbreviation' => 'pcs', 'conversion_quantity' => 1, 'price' => 5000, 'barcode' => '8990000000005', 'is_base_unit' => true, 'is_default_sale_unit' => true, 'is_default_purchase_unit' => false],
+                ['name' => 'Dus', 'abbreviation' => 'dus', 'conversion_quantity' => 12, 'price' => 54000, 'barcode' => '8990000000012', 'is_base_unit' => false, 'is_default_sale_unit' => false, 'is_default_purchase_unit' => true],
+            ],
+        ];
+    }
+}

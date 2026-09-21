@@ -1,0 +1,371 @@
+<?php
+
+namespace Tests\Feature\Pos;
+
+use App\Models\Product;
+use App\Models\ProductBarcode;
+use App\Models\ProductCategory;
+use App\Models\ProductPrice;
+use App\Models\ProductUnit;
+use App\Models\Sale;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Str;
+use Inertia\Testing\AssertableInertia as Assert;
+use Tests\TestCase;
+
+class CheckoutSaleTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_pos_page_exposes_product_catalog(): void
+    {
+        $user = User::factory()->create();
+        $product = $this->createProduct();
+
+        $this->actingAs($user)->get(route('pos.index'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('pos/Index')
+                ->has('products', 1)
+                ->where('products.0.id', $product->id)
+                ->where('products.0.price_formatted', 'Rp 12.500')
+                ->has('categories', 1)
+                ->where(
+                    'next_invoice_number',
+                    'INV-'.now()->format('ymd').'-0001',
+                ));
+    }
+
+    public function test_pos_page_previews_the_next_invoice_number_without_reserving_it(): void
+    {
+        $user = User::factory()->create();
+        $product = $this->createProduct();
+        $this->actingAs($user)->postJson(route('store-operations.open'), ['opening_balance' => 100000])->assertOk();
+
+        $this->actingAs($user)->get(route('pos.index'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('next_invoice_number', 'INV-'.now()->format('ymd').'-0001'));
+        $this->assertDatabaseCount('invoice_sequences', 0);
+
+        $this->actingAs($user)->postJson(route('pos.checkout'), $this->payload($product))->assertOk();
+
+        $this->actingAs($user)->get(route('pos.index'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('next_invoice_number', 'INV-'.now()->format('ymd').'-0002'));
+        $this->assertDatabaseHas('invoice_sequences', ['current_value' => 1]);
+    }
+
+    public function test_pos_catalog_exposes_each_unit_and_its_alternative_barcodes(): void
+    {
+        $user = User::factory()->create();
+        $product = $this->createProduct();
+        $carton = ProductUnit::create([
+            'product_id' => $product->id,
+            'name' => 'Karton',
+            'abbreviation' => 'ctn',
+            'conversion_quantity' => 5,
+            'is_base_unit' => false,
+            'is_default_sale_unit' => false,
+            'is_default_purchase_unit' => true,
+            'is_active' => true,
+        ]);
+        ProductBarcode::create(['product_id' => $product->id, 'product_unit_id' => $carton->id, 'barcode' => '8991001002', 'barcode_type' => 'ean', 'is_primary' => true, 'is_active' => true]);
+        ProductBarcode::create(['product_id' => $product->id, 'product_unit_id' => $carton->id, 'barcode' => 'ALT-KARTON-01', 'barcode_type' => 'internal', 'is_primary' => false, 'is_active' => true]);
+        ProductPrice::create(['product_unit_id' => $carton->id, 'price_type' => 'retail', 'amount' => 60000, 'is_active' => true]);
+
+        $this->actingAs($user)->get(route('pos.index'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->has('products', 2)
+                ->where('products.1.product_unit_id', $carton->id)
+                ->where('products.1.unit', 'Karton')
+                ->where('products.1.unit_abbreviation', 'ctn')
+                ->where('products.1.conversion_quantity', 5)
+                ->where('products.1.price_formatted', 'Rp 60.000')
+                ->where('products.1.stock_quantity', 2)
+                ->where('products.1.barcodes', ['8991001002', 'ALT-KARTON-01']));
+    }
+
+    public function test_checkout_requires_an_open_shift(): void
+    {
+        $user = User::factory()->create();
+        $product = $this->createProduct();
+
+        $this->actingAs($user)->postJson(route('pos.checkout'), $this->payload($product))
+            ->assertUnprocessable()
+            ->assertJsonValidationErrorFor('shift');
+    }
+
+    public function test_cashier_can_checkout_and_stock_is_reduced(): void
+    {
+        $user = User::factory()->create();
+        $product = $this->createProduct();
+        $this->actingAs($user)->postJson(route('store-operations.open'), ['opening_balance' => 100000])->assertOk();
+
+        $this->actingAs($user)->postJson(route('pos.checkout'), $this->payload($product))
+            ->assertOk()
+            ->assertJsonPath('sale.total', 25000)
+            ->assertJsonPath('sale.change_amount', 5000)
+            ->assertJsonPath('sale.payment_method_label', 'Tunai')
+            ->assertJsonPath('sale.cashier', $user->name)
+            ->assertJsonPath('sale.pos_machine', 'POS1')
+            ->assertJsonPath('sale.items.0.name', 'Biskuit Kelapa')
+            ->assertJsonPath('sale.items.0.quantity', 2);
+
+        $this->assertDatabaseHas('sales', [
+            'status' => Sale::STATUS_COMPLETED,
+            'subtotal' => 25000,
+            'total' => 25000,
+            'payment_method' => Sale::PAYMENT_CASH,
+        ]);
+        $this->assertDatabaseHas('sale_items', [
+            'product_id' => $product->id,
+            'product_sku' => 'BSK-001',
+            'barcode' => '8991001001',
+            'quantity' => 2,
+            'base_quantity' => 2,
+            'unit_price' => 12500,
+            'subtotal' => 25000,
+            'discount_amount' => 0,
+            'net_subtotal' => 25000,
+            'unit_cost' => 9000,
+            'cost_total' => 18000,
+            'gross_profit' => 7000,
+        ]);
+        $this->assertDatabaseHas('inventory_transaction_lines', [
+            'product_id' => $product->id,
+            'base_quantity' => -2,
+            'unit_cost' => 9000,
+            'balance_quantity_after' => 8,
+        ]);
+        $this->assertSame(8, $product->refresh()->stock_quantity);
+        $this->assertDatabaseHas('activity_log', ['description' => 'Penjualan diselesaikan']);
+    }
+
+    public function test_checkout_stores_the_barcode_sent_from_the_cashier(): void
+    {
+        $user = User::factory()->create();
+        $product = $this->createProduct();
+        $this->actingAs($user)->postJson(route('store-operations.open'), ['opening_balance' => 100000])->assertOk();
+        $payload = $this->payload($product);
+        $payload['items'][0]['product_unit_id'] = $product->units()->firstOrFail()->id;
+        $payload['items'][0]['barcode'] = '9920202093';
+
+        $this->actingAs($user)->postJson(route('pos.checkout'), $payload)->assertOk();
+
+        $this->assertDatabaseHas('sale_items', [
+            'product_id' => $product->id,
+            'product_sku' => 'BSK-001',
+            'barcode' => '9920202093',
+            'unit_price' => 12500,
+            'subtotal' => 25000,
+            'discount_amount' => 0,
+            'net_subtotal' => 25000,
+        ]);
+    }
+
+    public function test_checkout_cannot_exceed_available_stock(): void
+    {
+        $user = User::factory()->create();
+        $product = $this->createProduct();
+        $this->actingAs($user)->postJson(route('store-operations.open'), ['opening_balance' => 100000])->assertOk();
+
+        $payload = $this->payload($product);
+        $payload['items'][0]['quantity'] = 11;
+
+        $this->actingAs($user)->postJson(route('pos.checkout'), $payload)
+            ->assertUnprocessable()
+            ->assertJsonValidationErrorFor('items');
+
+        $this->assertSame(10, $product->refresh()->stock_quantity);
+        $this->assertDatabaseCount('sales', 0);
+    }
+
+    public function test_cashier_can_apply_item_and_receipt_discounts(): void
+    {
+        $user = User::factory()->create();
+        $product = $this->createProduct();
+        $this->actingAs($user)->postJson(route('store-operations.open'), ['opening_balance' => 100000])->assertOk();
+        $payload = $this->payload($product);
+        $payload['items'][0]['discount'] = 3000;
+        $payload['items'][0]['discount_percentage'] = 12;
+        $payload['items'][0]['discount_reason'] = 'Kemasan rusak ringan';
+        $payload['discount'] = 2000;
+        $payload['discount_percentage'] = 10;
+        $payload['discount_reason'] = 'Promo akhir pekan';
+
+        $this->actingAs($user)->postJson(route('pos.checkout'), $payload)
+            ->assertOk()
+            ->assertJsonPath('sale.receipt_discount_percentage', 10)
+            ->assertJsonPath('sale.total', 19800)
+            ->assertJsonPath('sale.change_amount', 10200);
+
+        $this->assertDatabaseHas('sales', [
+            'subtotal' => 25000,
+            'discount' => 5200,
+            'item_discount_amount' => 3000,
+            'receipt_discount_amount' => 2200,
+            'receipt_discount_percentage' => 10,
+            'discount_reason' => 'Promo akhir pekan',
+            'total' => 19800,
+        ]);
+        $this->assertDatabaseHas('sale_items', [
+            'product_id' => $product->id,
+            'gross_subtotal' => 25000,
+            'discount_percentage' => 12,
+            'discount_amount' => 3000,
+            'manual_discount_amount' => 3000,
+            'discount_reason' => 'Kemasan rusak ringan',
+            'receipt_discount_amount' => 2200,
+            'total_discount_amount' => 5200,
+            'net_subtotal' => 19800,
+        ]);
+    }
+
+    public function test_discounts_cannot_exceed_their_discountable_amounts(): void
+    {
+        $user = User::factory()->create();
+        $product = $this->createProduct();
+        $this->actingAs($user)->postJson(route('store-operations.open'), ['opening_balance' => 100000])->assertOk();
+
+        $payload = $this->payload($product);
+        $payload['items'][0]['discount'] = 25001;
+        $payload['items'][0]['discount_reason'] = 'Diskon item manual';
+        $this->actingAs($user)->postJson(route('pos.checkout'), $payload)
+            ->assertUnprocessable()
+            ->assertJsonValidationErrorFor('items.0.discount');
+
+        $payload = $this->payload($product);
+        $payload['items'][0]['discount'] = 5000;
+        $payload['items'][0]['discount_reason'] = 'Diskon item manual';
+        $payload['discount'] = 20001;
+        $payload['discount_reason'] = 'Diskon struk manual';
+        $this->actingAs($user)->postJson(route('pos.checkout'), $payload)
+            ->assertUnprocessable()
+            ->assertJsonValidationErrorFor('discount');
+
+        $this->assertDatabaseCount('sales', 0);
+    }
+
+    public function test_discount_reasons_are_optional(): void
+    {
+        $user = User::factory()->create();
+        $product = $this->createProduct();
+        $this->actingAs($user)->postJson(route('store-operations.open'), ['opening_balance' => 100000])->assertOk();
+        $payload = $this->payload($product);
+        $payload['items'][0]['discount'] = 1000;
+        $payload['items'][0]['discount_reason'] = null;
+        $payload['discount'] = 500;
+        $payload['discount_reason'] = null;
+
+        $this->actingAs($user)->postJson(route('pos.checkout'), $payload)
+            ->assertOk();
+
+        $this->assertDatabaseHas('sales', [
+            'receipt_discount_amount' => 500,
+            'receipt_discount_percentage' => null,
+            'discount_reason' => null,
+        ]);
+        $this->assertDatabaseHas('sale_items', [
+            'product_id' => $product->id,
+            'discount_percentage' => null,
+            'discount_amount' => 1000,
+            'manual_discount_amount' => 1000,
+            'total_discount_amount' => 1500,
+            'discount_reason' => null,
+        ]);
+    }
+
+    public function test_manager_cannot_operate_the_pos(): void
+    {
+        $manager = User::factory()->manager()->create();
+        $product = $this->createProduct();
+
+        $this->actingAs($manager)->get(route('pos.index'))->assertForbidden();
+        $this->actingAs($manager)->postJson(route('pos.checkout'), $this->payload($product))->assertForbidden();
+        $this->assertDatabaseCount('sales', 0);
+    }
+
+    public function test_non_cash_payment_requires_and_stores_a_reference(): void
+    {
+        $user = User::factory()->create();
+        $product = $this->createProduct();
+        $this->actingAs($user)->postJson(route('store-operations.open'), ['opening_balance' => 100000])->assertOk();
+        $payload = $this->payload($product);
+        $payload['payment_method'] = Sale::PAYMENT_QRIS;
+        $payload['amount_received'] = 0;
+
+        $this->actingAs($user)->postJson(route('pos.checkout'), $payload)
+            ->assertUnprocessable()
+            ->assertJsonValidationErrorFor('payment_reference');
+
+        $payload['payment_reference'] = 'QRIS-20260916-001';
+        $this->actingAs($user)->postJson(route('pos.checkout'), $payload)->assertOk();
+
+        $this->assertDatabaseHas('sales', [
+            'payment_method' => Sale::PAYMENT_QRIS,
+            'payment_reference' => 'QRIS-20260916-001',
+            'amount_paid' => 25000,
+        ]);
+    }
+
+    public function test_active_shift_summary_includes_cash_sales(): void
+    {
+        $cashier = User::factory()->create();
+        $manager = User::factory()->manager()->create();
+        $product = $this->createProduct();
+        $this->actingAs($cashier)->postJson(route('store-operations.open'), ['opening_balance' => 100000])->assertOk();
+        $this->actingAs($cashier)->postJson(route('pos.checkout'), $this->payload($product))->assertOk();
+
+        $this->actingAs($manager)->get(route('dashboard'))
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('activeShift.cashier_name', $cashier->name)
+                ->where('activeShift.expected_balance_formatted', 'Rp 125.000'));
+
+        $this->actingAs($cashier)->postJson(route('store-operations.close'), [
+            'closing_counted_balance' => 125000,
+            'closing_notes' => 'Sesuai.',
+        ])->assertOk();
+
+        $this->assertDatabaseHas('cashier_shifts', [
+            'expected_closing_balance' => 125000,
+            'difference' => 0,
+        ]);
+    }
+
+    private function createProduct(): Product
+    {
+        $category = ProductCategory::create(['name' => 'Makanan', 'slug' => 'makanan', 'is_active' => true]);
+
+        return Product::create([
+            'product_category_id' => $category->id,
+            'name' => 'Biskuit Kelapa',
+            'sku' => 'BSK-001',
+            'barcode' => '8991001001',
+            'unit' => 'pcs',
+            'cost_price' => 9000,
+            'selling_price' => 12500,
+            'stock_quantity' => 10,
+            'minimum_stock' => 2,
+            'is_active' => true,
+        ]);
+    }
+
+    /** @return array<string, mixed> */
+    private function payload(Product $product): array
+    {
+        return [
+            'idempotency_key' => (string) Str::uuid(),
+            'items' => [['product_id' => $product->id, 'quantity' => 2]],
+            'discount' => 0,
+            'discount_percentage' => null,
+            'discount_reason' => null,
+            'payment_method' => Sale::PAYMENT_CASH,
+            'payment_reference' => null,
+            'amount_received' => 30000,
+        ];
+    }
+}

@@ -1,0 +1,93 @@
+<?php
+
+namespace App\Models;
+
+use App\Traits\AppActivityLog;
+use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\SoftDeletes;
+
+/** @property int $id @property string $name @property string $sku @property string|null $barcode @property string $unit @property string $cost_price @property string $selling_price @property int $stock_quantity @property string $minimum_stock @property int|null $product_category_id @property ProductCategory|null $category @property \Illuminate\Database\Eloquent\Collection<int, ProductUnit> $units @property \Illuminate\Database\Eloquent\Collection<int, InventoryBalance> $inventoryBalances */
+#[Fillable([
+    'product_category_id', 'name', 'sku', 'barcode', 'unit', 'cost_price',
+    'selling_price', 'stock_quantity', 'minimum_stock', 'is_active',
+])]
+class Product extends Model
+{
+    use AppActivityLog, SoftDeletes;
+
+    protected static function booted(): void
+    {
+        static::created(function (Product $product): void {
+            $unit = $product->units()->create([
+                'name' => $product->unit,
+                'abbreviation' => $product->unit,
+                'conversion_quantity' => 1,
+                'is_base_unit' => true,
+                'is_default_sale_unit' => true,
+                'is_default_purchase_unit' => true,
+                'is_active' => true,
+            ]);
+            if ($product->barcode) {
+                $unit->barcodes()->create(['product_id' => $product->id, 'barcode' => $product->barcode, 'barcode_type' => 'ean', 'is_primary' => true, 'is_active' => true]);
+            }
+            $unit->prices()->create(['price_type' => 'retail', 'amount' => $product->selling_price, 'is_active' => true]);
+            $location = InventoryLocation::query()->where('is_default', true)->first();
+            if ($location) {
+                $product->inventoryBalances()->create(['inventory_location_id' => $location->id, 'quantity' => $product->stock_quantity, 'average_cost' => $product->cost_price, 'stock_value' => (float) $product->stock_quantity * (float) $product->cost_price]);
+            }
+        });
+    }
+
+    protected function casts(): array
+    {
+        return [
+            'cost_price' => 'decimal:2',
+            'selling_price' => 'decimal:2',
+            'stock_quantity' => 'integer',
+            'minimum_stock' => 'integer',
+            'is_active' => 'boolean',
+        ];
+    }
+
+    /** @return BelongsTo<ProductCategory, $this> */
+    public function category(): BelongsTo
+    {
+        return $this->belongsTo(ProductCategory::class, 'product_category_id');
+    }
+
+    /** @return HasMany<ProductUnit, $this> */
+    public function units(): HasMany
+    {
+        return $this->hasMany(ProductUnit::class);
+    }
+
+    /** @return HasMany<ProductBarcode, $this> */
+    public function barcodes(): HasMany
+    {
+        return $this->hasMany(ProductBarcode::class);
+    }
+
+    /** @return HasMany<InventoryBalance, $this> */
+    public function inventoryBalances(): HasMany
+    {
+        return $this->hasMany(InventoryBalance::class);
+    }
+
+    public function getPriceFormattedAttribute(): string
+    {
+        return CashierShift::formatRupiah($this->selling_price);
+    }
+
+    public function getStockLabelAttribute(): string
+    {
+        return $this->stock_quantity.' '.$this->unit;
+    }
+
+    public function getIsLowStockAttribute(): bool
+    {
+        return $this->stock_quantity <= $this->minimum_stock;
+    }
+}

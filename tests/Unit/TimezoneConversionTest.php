@@ -1,0 +1,45 @@
+<?php
+
+namespace Tests\Unit;
+
+use App\Services\TimezoneService;
+use Illuminate\Support\Facades\Session;
+use Tests\TestCase;
+
+class TimezoneConversionTest extends TestCase
+{
+    public function test_utc_datetime_is_shifted_by_offset_minutes_without_changing_timezone(): void
+    {
+        $service = new TimezoneService;
+
+        $this->assertSame(
+            '2026-09-20 00:30:00',
+            $service->convertToLocalTime('2026-09-19 17:30:00', 420),
+        );
+        $this->assertSame(
+            '00:30',
+            $service->convertToLocalTime('2026-09-19 17:30:00', 420, 'H:i'),
+        );
+    }
+
+    public function test_local_calendar_day_maps_to_utc_range_for_utc_plus_seven(): void
+    {
+        $service = new TimezoneService;
+        [$start, $end] = $service->localDayToUtcRange('2026-09-20');
+
+        $this->assertSame('2026-09-19 17:00:00', $start->format('Y-m-d H:i:s'));
+        $this->assertSame('2026-09-20 16:59:59', $end->format('Y-m-d H:i:s'));
+    }
+
+    public function test_session_offset_overrides_default_utc_plus_seven(): void
+    {
+        Session::put('business_timezone_offset', 0);
+        $service = new TimezoneService;
+
+        $this->assertSame(0, $service->getCurrentBusinessTimeoffset());
+        $this->assertSame(
+            '2026-09-19 17:30:00',
+            $service->convertToLocalTime('2026-09-19 17:30:00', $service->getCurrentBusinessTimeoffset()),
+        );
+    }
+}

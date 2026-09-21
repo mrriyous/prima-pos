@@ -1,0 +1,43 @@
+<?php
+
+namespace App\Http\Middleware;
+
+use App\Models\CashierApiSession;
+use App\Models\PosMachine;
+use App\Models\User;
+use Closure;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Symfony\Component\HttpFoundation\Response;
+
+class AuthenticateCashierApiSession
+{
+    /** @param Closure(Request): Response $next */
+    public function handle(Request $request, Closure $next): Response
+    {
+        $plainToken = trim((string) $request->bearerToken());
+        $machine = $request->attributes->get('pos_machine');
+        $session = $plainToken === '' ? null : CashierApiSession::query()
+            ->with('cashier')
+            ->where('token_hash', hash('sha256', $plainToken))
+            ->whereNull('revoked_at')
+            ->where('expires_at', '>', now())
+            ->first();
+
+        $user = $session?->cashier;
+        if (! $session || ! $machine instanceof PosMachine
+            || (int) $session->pos_machine_id !== (int) $machine->id
+            || ! $user instanceof User || ! $user->is_active || $user->role !== User::ROLE_CASHIER) {
+            return new JsonResponse(['message' => 'Sesi kasir tidak valid atau sudah berakhir.'], 401);
+        }
+
+        $request->setUserResolver(fn (): User => $user);
+        $request->attributes->set('cashier_api_session', $session);
+
+        if ($session->last_used_at === null || $session->last_used_at->lt(now()->subMinutes(5))) {
+            $session->forceFill(['last_used_at' => now()])->saveQuietly();
+        }
+
+        return $next($request);
+    }
+}
