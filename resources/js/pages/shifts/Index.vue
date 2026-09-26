@@ -23,6 +23,14 @@ type ShiftRow = {
     expected_balance_formatted: string;
     closing_counted_balance_formatted: string | null;
     difference_formatted: string | null;
+    payment_totals: Array<{
+        code: string;
+        name: string;
+        sale_count: number;
+        total: number;
+        total_formatted: string;
+        affects_cash_drawer: boolean;
+    }>;
 };
 type SaleRow = {
     id: number;
@@ -159,6 +167,32 @@ defineOptions({
                 Hitung tutup
                 {{ selected.closing_counted_balance_formatted }} · selisih
                 {{ selected.difference_formatted }}
+            </div>
+            <div
+                v-if="selected.payment_totals?.length"
+                class="border-t px-5 py-4"
+            >
+                <p class="text-sm font-medium">Penyelesaian metode bayar</p>
+                <div class="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                    <div
+                        v-for="method in selected.payment_totals"
+                        :key="method.code"
+                        class="rounded-xl border px-4 py-3"
+                    >
+                        <p class="text-muted-foreground text-xs font-medium">
+                            {{ method.name }}
+                            <span v-if="method.affects_cash_drawer">
+                                · kas
+                            </span>
+                        </p>
+                        <p class="mt-1 text-lg font-semibold tabular-nums">
+                            {{ method.total_formatted }}
+                        </p>
+                        <p class="text-muted-foreground mt-1 text-xs">
+                            {{ method.sale_count }} transaksi
+                        </p>
+                    </div>
+                </div>
             </div>
         </section>
 

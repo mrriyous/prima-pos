@@ -35,6 +35,7 @@ class SaleResource extends JsonResource
             'payment_method' => $this->payment_method,
             'payment_method_label' => $this->payment_label,
             'payment_reference' => $this->payment_reference,
+            'payment_fields' => $this->resource->paymentFieldEntries(),
             'items' => $this->items->map(fn (SaleItem $item): array => [
                 'name' => $item->product_name,
                 'barcode' => $item->barcode,

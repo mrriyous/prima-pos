@@ -1,0 +1,139 @@
+<?php
+
+namespace App\Models;
+
+use App\Traits\AppActivityLog;
+use App\Traits\BelongsToBusiness;
+use App\Traits\BelongsToLocation;
+use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\MorphMany;
+use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Carbon;
+
+/**
+ * @property int $id
+ * @property string $number
+ * @property int|null $branch_id
+ * @property Carbon $received_at
+ * @property string $reason
+ * @property string|null $notes
+ * @property string $status
+ * @property Carbon|null $completed_at
+ * @property int|null $completed_by
+ * @property int $created_by
+ * @property Collection<int, StockReceivingItem> $items
+ */
+#[Fillable([
+    'number',
+    'business_id',
+    'location_id',
+    'branch_id',
+    'received_at',
+    'reason',
+    'notes',
+    'status',
+    'completed_at',
+    'completed_by',
+    'created_by',
+])]
+class StockReceiving extends Model
+{
+    use AppActivityLog, BelongsToBusiness, BelongsToLocation, SoftDeletes;
+
+    public const STATUS_DRAFT = 'draft';
+
+    public const STATUS_COMPLETED = 'completed';
+
+    public const REASON_SUPPLIER_PURCHASE = 'supplier_purchase';
+
+    public const REASON_OPENING_STOCK = 'opening_stock';
+
+    public const REASON_CUSTOMER_RETURN = 'customer_return';
+
+    public const REASON_BONUS = 'bonus';
+
+    public const REASON_STOCK_CORRECTION = 'stock_correction';
+
+    public const REASON_OTHER = 'other';
+
+    /** @return list<string> */
+    public static function reasons(): array
+    {
+        return [
+            self::REASON_SUPPLIER_PURCHASE,
+            self::REASON_OPENING_STOCK,
+            self::REASON_CUSTOMER_RETURN,
+            self::REASON_BONUS,
+            self::REASON_STOCK_CORRECTION,
+            self::REASON_OTHER,
+        ];
+    }
+
+    public static function reasonLabel(string $reason): string
+    {
+        return match ($reason) {
+            self::REASON_SUPPLIER_PURCHASE => 'Pembelian dari supplier',
+            self::REASON_OPENING_STOCK => 'Stok awal',
+            self::REASON_CUSTOMER_RETURN => 'Retur pelanggan',
+            self::REASON_BONUS => 'Bonus barang',
+            self::REASON_STOCK_CORRECTION => 'Koreksi stok',
+            self::REASON_OTHER => 'Lainnya',
+            default => $reason,
+        };
+    }
+
+    public static function statusLabel(string $status): string
+    {
+        return match ($status) {
+            self::STATUS_DRAFT => 'Draft',
+            self::STATUS_COMPLETED => 'Selesai',
+            default => $status,
+        };
+    }
+
+    protected function casts(): array
+    {
+        return [
+            'received_at' => 'datetime',
+            'completed_at' => 'datetime',
+        ];
+    }
+
+    public function isDraft(): bool
+    {
+        return $this->status === self::STATUS_DRAFT;
+    }
+
+    public function isCompleted(): bool
+    {
+        return $this->status === self::STATUS_COMPLETED;
+    }
+
+    /** @return BelongsTo<User, $this> */
+    public function creator(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'created_by');
+    }
+
+    /** @return BelongsTo<User, $this> */
+    public function completedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'completed_by');
+    }
+
+    /** @return HasMany<StockReceivingItem, $this> */
+    public function items(): HasMany
+    {
+        return $this->hasMany(StockReceivingItem::class);
+    }
+
+    /** @return MorphMany<InventoryTransaction, $this> */
+    public function inventoryTransactions(): MorphMany
+    {
+        return $this->morphMany(InventoryTransaction::class, 'reference');
+    }
+}

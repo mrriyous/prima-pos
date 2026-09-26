@@ -46,7 +46,7 @@ type UnitRow = {
     unit_name: string;
     unit_abbreviation: string;
     barcode: string | null;
-    sale_price: number;
+    sale_price: number | null;
 };
 type SelectedUnit = UnitRow & { quantity: number };
 type BatchItem = {
@@ -221,7 +221,11 @@ watch(
     },
 );
 
-function formatCurrency(value: number): string {
+function formatCurrency(value: number | null): string {
+    if (value === null) {
+        return '—';
+    }
+
     return new Intl.NumberFormat('id-ID', {
         style: 'currency',
         currency: 'IDR',
@@ -481,7 +485,11 @@ function isNextLink(label: string): boolean {
                             />
                         </div>
                     </form>
-                    <Button type="button" @click="applyFilters">Cari</Button>
+                    <div class="app-filter-actions">
+                        <Button type="button" size="field" @click="applyFilters"
+                            >Cari</Button
+                        >
+                    </div>
                 </div>
             </section>
 
@@ -883,7 +891,9 @@ function isNextLink(label: string): boolean {
                             :options="historyTypeOptions"
                         />
                     </div>
-                    <Button type="submit">Cari</Button>
+                    <div class="app-filter-actions">
+                        <Button type="submit" size="field">Cari</Button>
+                    </div>
                 </form>
             </section>
 

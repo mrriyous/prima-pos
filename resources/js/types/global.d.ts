@@ -17,6 +17,26 @@ declare module '@inertiajs/core' {
     export interface InertiaConfig {
         sharedPageProps: {
             name: string;
+            business: {
+                name: string;
+                address: string | null;
+                phone: string | null;
+                location_code: string;
+                receipt_footer: string | null;
+            };
+            saas: {
+                business: { id: number; name: string; slug: string };
+                location: { id: number; name: string; code: string } | null;
+                subscription: {
+                    status: 'trialing' | 'active' | 'past_due' | 'expired';
+                    seat_quantity: number;
+                    active_seats: number;
+                    price_per_seat: number;
+                    trial_ends_at: string | null;
+                    current_period_ends_at: string | null;
+                    permits_pos_operations: boolean;
+                };
+            } | null;
             auth: Auth;
             activeShift: {
                 id: number;

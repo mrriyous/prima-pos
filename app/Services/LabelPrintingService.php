@@ -38,6 +38,8 @@ class LabelPrintingService
             $template = self::TEMPLATES[$data['template']];
             $totalLabels = collect($data['items'])->sum('quantity');
             $batch = LabelPrintBatch::create([
+                'business_id' => $user->business_id,
+                'location_id' => $user->location_id,
                 'created_by' => $user->id,
                 'label_type' => $data['label_type'],
                 'template' => $data['template'],
@@ -62,6 +64,11 @@ class LabelPrintingService
                     ]);
                 }
                 $price = $unit->activeRetailPrice();
+                if ($price === null) {
+                    throw ValidationException::withMessages([
+                        'items' => "Harga jual untuk {$unit->product->name} ({$unit->abbreviation}) belum diatur.",
+                    ]);
+                }
                 $batch->items()->create([
                     'product_id' => $unit->product_id,
                     'product_unit_id' => $unit->id,
@@ -71,7 +78,7 @@ class LabelPrintingService
                     'sku' => $unit->product->sku,
                     'barcode' => $barcode?->barcode,
                     'barcode_symbology' => $barcode ? 'code128' : null,
-                    'sale_price' => (float) ($price ? $price->amount : $unit->product->selling_price),
+                    'sale_price' => (float) $price->amount,
                     'quantity' => (int) $item['quantity'],
                 ]);
             }
@@ -90,6 +97,8 @@ class LabelPrintingService
         return DB::transaction(function () use ($user, $original): LabelPrintBatch {
             $original->load('items');
             $batch = LabelPrintBatch::create([
+                'business_id' => $user->business_id,
+                'location_id' => $user->location_id,
                 'created_by' => $user->id,
                 'reprint_of_id' => $original->id,
                 'label_type' => $original->label_type,

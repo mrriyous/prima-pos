@@ -3,6 +3,8 @@
 namespace App\Models;
 
 use App\Traits\AppActivityLog;
+use App\Traits\BelongsToBusiness;
+use App\Traits\BelongsToLocation;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Model;
@@ -20,11 +22,11 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $revoked_at
  * @property User $cashier
  */
-#[Fillable(['user_id', 'pos_machine_id', 'token_hash', 'expires_at', 'last_used_at', 'revoked_at'])]
+#[Fillable(['business_id', 'location_id', 'user_id', 'pos_machine_id', 'token_hash', 'expires_at', 'last_used_at', 'revoked_at'])]
 #[Hidden(['token_hash'])]
 class CashierApiSession extends Model
 {
-    use AppActivityLog, SoftDeletes;
+    use AppActivityLog, BelongsToBusiness, BelongsToLocation, SoftDeletes;
 
     protected function casts(): array
     {

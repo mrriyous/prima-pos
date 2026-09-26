@@ -3,6 +3,8 @@
 namespace App\Models;
 
 use App\Traits\AppActivityLog;
+use App\Traits\BelongsToBusiness;
+use App\Traits\BelongsToLocation;
 use App\Traits\HasTimezoneConversion;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Collection;
@@ -14,6 +16,7 @@ use Illuminate\Support\Carbon;
 
 /**
  * @property int $id
+ * @property string $receipt_number
  * @property string $type
  * @property string $refund_method
  * @property string $total_amount
@@ -22,10 +25,10 @@ use Illuminate\Support\Carbon;
  * @property User $processor
  * @property Collection<int, SaleReturnItem> $items
  */
-#[Fillable(['sale_id', 'cashier_shift_id', 'user_id', 'type', 'refund_method', 'total_amount', 'reason', 'processed_at'])]
+#[Fillable(['business_id', 'location_id', 'receipt_number', 'sale_id', 'cashier_shift_id', 'user_id', 'type', 'refund_method', 'total_amount', 'reason', 'processed_at'])]
 class SaleReturn extends Model
 {
-    use AppActivityLog, HasTimezoneConversion, SoftDeletes;
+    use AppActivityLog, BelongsToBusiness, BelongsToLocation, HasTimezoneConversion, SoftDeletes;
 
     public const TYPE_RETURN = 'return';
 

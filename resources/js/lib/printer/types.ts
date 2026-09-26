@@ -31,6 +31,7 @@ export type ReceiptSale = {
     pos_machine: string;
     payment_method_label: string;
     payment_reference: string | null;
+    payment_fields?: Array<{ key: string; label: string; value: string }>;
     subtotal_formatted: string;
     discount: number;
     discount_formatted: string;

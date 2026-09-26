@@ -24,6 +24,8 @@ class CashierApiSessionService
 
             $plainToken = 'pps_'.Str::random(64);
             $session = CashierApiSession::create([
+                'business_id' => $machine->business_id,
+                'location_id' => $machine->location_id,
                 'user_id' => $user->id,
                 'pos_machine_id' => $machine->id,
                 'token_hash' => hash('sha256', $plainToken),

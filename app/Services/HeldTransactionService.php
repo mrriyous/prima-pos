@@ -37,6 +37,8 @@ class HeldTransactionService
             $state = $this->canonicalState($draft);
 
             $heldTransaction = HeldTransaction::create([
+                'business_id' => $machine->business_id,
+                'location_id' => $machine->location_id,
                 'pos_machine_id' => $machine->id,
                 'cashier_shift_id' => $shift->id,
                 'held_by_user_id' => $user->id,
@@ -117,7 +119,10 @@ class HeldTransactionService
             }
 
             $activePrice = $unit->activeRetailPrice();
-            $price = (float) ($activePrice?->amount ?? $unit->product->selling_price);
+            if ($activePrice === null) {
+                throw ValidationException::withMessages(['items' => 'Harga jual satuan tidak tersedia.']);
+            }
+            $price = (float) $activePrice->amount;
 
             return [
                 'product_id' => $unit->product_id,

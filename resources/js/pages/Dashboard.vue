@@ -8,7 +8,6 @@ import {
     Clock3,
     PackageCheck,
     ReceiptText,
-    ShoppingCart,
     TrendingUp,
 } from '@lucide/vue';
 import { computed, ref } from 'vue';
@@ -62,11 +61,9 @@ const props = defineProps<{
     shiftSales: RecentSale[];
 }>();
 const page = usePage();
+const storeName = computed(() => page.props.business?.name ?? 'Toko Utama');
 const firstName = computed(
     () => String(page.props.auth.user?.name ?? 'Pengguna').split(' ')[0],
-);
-const canUsePos = computed(() =>
-    page.props.auth.permissions.includes('pos.use'),
 );
 const canSuperviseShifts = computed(() =>
     page.props.auth.permissions.includes('shifts.supervise'),
@@ -119,7 +116,7 @@ defineOptions({
         >
             <div>
                 <p class="text-muted-foreground text-sm">
-                    Hari ini di Toko Utama
+                    Hari ini di {{ storeName }}
                 </p>
                 <h1 class="app-page-title mt-1">
                     Selamat datang, {{ firstName }}.
@@ -128,11 +125,6 @@ defineOptions({
                     Ringkasan toko dari transaksi dan stok yang tercatat.
                 </p>
             </div>
-            <Button v-if="canUsePos" as-child>
-                <Link href="/pos"
-                    ><ShoppingCart class="size-4" /> Buka kasir</Link
-                >
-            </Button>
         </header>
 
         <section v-if="canSuperviseShifts" class="app-card overflow-hidden">

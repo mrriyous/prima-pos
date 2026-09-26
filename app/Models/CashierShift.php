@@ -3,6 +3,8 @@
 namespace App\Models;
 
 use App\Traits\AppActivityLog;
+use App\Traits\BelongsToBusiness;
+use App\Traits\BelongsToLocation;
 use App\Traits\HasTimezoneConversion;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Builder;
@@ -39,13 +41,13 @@ use Illuminate\Support\Carbon;
  * @property float $expected_balance
  */
 #[Fillable([
-    'pos_machine_id', 'user_id', 'status', 'active_machine_key', 'opening_balance', 'opened_at',
+    'business_id', 'location_id', 'pos_machine_id', 'user_id', 'status', 'active_machine_key', 'opening_balance', 'opened_at',
     'closing_counted_balance', 'expected_closing_balance', 'difference',
     'closing_notes', 'closed_at',
 ])]
 class CashierShift extends Model
 {
-    use AppActivityLog, HasTimezoneConversion, SoftDeletes;
+    use AppActivityLog, BelongsToBusiness, BelongsToLocation, HasTimezoneConversion, SoftDeletes;
 
     public const STATUS_OPEN = 'open';
 

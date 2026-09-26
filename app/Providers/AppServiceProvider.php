@@ -7,6 +7,7 @@ use App\Models\User;
 use App\Services\CashierSessionService;
 use App\Services\TimezoneService;
 use App\Support\Access;
+use App\Support\TenantContext;
 use Carbon\CarbonImmutable;
 use Illuminate\Auth\Events\Login;
 use Illuminate\Auth\Events\Logout;
@@ -25,6 +26,7 @@ class AppServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->app->singleton(TimezoneService::class, fn (): TimezoneService => new TimezoneService);
+        $this->app->scoped(TenantContext::class, fn (): TenantContext => new TenantContext);
     }
 
     /**

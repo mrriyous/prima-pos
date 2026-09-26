@@ -8,6 +8,7 @@ use App\Models\InventoryTransaction;
 use App\Models\Product;
 use App\Models\ProductUnit;
 use App\Models\User;
+use App\Support\TenantContext;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -16,7 +17,13 @@ class InventoryService
 {
     public function defaultLocation(): InventoryLocation
     {
-        return InventoryLocation::query()->where('is_default', true)->where('is_active', true)->firstOrFail();
+        $query = InventoryLocation::query()->where('is_active', true);
+        $locationId = app(TenantContext::class)->locationId();
+        if ($locationId !== null) {
+            $query->where('location_id', $locationId);
+        }
+
+        return $query->orderByDesc('is_default')->firstOrFail();
     }
 
     public function receive(User $user, Product $product, ProductUnit $unit, float $quantity, float $unitCost, string $type = 'purchase_receipt', ?string $notes = null, ?Model $reference = null): InventoryTransaction
@@ -42,13 +49,13 @@ class InventoryService
     }
 
     /** @return array{transaction: InventoryTransaction, unit_cost: float, total_cost: float, base_quantity: float} */
-    public function issue(User $user, Product $product, ProductUnit $unit, float $quantity, string $type = 'sale', ?string $notes = null, ?Model $reference = null, string $quantityErrorKey = 'items'): array
+    public function issue(User $user, Product $product, ProductUnit $unit, float $quantity, string $type = 'sale', ?string $notes = null, ?Model $reference = null, string $quantityErrorKey = 'items', bool $allowNegative = false): array
     {
-        return DB::transaction(function () use ($user, $product, $unit, $quantity, $type, $notes, $reference, $quantityErrorKey) {
+        return DB::transaction(function () use ($user, $product, $unit, $quantity, $type, $notes, $reference, $quantityErrorKey, $allowNegative) {
             $location = $this->defaultLocation();
             $balance = $this->lockedBalance($product, $location);
             $baseQuantity = round($quantity * (float) $unit->conversion_quantity, 4);
-            if ((float) $balance->quantity < $baseQuantity) {
+            if (! $allowNegative && (float) $balance->quantity < $baseQuantity) {
                 throw ValidationException::withMessages([$quantityErrorKey => "Stok {$product->name} tidak mencukupi."]);
             }
             $unitCost = (float) $balance->average_cost;
@@ -161,7 +168,7 @@ class InventoryService
 
     private function transaction(User $user, string $type, ?int $source, ?int $destination, ?string $notes, ?Model $reference): InventoryTransaction
     {
-        return InventoryTransaction::create(['transaction_number' => 'STK-'.now()->format('ymdHis').'-'.str()->upper(str()->random(5)), 'type' => $type, 'source_location_id' => $source, 'destination_location_id' => $destination, 'reference_type' => $reference?->getMorphClass(), 'reference_id' => $reference?->getKey(), 'user_id' => $user->id, 'occurred_at' => now(), 'notes' => $notes]);
+        return InventoryTransaction::create(['business_id' => $user->business_id, 'transaction_number' => 'STK-'.now()->format('ymdHis').'-'.str()->upper(str()->random(5)), 'type' => $type, 'source_location_id' => $source, 'destination_location_id' => $destination, 'reference_type' => $reference?->getMorphClass(), 'reference_id' => $reference?->getKey(), 'user_id' => $user->id, 'occurred_at' => now(), 'notes' => $notes]);
     }
 
     private function syncLegacy(Product $product, InventoryBalance $balance): void

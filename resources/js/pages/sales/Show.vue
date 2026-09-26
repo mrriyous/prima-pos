@@ -78,6 +78,7 @@ type Sale = {
     payment_method: string;
     payment_method_value: string;
     payment_reference: string | null;
+    payment_fields?: Array<{ key: string; label: string; value: string }>;
     status: string;
     status_label: string;
     subtotal: number;
@@ -156,6 +157,7 @@ async function printReceipt(): Promise<void> {
                 pos_machine: props.sale.pos_machine,
                 payment_method_label: props.sale.payment_method,
                 payment_reference: props.sale.payment_reference,
+                payment_fields: props.sale.payment_fields,
                 subtotal_formatted: props.sale.subtotal_formatted,
                 discount: props.sale.discount,
                 discount_formatted: props.sale.discount_formatted,
@@ -174,7 +176,12 @@ async function printReceipt(): Promise<void> {
                     total_formatted: item.total_formatted,
                 })),
             },
-            String(page.props.name),
+            {
+                name: String(page.props.business?.name ?? page.props.name),
+                address: page.props.business?.address,
+                phone: page.props.business?.phone,
+                receiptFooter: page.props.business?.receipt_footer,
+            },
         );
         notifySuccess('Struk dikirim ke printer.');
     } catch (error) {
@@ -550,8 +557,20 @@ function submitVoid(): void {
                 >
                     <AppLogoIcon class="mx-auto size-10" />
                     <h2 class="mt-3 text-lg font-bold">
-                        {{ $page.props.name }}
+                        {{ $page.props.business?.name ?? $page.props.name }}
                     </h2>
+                    <p
+                        v-if="$page.props.business?.address"
+                        class="mt-1 text-xs text-slate-500 whitespace-pre-line"
+                    >
+                        {{ $page.props.business.address }}
+                    </p>
+                    <p
+                        v-if="$page.props.business?.phone"
+                        class="mt-1 text-xs text-slate-500"
+                    >
+                        {{ $page.props.business.phone }}
+                    </p>
                     <p class="mt-1 text-xs text-slate-500">
                         {{ sale.pos_machine }}
                     </p>
@@ -657,8 +676,18 @@ function submitVoid(): void {
                         <span>{{ sale.payment_method }}</span
                         ><span>{{ sale.amount_paid_formatted }}</span>
                     </div>
+                    <template v-if="sale.payment_fields?.length">
+                        <div
+                            v-for="field in sale.payment_fields"
+                            :key="field.key"
+                            class="mt-2 flex justify-between gap-4"
+                        >
+                            <span>{{ field.label }}</span
+                            ><span class="text-right">{{ field.value }}</span>
+                        </div>
+                    </template>
                     <div
-                        v-if="sale.payment_reference"
+                        v-else-if="sale.payment_reference"
                         class="mt-2 flex justify-between gap-4"
                     >
                         <span>Referensi</span
@@ -670,8 +699,11 @@ function submitVoid(): void {
                         <span>Kembalian</span
                         ><span>{{ sale.change_amount_formatted }}</span>
                     </div>
-                    <p class="mt-6 text-center text-slate-500">
-                        Terima kasih sudah berbelanja.
+                    <p class="mt-6 text-center text-slate-500 whitespace-pre-line">
+                        {{
+                            $page.props.business?.receipt_footer ||
+                            'Terima kasih sudah berbelanja.'
+                        }}
                     </p>
                 </div>
             </aside>

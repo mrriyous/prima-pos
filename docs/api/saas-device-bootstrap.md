@@ -1,0 +1,35 @@
+# SaaS device bootstrap
+
+The existing cashier device token remains the trust anchor. A token belongs to exactly one
+`Business`, `Location`, and `PosMachine`; the device must not submit or choose those IDs itself.
+
+## Initial assignment
+
+`POST /api/device/assign`
+
+```json
+{
+    "token": "ppd_…",
+    "installation_id": "stable-device-installation-id"
+}
+```
+
+The response now includes `business`, `location`, and `pos_machine`. Assignment returns HTTP 402
+with `code: subscription_required` when the 14-day trial or paid subscription no longer permits
+POS operations.
+
+## Bootstrap and refresh
+
+`GET /api/bootstrap` with the standard device headers:
+
+- `X-POS-Machine`
+- `X-Device-Token`
+- `X-Device-ID`
+
+The response contains the canonical business, location, machine, subscription, and payment-method
+configuration. The device should replace its cached copies with this response. Product data remains
+streamed from `GET /api/cashier/products/export` after cashier login so large catalogs do not make
+bootstrap responses expensive.
+
+All cashier login, Shift, sale sync, history, refund, catalog, and payment queries are scoped from
+the authenticated machine. IDs from another business or location resolve as not found.

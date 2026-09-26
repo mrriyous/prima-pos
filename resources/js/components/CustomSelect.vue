@@ -227,7 +227,7 @@ defineExpose({ close, open });
             :disabled="disabled"
             :class="
                 cn(
-                    'border-input bg-background focus-visible:border-primary focus-visible:ring-primary/20 flex h-11 w-full cursor-pointer items-center justify-between gap-3 rounded-lg border px-4 py-2 text-left text-sm shadow-xs transition-all outline-none hover:border-emerald-300 hover:shadow-md focus-visible:shadow-lg focus-visible:ring-3 disabled:pointer-events-none disabled:opacity-50 dark:hover:border-emerald-800',
+                    'border-input bg-white focus-visible:border-primary focus-visible:ring-primary/20 flex h-11 w-full cursor-pointer items-center justify-between gap-3 rounded-lg border px-4 py-2 text-left text-sm shadow-xs transition-all outline-none hover:border-emerald-300 hover:shadow-md focus-visible:shadow-lg focus-visible:ring-3 disabled:pointer-events-none disabled:opacity-50 dark:hover:border-emerald-800',
                     props.class,
                 )
             "
@@ -254,9 +254,11 @@ defineExpose({ close, open });
             <div
                 v-if="isOpen"
                 ref="dropdownRef"
-                class="bg-popover text-popover-foreground fixed z-[100] flex max-h-72 min-w-0 flex-col overflow-hidden rounded-lg border shadow-xl"
+                data-custom-select-dropdown
+                class="bg-popover text-popover-foreground pointer-events-auto fixed z-[200] flex max-h-72 min-w-0 flex-col overflow-hidden rounded-lg border shadow-xl"
                 :style="dropdownStyle"
                 @mousedown.stop
+                @pointerdown.stop
                 @keydown="handleDropdownKeydown"
             >
                 <div v-if="showSearch" class="border-b p-2">

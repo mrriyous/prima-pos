@@ -7,19 +7,12 @@ import {
     ReceiptText,
     Search,
 } from '@lucide/vue';
-import { reactive } from 'vue';
+import { computed, reactive } from 'vue';
 import CustomSelect from '@/components/CustomSelect.vue';
 import { Button } from '@/components/ui/button';
 import { DatePicker } from '@/components/ui/date-picker';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-
-const paymentMethodOptions = [
-    { value: 'all', label: 'Semua metode' },
-    { value: 'cash', label: 'Tunai' },
-    { value: 'qris', label: 'QRIS' },
-    { value: 'transfer', label: 'Transfer' },
-];
 
 type Sale = {
     id: number;
@@ -36,6 +29,7 @@ type Sale = {
     refunded_amount_formatted: string;
 };
 type LinkItem = { url: string | null; label: string; active: boolean };
+
 const props = defineProps<{
     sales: {
         data: Sale[];
@@ -50,13 +44,26 @@ const props = defineProps<{
         to?: string;
         payment_method?: string;
     };
+    payment_method_options?: Array<{ value: string; label: string }>;
 }>();
+
+const paymentMethodOptions = computed(
+    () =>
+        props.payment_method_options ?? [
+            { value: 'all', label: 'Semua metode' },
+            { value: 'cash', label: 'Tunai' },
+            { value: 'qris', label: 'QRIS' },
+            { value: 'transfer', label: 'Transfer' },
+        ],
+);
+
 const filters = reactive({
     search: props.filters.search ?? '',
     from: props.filters.from ?? '',
     to: props.filters.to ?? '',
     payment_method: props.filters.payment_method ?? 'all',
 });
+
 function applyFilters() {
     router.get(
         '/sales',
@@ -72,6 +79,7 @@ function applyFilters() {
         { preserveState: true, replace: true },
     );
 }
+
 function resetFilters() {
     filters.search = '';
     filters.from = '';
@@ -79,6 +87,15 @@ function resetFilters() {
     filters.payment_method = 'all';
     applyFilters();
 }
+
+function isPrevLink(label: string): boolean {
+    return /previous|sebelumnya|«/i.test(label);
+}
+
+function isNextLink(label: string): boolean {
+    return /next|selanjutnya|»/i.test(label);
+}
+
 defineOptions({
     layout: { breadcrumbs: [{ title: 'Penjualan', href: '/sales' }] },
 });
@@ -127,10 +144,11 @@ defineOptions({
                         :options="paymentMethodOptions"
                     />
                 </div>
-                <div class="flex gap-2">
-                    <Button type="submit">Terapkan</Button
+                <div class="app-filter-actions">
+                    <Button type="submit" size="field">Terapkan</Button
                     ><Button
                         type="button"
+                        size="field"
                         variant="outline"
                         @click="resetFilters"
                         >Reset</Button

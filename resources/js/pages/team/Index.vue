@@ -12,8 +12,8 @@ import {
 import { reactive, ref } from 'vue';
 import { toast } from 'vue-sonner';
 import CustomSelect from '@/components/CustomSelect.vue';
-import { notifySuccess } from '@/lib/notify';
 import InputError from '@/components/InputError.vue';
+import PasswordInput from '@/components/PasswordInput.vue';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import {
@@ -26,6 +26,8 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { confirmDialog } from '@/composables/useConfirmDialog';
+import { notifySuccess } from '@/lib/notify';
 
 type Role = 'cashier' | 'manager' | 'admin';
 type Staff = {
@@ -35,6 +37,8 @@ type Staff = {
     email: string | null;
     role: Role;
     role_label: string;
+    location_id: number | null;
+    location_name: string | null;
     is_active: boolean;
     has_open_shift: boolean;
     joined_at: string | null;
@@ -71,7 +75,15 @@ const props = defineProps<{
         status?: string;
     };
     roleSummaries: Record<Role, string[]>;
+    locations: Array<{ id: number; name: string; code: string }>;
 }>();
+const locationOptions = [
+    { value: '', label: 'Semua lokasi (Admin)' },
+    ...props.locations.map((location) => ({
+        value: String(location.id),
+        label: `${location.name} · ${location.code}`,
+    })),
+];
 const filters = reactive({
     search: props.filters.search ?? '',
     role: props.filters.role ?? 'all',
@@ -79,13 +91,14 @@ const filters = reactive({
 });
 const createOpen = ref(false);
 const editOpen = ref(false);
-const archiveOpen = ref(false);
+const passwordOpen = ref(false);
 const selectedStaff = ref<Staff | null>(null);
 const createForm = useForm({
     name: '',
     username: '',
     email: '',
     role: 'cashier' as Role,
+    location_id: props.locations[0]?.id ? String(props.locations[0].id) : '',
     password: '',
     password_confirmation: '',
 });
@@ -94,7 +107,12 @@ const editForm = useForm({
     username: '',
     email: '',
     role: 'cashier' as Role,
+    location_id: '',
     is_active: true,
+});
+const passwordForm = useForm({
+    password: '',
+    password_confirmation: '',
 });
 
 defineOptions({
@@ -135,6 +153,9 @@ function resetFilters(): void {
 function openCreate(): void {
     createForm.reset();
     createForm.clearErrors();
+    createForm.location_id = props.locations[0]?.id
+        ? String(props.locations[0].id)
+        : '';
     createOpen.value = true;
 }
 
@@ -154,6 +175,7 @@ function openEdit(staff: Staff): void {
     editForm.username = staff.username;
     editForm.email = staff.email ?? '';
     editForm.role = staff.role;
+    editForm.location_id = staff.location_id ? String(staff.location_id) : '';
     editForm.is_active = staff.is_active;
     editForm.clearErrors();
     editOpen.value = true;
@@ -177,17 +199,45 @@ function submitEdit(): void {
     });
 }
 
-function openArchive(staff: Staff): void {
+function openPassword(staff: Staff): void {
     selectedStaff.value = staff;
-    archiveOpen.value = true;
+    passwordForm.reset();
+    passwordForm.clearErrors();
+    passwordOpen.value = true;
 }
 
-function archiveStaff(): void {
+function submitPassword(): void {
     if (!selectedStaff.value) return;
-    router.delete(`/team/${selectedStaff.value.id}`, {
+    passwordForm.put(`/team/${selectedStaff.value.id}/password`, {
         preserveScroll: true,
         onSuccess: () => {
-            archiveOpen.value = false;
+            passwordOpen.value = false;
+            passwordForm.reset();
+            notifySuccess('Kata sandi staf berhasil diubah.');
+        },
+    });
+}
+
+async function archiveStaff(staff: Staff): Promise<void> {
+    const confirmed = await confirmDialog({
+        title: `Arsipkan akun ${staff.name}?`,
+        description:
+            'Akun tidak dapat masuk lagi. Riwayat transaksi, shift, dan aktivitasnya tetap disimpan.',
+        warning: staff.has_open_shift
+            ? 'Shift staf ini masih berjalan dan harus ditutup terlebih dahulu.'
+            : undefined,
+        confirmLabel: 'Arsipkan akun',
+        cancelLabel: 'Kembali',
+        variant: 'destructive',
+        confirmDisabled: staff.has_open_shift,
+    });
+    if (!confirmed) {
+        return;
+    }
+
+    router.delete(`/team/${staff.id}`, {
+        preserveScroll: true,
+        onSuccess: () => {
             notifySuccess('Akun staf berhasil diarsipkan.');
         },
         onError: (errors) =>
@@ -253,10 +303,11 @@ function archiveStaff(): void {
                         :options="statusFilterOptions"
                     />
                 </div>
-                <div class="flex gap-2">
-                    <Button type="submit">Cari</Button
+                <div class="app-filter-actions">
+                    <Button type="submit" size="field">Cari</Button
                     ><Button
                         type="button"
+                        size="field"
                         variant="outline"
                         @click="resetFilters"
                         >Reset</Button
@@ -279,6 +330,7 @@ function archiveStaff(): void {
                             <th class="px-5 py-3 text-left">Nama</th>
                             <th class="px-5 py-3 text-left">Username</th>
                             <th class="px-5 py-3 text-left">Peran</th>
+                            <th class="px-5 py-3 text-left">Lokasi</th>
                             <th class="px-5 py-3 text-left">Status</th>
                             <th class="px-5 py-3 text-right">Tindakan</th>
                         </tr>
@@ -313,6 +365,9 @@ function archiveStaff(): void {
                                     class="border-primary/20 bg-primary/5 text-primary rounded-full border px-2.5 py-1 text-xs font-semibold"
                                     >{{ person.role_label }}</span
                                 >
+                            </td>
+                            <td class="text-muted-foreground px-5 py-4">
+                                {{ person.location_name || 'Semua lokasi' }}
                             </td>
                             <td class="px-5 py-4">
                                 <span
@@ -351,18 +406,25 @@ function archiveStaff(): void {
                                         ><Pencil class="size-4"
                                     /></Button>
                                     <Button
+                                        variant="outline"
+                                        size="icon"
+                                        :aria-label="`Ubah kata sandi ${person.name}`"
+                                        @click="openPassword(person)"
+                                        ><KeyRound class="size-4"
+                                    /></Button>
+                                    <Button
                                         v-if="!person.is_current_user"
                                         variant="ghost"
                                         size="icon"
                                         :aria-label="`Arsipkan ${person.name}`"
-                                        @click="openArchive(person)"
+                                        @click="archiveStaff(person)"
                                         ><Archive class="size-4"
                                     /></Button>
                                 </div>
                             </td>
                         </tr>
                         <tr v-if="!staff.data.length">
-                            <td colspan="5" class="px-5 py-16 text-center">
+                            <td colspan="6" class="px-5 py-16 text-center">
                                 <p class="font-semibold">
                                     Staf tidak ditemukan
                                 </p>
@@ -445,7 +507,10 @@ function archiveStaff(): void {
                         <InputError :message="createForm.errors.username" />
                     </div>
                     <div class="app-form-field">
-                        <Label for="staff-email">Email</Label
+                        <Label
+                            for="staff-email"
+                            :required="createForm.role !== 'cashier'"
+                            >Email</Label
                         ><Input
                             id="staff-email"
                             v-model="createForm.email"
@@ -453,8 +518,8 @@ function archiveStaff(): void {
                             autocomplete="email"
                         />
                         <p class="text-muted-foreground text-xs leading-5">
-                            Opsional. Dipakai untuk reset kata sandi, bukan
-                            untuk masuk.
+                            Wajib untuk Admin dan Manager; dipakai untuk login
+                            dan reset kata sandi.
                         </p>
                         <InputError :message="createForm.errors.email" />
                     </div>
@@ -470,6 +535,19 @@ function archiveStaff(): void {
                             {{ roleBand(createForm.role) }}
                         </p>
                         <InputError :message="createForm.errors.role" />
+                    </div>
+                    <div class="app-form-field">
+                        <Label
+                            for="staff-location"
+                            :required="createForm.role !== 'admin'"
+                            >Lokasi</Label
+                        >
+                        <CustomSelect
+                            id="staff-location"
+                            v-model="createForm.location_id"
+                            :options="locationOptions"
+                        />
+                        <InputError :message="createForm.errors.location_id" />
                     </div>
                     <div class="grid gap-4 sm:grid-cols-2">
                         <div class="app-form-field">
@@ -548,7 +626,10 @@ function archiveStaff(): void {
                         <InputError :message="editForm.errors.username" />
                     </div>
                     <div class="app-form-field">
-                        <Label for="edit-staff-email">Email</Label
+                        <Label
+                            for="edit-staff-email"
+                            :required="editForm.role !== 'cashier'"
+                            >Email</Label
                         ><Input
                             id="edit-staff-email"
                             v-model="editForm.email"
@@ -568,6 +649,19 @@ function archiveStaff(): void {
                             {{ roleBand(editForm.role) }}
                         </p>
                         <InputError :message="editForm.errors.role" />
+                    </div>
+                    <div class="app-form-field">
+                        <Label
+                            for="edit-staff-location"
+                            :required="editForm.role !== 'admin'"
+                            >Lokasi</Label
+                        >
+                        <CustomSelect
+                            id="edit-staff-location"
+                            v-model="editForm.location_id"
+                            :options="locationOptions"
+                        />
+                        <InputError :message="editForm.errors.location_id" />
                     </div>
                     <label
                         class="flex items-start gap-3 rounded-lg border p-4"
@@ -595,40 +689,64 @@ function archiveStaff(): void {
                             @click="editOpen = false"
                             >Batal</Button
                         ><Button type="submit" :disabled="editForm.processing"
-                            ><KeyRound class="size-4" />Simpan akses</Button
+                            ><Pencil class="size-4" />Simpan akses</Button
                         ></DialogFooter
                     >
                 </form>
             </DialogContent>
         </Dialog>
 
-        <Dialog v-model:open="archiveOpen">
+        <Dialog v-model:open="passwordOpen">
             <DialogContent>
-                <DialogHeader
-                    ><DialogTitle
-                        >Arsipkan akun {{ selectedStaff?.name }}?</DialogTitle
-                    ><DialogDescription
-                        >Akun tidak dapat masuk lagi. Riwayat transaksi, shift,
-                        dan aktivitasnya tetap disimpan.</DialogDescription
-                    ></DialogHeader
-                >
-                <div
-                    v-if="selectedStaff?.has_open_shift"
-                    class="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800 dark:border-amber-950 dark:bg-amber-950/30 dark:text-amber-200"
-                >
-                    Shift staf ini masih berjalan dan harus ditutup terlebih
-                    dahulu.
-                </div>
-                <DialogFooter
-                    ><Button variant="outline" @click="archiveOpen = false"
-                        >Kembali</Button
-                    ><Button
-                        variant="destructive"
-                        :disabled="selectedStaff?.has_open_shift"
-                        @click="archiveStaff"
-                        ><Archive class="size-4" />Arsipkan akun</Button
-                    ></DialogFooter
-                >
+                <DialogHeader>
+                    <DialogTitle>Ubah kata sandi</DialogTitle>
+                    <DialogDescription>
+                        Tetapkan kata sandi baru untuk
+                        {{ selectedStaff?.name ?? 'staf ini' }}. Beritahu staf
+                        agar mengganti lagi setelah masuk bila perlu.
+                    </DialogDescription>
+                </DialogHeader>
+                <form class="app-form-stack" @submit.prevent="submitPassword">
+                    <div class="app-form-field">
+                        <Label for="staff-new-password" required
+                            >Kata sandi baru</Label
+                        >
+                        <PasswordInput
+                            id="staff-new-password"
+                            v-model="passwordForm.password"
+                            autocomplete="new-password"
+                            placeholder="Kata sandi baru"
+                            required
+                        />
+                        <InputError :message="passwordForm.errors.password" />
+                    </div>
+                    <div class="app-form-field">
+                        <Label for="staff-new-password-confirmation" required
+                            >Ulangi kata sandi</Label
+                        >
+                        <PasswordInput
+                            id="staff-new-password-confirmation"
+                            v-model="passwordForm.password_confirmation"
+                            autocomplete="new-password"
+                            placeholder="Ulangi kata sandi"
+                            required
+                        />
+                    </div>
+                    <DialogFooter>
+                        <Button
+                            type="button"
+                            variant="outline"
+                            @click="passwordOpen = false"
+                            >Batal</Button
+                        >
+                        <Button
+                            type="submit"
+                            :disabled="passwordForm.processing"
+                            ><KeyRound class="size-4" />Simpan kata
+                            sandi</Button
+                        >
+                    </DialogFooter>
+                </form>
             </DialogContent>
         </Dialog>
     </main>

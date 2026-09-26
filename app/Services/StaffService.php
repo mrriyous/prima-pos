@@ -2,18 +2,19 @@
 
 namespace App\Services;
 
-use App\Models\CashierShift;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 class StaffService
 {
-    /** @param array{name: string, username: string, email?: string|null, role: string, password: string} $data */
+    /** @param array{name: string, username: string, email?: string|null, role: string, location_id?: int|null, password: string} $data */
     public function create(User $actor, array $data): User
     {
         return DB::transaction(function () use ($actor, $data): User {
             $user = User::create([
+                'business_id' => $actor->business_id,
+                'location_id' => $data['location_id'] ?? $actor->location_id,
                 'name' => $data['name'],
                 'username' => $data['username'],
                 'email' => $this->normalizedEmail($data['email'] ?? null),
@@ -31,7 +32,7 @@ class StaffService
         });
     }
 
-    /** @param array{name: string, username: string, email?: string|null, role: string, is_active: bool} $data */
+    /** @param array{name: string, username: string, email?: string|null, role: string, location_id?: int|null, is_active: bool} $data */
     public function update(User $actor, User $user, array $data): User
     {
         return DB::transaction(function () use ($actor, $user, $data): User {
@@ -42,13 +43,21 @@ class StaffService
                 ]);
             }
             $this->guardAdminAvailability($lockedUser, $data['role'], $data['is_active']);
-            $this->guardOpenShift($lockedUser, $data['is_active']);
+            if ($lockedUser->role === User::ROLE_CASHIER
+                && (! $data['is_active'] || $data['role'] !== User::ROLE_CASHIER)) {
+                app(AuthenticationRevocationService::class)->revokeCashier(
+                    $lockedUser,
+                    'Akses kasir diubah oleh admin.',
+                    $actor,
+                );
+            }
 
             $lockedUser->update([
                 'name' => $data['name'],
                 'username' => $data['username'],
                 'email' => $this->normalizedEmail($data['email'] ?? null),
                 'role' => $data['role'],
+                'location_id' => $data['location_id'] ?? null,
                 'is_active' => $data['is_active'],
             ]);
 
@@ -56,6 +65,25 @@ class StaffService
                 'role' => $lockedUser->role,
                 'is_active' => $lockedUser->is_active,
             ])->log('Akses staf diperbarui');
+
+            return $lockedUser;
+        });
+    }
+
+    public function updatePassword(User $actor, User $user, string $password): User
+    {
+        return DB::transaction(function () use ($actor, $user, $password): User {
+            $lockedUser = User::query()->lockForUpdate()->findOrFail($user->id);
+            if ($lockedUser->role === User::ROLE_CASHIER) {
+                app(AuthenticationRevocationService::class)->revokeCashier(
+                    $lockedUser,
+                    'Kata sandi kasir diubah oleh admin.',
+                    $actor,
+                );
+            }
+            $lockedUser->update(['password' => $password]);
+
+            activity()->performedOn($lockedUser)->causedBy($actor)->log('Kata sandi staf diubah');
 
             return $lockedUser;
         });
@@ -69,7 +97,13 @@ class StaffService
                 throw ValidationException::withMessages(['user' => 'Akun yang sedang digunakan tidak dapat diarsipkan.']);
             }
             $this->guardAdminAvailability($lockedUser, User::ROLE_CASHIER, false);
-            $this->guardOpenShift($lockedUser, false);
+            if ($lockedUser->role === User::ROLE_CASHIER) {
+                app(AuthenticationRevocationService::class)->revokeCashier(
+                    $lockedUser,
+                    'Akun kasir dihapus oleh admin.',
+                    $actor,
+                );
+            }
 
             activity()->performedOn($lockedUser)->causedBy($actor)->log('Akun staf diarsipkan');
             $lockedUser->delete();
@@ -97,19 +131,6 @@ class StaffService
             ->exists();
         if (! $otherAdmins) {
             throw ValidationException::withMessages(['role' => 'Toko harus tetap memiliki setidaknya satu admin aktif.']);
-        }
-    }
-
-    private function guardOpenShift(User $user, bool $willRemainActive): void
-    {
-        if ($willRemainActive) {
-            return;
-        }
-
-        if ($user->cashierShifts()->where('status', CashierShift::STATUS_OPEN)->exists()) {
-            throw ValidationException::withMessages([
-                'is_active' => 'Tutup shift staf ini sebelum menonaktifkan atau mengarsipkan akunnya.',
-            ]);
         }
     }
 }

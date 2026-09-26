@@ -8,7 +8,7 @@ import {
     QrCode,
     ShoppingCart,
 } from '@lucide/vue';
-import { nextTick, useTemplateRef } from 'vue';
+import { computed, nextTick, useTemplateRef, watch } from 'vue';
 import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
 import { CurrencyInput } from '@/components/ui/currency-input';
@@ -16,15 +16,10 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { formatPercentage, formatRupiah } from '@/lib/money';
 import { cn } from '@/lib/utils';
-import type { PaymentMethod } from '@/services/api/pos';
+import type { CheckoutPaymentMethod } from '@/services/api/pos';
 
-const PAYMENT_METHODS = [
-    ['cash', 'Tunai', Banknote],
-    ['qris', 'QRIS', QrCode],
-    ['transfer', 'Transfer', Landmark],
-] as const;
-
-defineProps<{
+const props = defineProps<{
+    paymentMethods: CheckoutPaymentMethod[];
     itemCount: number;
     subtotal: number;
     itemDiscountTotal: number;
@@ -41,10 +36,10 @@ const emit = defineEmits<{
     checkout: [];
 }>();
 
-const paymentMethod = defineModel<PaymentMethod>('paymentMethod', {
+const paymentMethod = defineModel<string>('paymentMethod', {
     required: true,
 });
-const paymentReference = defineModel<string>('paymentReference', {
+const paymentFields = defineModel<Record<string, string>>('paymentFields', {
     required: true,
 });
 const amountReceived = defineModel<number | null>('amountReceived', {
@@ -53,15 +48,64 @@ const amountReceived = defineModel<number | null>('amountReceived', {
 
 const paymentPanel = useTemplateRef<HTMLElement>('paymentPanel');
 const amountReceivedInput = useTemplateRef('amountReceivedInput');
-const paymentReferenceInput = useTemplateRef('paymentReferenceInput');
+
+const selectedMethod = computed(
+    () =>
+        props.paymentMethods.find(
+            (method) => method.code === paymentMethod.value,
+        ) ??
+        props.paymentMethods[0] ??
+        null,
+);
+
+const isCash = computed(
+    () => selectedMethod.value?.affects_cash_drawer === true,
+);
+
+function methodIcon(code: string) {
+    if (code === 'cash') return Banknote;
+    if (code === 'qris') return QrCode;
+    if (code === 'transfer') return Landmark;
+    return CreditCard;
+}
+
+function selectMethod(code: string): void {
+    paymentMethod.value = code;
+}
+
+watch(
+    selectedMethod,
+    (method) => {
+        if (!method) {
+            return;
+        }
+        const next: Record<string, string> = {};
+        for (const field of method.fields) {
+            next[field.key] = paymentFields.value[field.key] ?? '';
+        }
+        paymentFields.value = next;
+    },
+    { immediate: true },
+);
 
 function focusPayment(): void {
     paymentPanel.value?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     void nextTick(() => {
-        const target =
-            paymentMethod.value === 'cash'
-                ? amountReceivedInput.value?.$el?.querySelector('input')
-                : paymentReferenceInput.value?.$el;
+        if (isCash.value) {
+            const target =
+                amountReceivedInput.value?.$el?.querySelector('input');
+            if (target instanceof HTMLElement) target.focus();
+            return;
+        }
+        const firstField = paymentPanel.value?.querySelector<HTMLInputElement>(
+            'input:not([type="hidden"])',
+        );
+        // Prefer the first dynamic payment field under the method buttons.
+        const fieldInputs =
+            paymentPanel.value?.querySelectorAll<HTMLInputElement>(
+                '[id^="payment-field-"]',
+            );
+        const target = fieldInputs?.[0] ?? firstField;
         if (target instanceof HTMLElement) target.focus();
     });
 }
@@ -165,27 +209,38 @@ defineExpose({ focusPayment });
                     </p>
                 </div>
             </div>
-            <div class="mt-4 grid grid-cols-3 gap-2">
+            <div
+                class="mt-4 grid gap-2"
+                :class="
+                    paymentMethods.length > 3
+                        ? 'grid-cols-2 sm:grid-cols-3'
+                        : 'grid-cols-3'
+                "
+            >
                 <Button
-                    v-for="method in PAYMENT_METHODS"
-                    :key="method[0]"
+                    v-for="method in paymentMethods"
+                    :key="method.code"
                     type="button"
                     variant="outline"
                     :class="
                         cn(
                             'h-20 w-full flex-col gap-1.5 rounded-xl px-2 text-xs font-medium motion-reduce:transition-none',
-                            paymentMethod === method[0]
+                            paymentMethod === method.code
                                 ? 'border-primary text-primary hover:text-primary bg-emerald-50 shadow-xs hover:bg-emerald-50'
                                 : 'text-muted-foreground hover:border-primary/40 hover:bg-accent/60 bg-white',
                         )
                     "
-                    @click="paymentMethod = method[0]"
+                    @click="selectMethod(method.code)"
                 >
-                    <component :is="method[2]" class="size-5 shrink-0" />
-                    <span>{{ method[1] }}</span>
+                    <component
+                        :is="methodIcon(method.code)"
+                        class="size-5 shrink-0"
+                    />
+                    <span class="line-clamp-2">{{ method.name }}</span>
                 </Button>
             </div>
-            <div v-if="paymentMethod === 'cash'" class="app-form-field mt-5">
+
+            <div v-if="isCash" class="app-form-field mt-5">
                 <Label for="amount-received" required>Uang diterima</Label>
                 <CurrencyInput
                     id="amount-received"
@@ -196,24 +251,33 @@ defineExpose({ focusPayment });
                 />
                 <InputError :message="errors.amount_received" />
             </div>
-            <div v-else class="app-form-field mt-5">
-                <Label for="payment-reference" required>
-                    Referensi
-                    {{ paymentMethod === 'qris' ? 'QRIS' : 'transfer' }}
+
+            <div
+                v-for="field in selectedMethod?.fields ?? []"
+                :key="field.key"
+                class="app-form-field mt-5"
+            >
+                <Label
+                    :for="`payment-field-${field.key}`"
+                    :required="field.required"
+                >
+                    {{ field.label }}
                 </Label>
                 <Input
-                    id="payment-reference"
-                    ref="paymentReferenceInput"
-                    v-model="paymentReference"
-                    placeholder="Nomor referensi dari bukti pembayaran"
+                    :id="`payment-field-${field.key}`"
+                    v-model="paymentFields[field.key]"
+                    :placeholder="field.label"
                 />
-                <InputError :message="errors.payment_reference" />
-                <p class="text-muted-foreground mt-1 text-xs">
-                    Cocokkan referensi dengan pembayaran yang sudah diterima.
-                </p>
+                <InputError
+                    :message="
+                        errors[`payment_fields.${field.key}`] ||
+                        errors.payment_reference
+                    "
+                />
             </div>
+
             <div
-                v-if="paymentMethod === 'cash'"
+                v-if="isCash"
                 class="text-primary mt-4 flex items-center justify-between rounded-xl bg-emerald-50 px-4 py-3"
             >
                 <span class="flex items-center gap-2 text-sm font-medium">

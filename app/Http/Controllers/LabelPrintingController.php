@@ -72,7 +72,7 @@ class LabelPrintingController extends Controller
                 'unit_name' => $unit->name,
                 'unit_abbreviation' => $unit->abbreviation,
                 'barcode' => $barcode?->barcode,
-                'sale_price' => (float) ($price ? $price->amount : $unit->product->selling_price),
+                'sale_price' => $price === null ? null : (float) $price->amount,
             ];
         });
 

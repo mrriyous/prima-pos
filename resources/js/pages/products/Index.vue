@@ -12,6 +12,7 @@ import {
 } from '@lucide/vue';
 import { computed, reactive } from 'vue';
 import CustomSelect from '@/components/CustomSelect.vue';
+import { confirmDialog } from '@/composables/useConfirmDialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -90,14 +91,19 @@ function resetFilters(): void {
     filters.category = 'all';
     applyFilters();
 }
-function archiveProduct(product: Product) {
-    if (
-        window.confirm(
-            `Arsipkan ${product.name}? Riwayat transaksi tetap tersimpan.`,
-        )
-    ) {
-        router.delete(`/products/${product.id}`);
+async function archiveProduct(product: Product): Promise<void> {
+    const confirmed = await confirmDialog({
+        title: `Arsipkan ${product.name}?`,
+        description: 'Riwayat transaksi tetap tersimpan.',
+        confirmLabel: 'Arsipkan',
+        cancelLabel: 'Batal',
+        variant: 'destructive',
+    });
+    if (!confirmed) {
+        return;
     }
+
+    router.delete(`/products/${product.id}`);
 }
 </script>
 <template>
@@ -153,10 +159,11 @@ function archiveProduct(product: Product) {
                         :options="categoryOptions"
                     />
                 </div>
-                <div class="flex gap-2">
-                    <Button type="submit">Cari</Button>
+                <div class="app-filter-actions">
+                    <Button type="submit" size="field">Cari</Button>
                     <Button
                         type="button"
+                        size="field"
                         variant="outline"
                         @click="resetFilters"
                         >Reset</Button

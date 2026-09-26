@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Pos;
 
+use App\Models\PaymentMethod;
 use App\Models\Product;
 use App\Models\ProductBarcode;
 use App\Models\ProductCategory;
@@ -167,7 +168,7 @@ class CheckoutSaleTest extends TestCase
         ]);
     }
 
-    public function test_checkout_cannot_exceed_available_stock(): void
+    public function test_checkout_can_sell_more_than_available_stock(): void
     {
         $user = User::factory()->create();
         $product = $this->createProduct();
@@ -175,13 +176,18 @@ class CheckoutSaleTest extends TestCase
 
         $payload = $this->payload($product);
         $payload['items'][0]['quantity'] = 11;
+        $payload['amount_received'] = 140000;
 
         $this->actingAs($user)->postJson(route('pos.checkout'), $payload)
-            ->assertUnprocessable()
-            ->assertJsonValidationErrorFor('items');
+            ->assertOk()
+            ->assertJsonPath('sale.items.0.quantity', 11);
 
-        $this->assertSame(10, $product->refresh()->stock_quantity);
-        $this->assertDatabaseCount('sales', 0);
+        $this->assertSame(-1, $product->refresh()->stock_quantity);
+        $this->assertDatabaseHas('inventory_transaction_lines', [
+            'product_id' => $product->id,
+            'base_quantity' => -11,
+            'balance_quantity_after' => -1,
+        ]);
     }
 
     public function test_cashier_can_apply_item_and_receipt_discounts(): void
@@ -300,15 +306,111 @@ class CheckoutSaleTest extends TestCase
 
         $this->actingAs($user)->postJson(route('pos.checkout'), $payload)
             ->assertUnprocessable()
-            ->assertJsonValidationErrorFor('payment_reference');
+            ->assertJsonValidationErrorFor('payment_fields.referensi');
 
         $payload['payment_reference'] = 'QRIS-20260916-001';
         $this->actingAs($user)->postJson(route('pos.checkout'), $payload)->assertOk();
 
         $this->assertDatabaseHas('sales', [
             'payment_method' => Sale::PAYMENT_QRIS,
+            'payment_method_name' => 'QRIS',
             'payment_reference' => 'QRIS-20260916-001',
             'amount_paid' => 25000,
+        ]);
+    }
+
+    public function test_pos_page_exposes_active_payment_methods(): void
+    {
+        $user = User::factory()->create();
+
+        $this->actingAs($user)->get(route('pos.index'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->has('payment_methods', 3)
+                ->where('payment_methods.0.code', 'cash')
+                ->where('payment_methods.0.affects_cash_drawer', true)
+                ->where('payment_methods.1.fields.0.required', true));
+    }
+
+    public function test_custom_method_enforces_required_fields_and_allows_blank_optional(): void
+    {
+        $user = User::factory()->create();
+        $product = $this->createProduct();
+        PaymentMethod::create([
+            'code' => 'debit_bca',
+            'name' => 'Debit BCA',
+            'is_system' => false,
+            'affects_cash_drawer' => false,
+            'is_active' => true,
+            'sort_order' => 4,
+            'fields' => [
+                ['key' => 'approval_code', 'label' => 'Kode approval', 'required' => true],
+                ['key' => 'nama_kartu', 'label' => 'Nama pemilik kartu', 'required' => false],
+            ],
+        ]);
+        $this->actingAs($user)->postJson(route('store-operations.open'), ['opening_balance' => 100000])->assertOk();
+        $payload = $this->payload($product);
+        $payload['payment_method'] = 'debit_bca';
+        $payload['amount_received'] = 0;
+        $payload['payment_fields'] = ['approval_code' => '', 'nama_kartu' => ''];
+
+        $this->actingAs($user)->postJson(route('pos.checkout'), $payload)
+            ->assertUnprocessable()
+            ->assertJsonValidationErrorFor('payment_fields.approval_code');
+
+        $payload['payment_fields'] = ['approval_code' => 'APR-889', 'nama_kartu' => ''];
+        $this->actingAs($user)->postJson(route('pos.checkout'), $payload)
+            ->assertOk()
+            ->assertJsonPath('sale.payment_method_label', 'Debit BCA')
+            ->assertJsonPath('sale.payment_fields.0.label', 'Kode approval')
+            ->assertJsonPath('sale.payment_fields.0.value', 'APR-889');
+
+        $sale = Sale::query()->firstOrFail();
+        $this->assertSame('debit_bca', $sale->payment_method);
+        $this->assertSame('APR-889', $sale->payment_reference);
+        $this->assertCount(1, $sale->payment_fields);
+        $this->assertSame('25000.00', $sale->amount_paid);
+    }
+
+    public function test_inactive_payment_method_is_rejected(): void
+    {
+        $user = User::factory()->create();
+        $product = $this->createProduct();
+        PaymentMethod::query()->where('code', 'qris')->update(['is_active' => false]);
+        $this->actingAs($user)->postJson(route('store-operations.open'), ['opening_balance' => 100000])->assertOk();
+        $payload = $this->payload($product);
+        $payload['payment_method'] = 'qris';
+        $payload['payment_reference'] = 'QR-1';
+
+        $this->actingAs($user)->postJson(route('pos.checkout'), $payload)
+            ->assertUnprocessable()
+            ->assertJsonValidationErrorFor('payment_method');
+    }
+
+    public function test_non_cash_custom_method_does_not_change_drawer_balance(): void
+    {
+        $cashier = User::factory()->create();
+        $product = $this->createProduct();
+        PaymentMethod::create([
+            'code' => 'gopay',
+            'name' => 'GoPay',
+            'is_active' => true,
+            'sort_order' => 4,
+            'fields' => [],
+        ]);
+        $this->actingAs($cashier)->postJson(route('store-operations.open'), ['opening_balance' => 100000])->assertOk();
+        $payload = $this->payload($product);
+        $payload['payment_method'] = 'gopay';
+        $payload['amount_received'] = 0;
+        $this->actingAs($cashier)->postJson(route('pos.checkout'), $payload)->assertOk();
+
+        $this->actingAs($cashier)->postJson(route('store-operations.close'), [
+            'closing_counted_balance' => 100000,
+        ])->assertOk();
+
+        $this->assertDatabaseHas('cashier_shifts', [
+            'expected_closing_balance' => 100000,
+            'difference' => 0,
         ]);
     }
 
@@ -359,7 +461,7 @@ class CheckoutSaleTest extends TestCase
     {
         return [
             'idempotency_key' => (string) Str::uuid(),
-            'items' => [['product_id' => $product->id, 'quantity' => 2]],
+            'items' => [['product_id' => $product->id, 'product_unit_id' => $product->units()->value('id'), 'quantity' => 2]],
             'discount' => 0,
             'discount_percentage' => null,
             'discount_reason' => null,

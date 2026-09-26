@@ -52,7 +52,7 @@ async function handlePairSerial(): Promise<void> {
 async function handleTestPrint(): Promise<void> {
     try {
         await printer.testPrint({
-            storeName: page.props.name,
+            storeName: page.props.business?.name ?? page.props.name,
             machineName: machineName.value,
         });
         notifySuccess("Struk tes dikirim ke printer.");

@@ -9,17 +9,19 @@ import {
     type InventoryProductOption,
 } from '@/services/api/inventory';
 
-withDefaults(
+const props = withDefaults(
     defineProps<{
         id?: string;
         placeholder?: string;
         disabled?: boolean;
         autofocus?: boolean;
+        searchUrl?: string;
     }>(),
     {
         placeholder: 'Cari nama, SKU, atau barcode',
         disabled: false,
         autofocus: false,
+        searchUrl: '/inventory/products',
     },
 );
 
@@ -75,6 +77,7 @@ async function runSearch(rawQuery: string): Promise<void> {
         const data = await searchInventoryProducts(
             query,
             abortController.signal,
+            props.searchUrl,
         );
         if (search.value.trim() === query) {
             results.value = data;

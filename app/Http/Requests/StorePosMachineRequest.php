@@ -25,14 +25,32 @@ class StorePosMachineRequest extends FormRequest
     /** @return array<string, mixed> */
     public function rules(): array
     {
+        $businessId = $this->user()?->business_id;
+
         return [
             'name' => ['required', 'string', 'max:255'],
-            'code' => ['required', 'string', 'min:2', 'max:20', 'regex:/^[A-Z0-9._-]+$/', Rule::unique('pos_machines', 'code')],
+            'location_id' => [
+                'nullable', 'integer',
+                Rule::exists('locations', 'id')->where(fn ($query) => $query
+                    ->where('business_id', $businessId)
+                    ->where('is_active', true)
+                    ->whereNull('deleted_at')),
+            ],
+            'code' => [
+                'required',
+                'string',
+                'min:2',
+                'max:20',
+                'regex:/^[A-Z0-9._-]+$/',
+                Rule::unique('pos_machines', 'code')->where(fn ($query) => $query
+                    ->where('business_id', $businessId)
+                    ->whereNull('deleted_at')),
+            ],
         ];
     }
 
     public function attributes(): array
     {
-        return ['name' => 'nama mesin', 'code' => 'nomor mesin'];
+        return ['name' => 'nama mesin', 'code' => 'nomor mesin', 'location_id' => 'lokasi'];
     }
 }

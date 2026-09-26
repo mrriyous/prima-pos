@@ -2,12 +2,14 @@
 
 namespace App\Services;
 
+use App\Models\Business;
 use App\Models\CashierShift;
 use App\Models\InvoiceSequence;
 use App\Models\Product;
 use App\Models\ProductUnit;
 use App\Models\Sale;
 use App\Models\User;
+use App\Support\TenantContext;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -18,27 +20,50 @@ class SaleCheckoutService
     public function __construct(
         private readonly InventoryService $inventory,
         private readonly StoreOperationService $storeOperations,
+        private readonly PaymentMethodService $paymentMethods,
     ) {}
 
     /**
      * @param  array<int, array{product_id: int, product_unit_id?: int|null, barcode?: string|null, quantity: int, discount?: float|int|null, discount_percentage?: float|int|null, discount_reason?: string|null}>  $items
+     * @param  array<string, mixed>|null  $paymentFieldValues
      */
-    public function checkout(User $user, string $idempotencyKey, array $items, float $discount, ?float $discountPercentage, ?string $discountReason, string $paymentMethod, ?string $paymentReference, float $amountReceived, ?Carbon $completedAt = null): Sale
+    public function checkout(User $user, string $idempotencyKey, array $items, float $discount, ?float $discountPercentage, ?string $discountReason, string $paymentMethod, ?string $paymentReference, float $amountReceived, ?Carbon $completedAt = null, ?string $invoiceNumber = null, ?CashierShift $shiftOverride = null, ?array $paymentFieldValues = null, bool $offlineSync = false): Sale
     {
-        $fingerprint = hash('sha256', json_encode([
+        $resolvedPayment = $this->paymentMethods->resolveCheckoutPayment(
+            $paymentMethod,
+            $paymentFieldValues,
+            $paymentReference,
+            $offlineSync ? ($completedAt ?? now()) : null,
+        );
+        $method = $resolvedPayment['method'];
+        $capturedFields = $resolvedPayment['fields'];
+        $reference = $resolvedPayment['reference'];
+        $submittedFields = collect($paymentFieldValues ?? [])
+            ->map(fn (mixed $value): string => is_scalar($value) ? trim((string) $value) : '')
+            ->filter(fn (string $value): bool => $value !== '')
+            ->sortKeys()
+            ->all();
+
+        // Labels and rules are admin-editable, so a retried sync must fingerprint what the device sent.
+        $fingerprintData = [
             'user_id' => $user->id,
             'items' => $items,
             'discount' => $discount,
             'discount_percentage' => $discountPercentage,
             'discount_reason' => $discountReason,
-            'payment_method' => $paymentMethod,
+            'payment_method' => $method->code,
             'payment_reference' => $paymentReference,
+            'payment_fields' => $submittedFields,
             'amount_received' => $amountReceived,
             'completed_at' => $completedAt?->toIso8601String(),
-        ], JSON_THROW_ON_ERROR));
+        ];
+        if ($invoiceNumber !== null) {
+            $fingerprintData['invoice_number'] = $invoiceNumber;
+        }
+        $fingerprint = hash('sha256', json_encode($fingerprintData, JSON_THROW_ON_ERROR));
 
         try {
-            return DB::transaction(function () use ($user, $idempotencyKey, $fingerprint, $items, $discount, $discountPercentage, $discountReason, $paymentMethod, $paymentReference, $amountReceived, $completedAt): Sale {
+            return DB::transaction(function () use ($user, $idempotencyKey, $fingerprint, $items, $discount, $discountPercentage, $discountReason, $method, $capturedFields, $reference, $amountReceived, $completedAt, $invoiceNumber, $shiftOverride): Sale {
                 $existing = Sale::query()->where('idempotency_key', $idempotencyKey)->lockForUpdate()->first();
                 if ($existing) {
                     if ($existing->checkout_fingerprint !== $fingerprint || $existing->user_id !== $user->id) {
@@ -50,13 +75,21 @@ class SaleCheckoutService
                     return $this->loadReceiptRelations($existing);
                 }
 
-                $machine = $this->storeOperations->currentPosMachine();
-                $shift = CashierShift::query()
-                    ->where('status', CashierShift::STATUS_OPEN)
-                    ->where('user_id', $user->id)
-                    ->where('pos_machine_id', $machine->id)
-                    ->lockForUpdate()
-                    ->first();
+                if ($shiftOverride instanceof CashierShift) {
+                    $shift = CashierShift::query()
+                        ->whereKey($shiftOverride->id)
+                        ->where('user_id', $user->id)
+                        ->lockForUpdate()
+                        ->first();
+                } else {
+                    $machine = $this->storeOperations->currentPosMachine();
+                    $shift = CashierShift::query()
+                        ->where('status', CashierShift::STATUS_OPEN)
+                        ->where('user_id', $user->id)
+                        ->where('pos_machine_id', $machine->id)
+                        ->lockForUpdate()
+                        ->first();
+                }
 
                 if (! $shift) {
                     throw ValidationException::withMessages(['shift' => 'Buka Shift dulu.']);
@@ -77,24 +110,23 @@ class SaleCheckoutService
 
                 $lines = collect($items)->map(function (array $item) use ($products): array {
                     $product = $products->get($item['product_id']);
-                    $unit = $product?->units->firstWhere('id', $item['product_unit_id'] ?? null)
-                        ?? $product?->units->firstWhere('is_default_sale_unit', true)
-                        ?? $product?->units->firstWhere('is_base_unit', true);
-                    if (! $product instanceof Product || ! $unit instanceof ProductUnit) {
+                    $unit = $product instanceof Product
+                        ? $product->units->firstWhere('id', (int) $item['product_unit_id'])
+                        : null;
+                    if (! $product instanceof Product || ! $unit instanceof ProductUnit || ! $unit->is_active) {
                         throw ValidationException::withMessages(['items' => 'Satuan produk tidak tersedia.']);
                     }
                     $activePrice = $unit->activeRetailPrice();
-                    $price = (float) ($activePrice ? $activePrice->amount : $product->selling_price);
-                    $baseQuantity = (float) $unit->conversion_quantity * $item['quantity'];
-                    if ($product->stock_quantity < $baseQuantity) {
-                        throw ValidationException::withMessages(['items' => 'Stok produk tidak mencukupi untuk menyelesaikan transaksi.']);
+                    if ($activePrice === null) {
+                        throw ValidationException::withMessages(['items' => 'Harga jual satuan tidak tersedia.']);
                     }
+                    $price = (float) $activePrice->amount;
                     $barcode = isset($item['barcode']) ? trim((string) $item['barcode']) : '';
                     $discountReason = isset($item['discount_reason']) ? trim((string) $item['discount_reason']) : '';
                     $discountPercentage = isset($item['discount_percentage']) ? (float) $item['discount_percentage'] : null;
                     $subtotal = $price * $item['quantity'];
                     $discountAmount = $discountPercentage === null
-                        ? (float) ($item['discount'] ?? 0)
+                        ? (float) $item['discount']
                         : round($subtotal * $discountPercentage / 100);
 
                     return [
@@ -130,13 +162,16 @@ class SaleCheckoutService
                 $totalDiscount = $itemDiscount + $discount;
 
                 $total = $subtotal - $totalDiscount;
-                $paid = $paymentMethod === Sale::PAYMENT_CASH ? $amountReceived : $total;
+                $isCash = $method->isCash();
+                $paid = $isCash ? $amountReceived : $total;
                 if ($paid < $total) {
                     throw ValidationException::withMessages(['amount_received' => 'Uang diterima masih kurang.']);
                 }
 
                 $sale = Sale::create([
-                    'invoice_number' => $this->nextInvoiceNumber(),
+                    'business_id' => $shift->business_id,
+                    'location_id' => $shift->location_id,
+                    'invoice_number' => $invoiceNumber ?: $this->nextInvoiceNumber($shift->business_id),
                     'idempotency_key' => $idempotencyKey,
                     'checkout_fingerprint' => $fingerprint,
                     'cashier_shift_id' => $shift->id,
@@ -149,8 +184,11 @@ class SaleCheckoutService
                     'receipt_discount_percentage' => $discountPercentage,
                     'discount_reason' => $discount > 0 && filled($discountReason) ? trim($discountReason) : null,
                     'total' => $total,
-                    'payment_method' => $paymentMethod,
-                    'payment_reference' => $paymentMethod === Sale::PAYMENT_CASH ? null : $paymentReference,
+                    'payment_method' => $method->code,
+                    'payment_method_id' => $method->id,
+                    'payment_method_name' => $method->name,
+                    'payment_reference' => $isCash ? null : $reference,
+                    'payment_fields' => $isCash || $capturedFields === [] ? null : $capturedFields,
                     'amount_paid' => $paid,
                     'change_amount' => $paid - $total,
                     'completed_at' => $completedAt ?? now(),
@@ -170,7 +208,16 @@ class SaleCheckoutService
                     $remainingReceiptBase = round($remainingReceiptBase - $lineAfterManualDiscount, 2);
                     $lineDiscount = round($line['manual_discount'] + $receiptDiscountShare, 2);
                     $netSubtotal = round($line['subtotal'] - $lineDiscount, 2);
-                    $issued = $this->inventory->issue($user, $product, $unit, $line['quantity'], 'sale', 'Penjualan '.$sale->invoice_number, $sale);
+                    $issued = $this->inventory->issue(
+                        $user,
+                        $product,
+                        $unit,
+                        $line['quantity'],
+                        'sale',
+                        'Penjualan '.$sale->invoice_number,
+                        $sale,
+                        allowNegative: true,
+                    );
                     $catalogBarcode = $unit->barcodes->firstWhere('is_primary', true) ?? $unit->barcodes->first();
                     $sale->items()->create([
                         'product_id' => $product->id,
@@ -200,8 +247,9 @@ class SaleCheckoutService
 
                 activity()->performedOn($sale)->causedBy($user)->withProperties([
                     'invoice_number' => $sale->invoice_number,
-                    'payment_method' => $paymentMethod,
-                    'payment_reference' => $paymentReference,
+                    'payment_method' => $method->code,
+                    'payment_reference' => $reference,
+                    'payment_fields' => $capturedFields,
                     'discount' => $totalDiscount,
                     'item_discount' => $itemDiscount,
                     'receipt_discount' => $discount,
@@ -223,26 +271,31 @@ class SaleCheckoutService
 
     public function peekNextInvoiceNumber(): string
     {
-        $current = (int) InvoiceSequence::query()
-            ->where('sequence_date', now()->toDateString())
+        $current = (int) InvoiceSequence::withoutGlobalScopes()
+            ->where('business_id', app(TenantContext::class)->businessId())
+            ->whereDate('sequence_date', now()->toDateString())
             ->value('current_value');
 
         return $this->formatInvoiceNumber($current + 1);
     }
 
-    private function nextInvoiceNumber(): string
+    private function nextInvoiceNumber(?int $businessId): string
     {
         $date = now()->toDateString();
-        DB::table('invoice_sequences')->insertOrIgnore([
-            'sequence_date' => $date,
-            'current_value' => 0,
-            'created_at' => now(),
-            'updated_at' => now(),
-        ]);
-        $sequence = InvoiceSequence::query()
-            ->where('sequence_date', $date)
-            ->lockForUpdate()
-            ->firstOrFail();
+        if ($businessId !== null) {
+            Business::query()->whereKey($businessId)->lockForUpdate()->firstOrFail();
+        }
+        $sequence = InvoiceSequence::withoutGlobalScopes()
+            ->where('business_id', $businessId)
+            ->whereDate('sequence_date', $date)
+            ->first();
+        if (! $sequence) {
+            $sequence = InvoiceSequence::withoutGlobalScopes()->create([
+                'business_id' => $businessId,
+                'sequence_date' => $date,
+                'current_value' => 0,
+            ]);
+        }
         $sequence->current_value++;
         $sequence->save();
 

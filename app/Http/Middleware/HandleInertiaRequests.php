@@ -3,10 +3,13 @@
 namespace App\Http\Middleware;
 
 use App\Http\Resources\ShiftHeaderResource;
+use App\Models\BusinessSetting;
 use App\Models\CashierShift;
 use App\Models\PosMachine;
 use App\Models\User;
+use App\Services\SubscriptionService;
 use App\Support\Access;
+use App\Support\TenantContext;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
 
@@ -67,6 +70,22 @@ class HandleInertiaRequests extends Middleware
         return [
             ...parent::share($request),
             'name' => config('app.name'),
+            'business' => fn () => BusinessSetting::current()->toSharedArray(),
+            'saas' => function () use ($request): ?array {
+                if (! $request->user() instanceof User) {
+                    return null;
+                }
+                $business = app(TenantContext::class)->business();
+                if (! $business) {
+                    return null;
+                }
+
+                return [
+                    'business' => ['id' => $business->id, 'name' => $business->name, 'slug' => $business->slug],
+                    'location' => app(TenantContext::class)->location()?->only(['id', 'name', 'code']),
+                    'subscription' => app(SubscriptionService::class)->summary($business),
+                ];
+            },
             'auth' => [
                 'user' => $request->user(),
                 'permissions' => $request->user() instanceof User

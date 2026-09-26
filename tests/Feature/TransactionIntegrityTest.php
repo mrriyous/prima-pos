@@ -242,7 +242,7 @@ class TransactionIntegrityTest extends TestCase
     {
         return [
             'idempotency_key' => (string) Str::uuid(),
-            'items' => [['product_id' => $product->id, 'quantity' => 2]],
+            'items' => [['product_id' => $product->id, 'product_unit_id' => $product->units()->value('id'), 'quantity' => 2]],
             'discount' => 0,
             'payment_method' => Sale::PAYMENT_CASH,
             'amount_received' => 30000,

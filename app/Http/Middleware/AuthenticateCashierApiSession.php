@@ -5,6 +5,7 @@ namespace App\Http\Middleware;
 use App\Models\CashierApiSession;
 use App\Models\PosMachine;
 use App\Models\User;
+use App\Services\AuthenticationRevocationService;
 use Closure;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -20,15 +21,26 @@ class AuthenticateCashierApiSession
         $session = $plainToken === '' ? null : CashierApiSession::query()
             ->with('cashier')
             ->where('token_hash', hash('sha256', $plainToken))
-            ->whereNull('revoked_at')
-            ->where('expires_at', '>', now())
             ->first();
 
+        if ($session && $session->revoked_at === null && $session->expires_at->isPast()) {
+            $cashier = $session->cashier;
+            if ($cashier instanceof User) {
+                app(AuthenticationRevocationService::class)->revokeCashier(
+                    $cashier,
+                    'Sesi kasir sudah kedaluwarsa.',
+                );
+            }
+        }
+
         $user = $session?->cashier;
-        if (! $session || ! $machine instanceof PosMachine
+        if (! $session || $session->revoked_at !== null || $session->expires_at->isPast() || ! $machine instanceof PosMachine
             || (int) $session->pos_machine_id !== (int) $machine->id
             || ! $user instanceof User || ! $user->is_active || $user->role !== User::ROLE_CASHIER) {
-            return new JsonResponse(['message' => 'Sesi kasir tidak valid atau sudah berakhir.'], 401);
+            return new JsonResponse([
+                'code' => 'cashier_session_invalid',
+                'message' => 'Sesi kasir tidak valid atau sudah berakhir.',
+            ], 401);
         }
 
         $request->setUserResolver(fn (): User => $user);

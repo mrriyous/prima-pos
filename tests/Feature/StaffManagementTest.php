@@ -43,6 +43,7 @@ class StaffManagementTest extends TestCase
         $admin = User::factory()->admin()->create();
         $payload = $this->newStaffPayload();
         unset($payload['email']);
+        $payload['role'] = User::ROLE_CASHIER;
 
         $this->actingAs($admin)->post(route('team.store'), $payload)
             ->assertRedirect(route('team.index'))
@@ -51,6 +52,7 @@ class StaffManagementTest extends TestCase
         $this->assertDatabaseHas('users', [
             'username' => 'ManagerToko',
             'email' => null,
+            'role' => User::ROLE_CASHIER,
         ]);
     }
 
@@ -118,20 +120,23 @@ class StaffManagementTest extends TestCase
         $this->assertTrue($admin->is_active);
     }
 
-    public function test_staff_with_an_open_shift_cannot_be_deactivated_or_archived(): void
+    public function test_deactivating_cashier_closes_open_shift_and_revokes_access(): void
     {
         $admin = User::factory()->admin()->create();
         $cashier = User::factory()->create();
-        $this->actingAs($cashier)->postJson(route('store-operations.open'), ['opening_balance' => 100000])->assertOk();
+        $shiftId = $this->actingAs($cashier)->postJson(route('store-operations.open'), ['opening_balance' => 100000])
+            ->assertOk()->json('shift.id');
 
         $payload = ['name' => $cashier->name, 'username' => $cashier->username, 'email' => $cashier->email, 'role' => $cashier->role, 'is_active' => false];
-        $this->actingAs($admin)->from(route('team.index'))->put(route('team.update', $cashier), $payload)
-            ->assertRedirect(route('team.index'))->assertSessionHasErrors('is_active');
-        $this->actingAs($admin)->from(route('team.index'))->delete(route('team.destroy', $cashier))
-            ->assertRedirect(route('team.index'))->assertSessionHasErrors('is_active');
+        $this->actingAs($admin)->put(route('team.update', $cashier), $payload)
+            ->assertRedirect(route('team.index'));
 
         $this->assertNotSoftDeleted('users', ['id' => $cashier->id]);
-        $this->assertDatabaseHas('cashier_shifts', ['user_id' => $cashier->id, 'status' => CashierShift::STATUS_OPEN]);
+        $this->assertDatabaseHas('cashier_shifts', [
+            'id' => $shiftId,
+            'status' => CashierShift::STATUS_CLOSED,
+            'closing_notes' => 'Akses kasir diubah oleh admin.',
+        ]);
     }
 
     public function test_admin_can_archive_staff_without_deleting_operational_history(): void
@@ -183,6 +188,53 @@ class StaffManagementTest extends TestCase
             ->assertInertia(fn (Assert $page) => $page
                 ->has('staff.data', 1)
                 ->where('staff.data.0.role', User::ROLE_ADMIN));
+    }
+
+    public function test_admin_can_change_staff_password(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $staff = User::factory()->create();
+
+        $this->actingAs($admin)->put(route('team.password.update', $staff), [
+            'password' => 'password-baru-1',
+            'password_confirmation' => 'password-baru-1',
+        ])->assertRedirect(route('team.index'));
+
+        $this->assertTrue(Hash::check('password-baru-1', $staff->refresh()->password));
+        $this->assertDatabaseHas('activity_log', ['description' => 'Kata sandi staf diubah']);
+    }
+
+    public function test_staff_password_change_requires_confirmation_and_min_length(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $staff = User::factory()->create();
+
+        $this->actingAs($admin)->from(route('team.index'))->put(route('team.password.update', $staff), [
+            'password' => 'short',
+            'password_confirmation' => 'short',
+        ])->assertRedirect(route('team.index'))->assertSessionHasErrors([
+            'password' => 'Kata sandi harus terdiri dari minimal 8 karakter.',
+        ]);
+
+        $this->actingAs($admin)->from(route('team.index'))->put(route('team.password.update', $staff), [
+            'password' => 'password123',
+            'password_confirmation' => 'password999',
+        ])->assertRedirect(route('team.index'))->assertSessionHasErrors([
+            'password' => 'Ulangi kata sandi harus sama dengan kata sandi baru.',
+        ]);
+
+        $this->assertTrue(Hash::check('password', $staff->refresh()->password));
+    }
+
+    public function test_non_admin_cannot_change_staff_password(): void
+    {
+        $manager = User::factory()->manager()->create();
+        $staff = User::factory()->create();
+
+        $this->actingAs($manager)->put(route('team.password.update', $staff), [
+            'password' => 'password123',
+            'password_confirmation' => 'password123',
+        ])->assertForbidden();
     }
 
     /** @return array<string, string> */

@@ -8,6 +8,7 @@ use App\Models\ProductCategory;
 use App\Models\ProductUnit;
 use App\Models\Sale;
 use App\Models\User;
+use App\Services\InventoryService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -23,12 +24,15 @@ class InventoryCostTest extends TestCase
         $product = $this->createProduct(stock: 10, cost: 8000);
         $unit = $product->units()->where('is_base_unit', true)->firstOrFail();
 
-        $this->actingAs($user)->post(route('inventory.receipts.store'), [
-            'product_unit_id' => $unit->id,
-            'quantity' => 10,
-            'unit_cost' => 10000,
-            'notes' => 'Penerimaan pengujian',
-        ])->assertRedirect(route('inventory.index'));
+        app(InventoryService::class)->receive(
+            $user,
+            $product,
+            $unit,
+            10,
+            10000,
+            'stock_receipt',
+            'Penerimaan pengujian',
+        );
 
         $balance = InventoryBalance::query()->where('product_id', $product->id)->firstOrFail();
         $this->assertSame(20.0, (float) $balance->quantity);
@@ -64,11 +68,14 @@ class InventoryCostTest extends TestCase
             'is_active' => true,
         ]);
 
-        $this->actingAs($user)->post(route('inventory.receipts.store'), [
-            'product_unit_id' => $carton->id,
-            'quantity' => 2,
-            'unit_cost' => 90000,
-        ])->assertRedirect(route('inventory.index'));
+        app(InventoryService::class)->receive(
+            $user,
+            $product,
+            $carton,
+            2,
+            90000,
+            'stock_receipt',
+        );
 
         $balance = InventoryBalance::query()->where('product_id', $product->id)->firstOrFail();
         $this->assertSame(20.0, (float) $balance->quantity);
@@ -89,11 +96,14 @@ class InventoryCostTest extends TestCase
         $product = $this->createProduct(stock: 10, cost: 8000);
         $unit = $product->units()->where('is_base_unit', true)->firstOrFail();
 
-        $this->actingAs($manager)->post(route('inventory.receipts.store'), [
-            'product_unit_id' => $unit->id,
-            'quantity' => 10,
-            'unit_cost' => 10000,
-        ])->assertRedirect(route('inventory.index'));
+        app(InventoryService::class)->receive(
+            $manager,
+            $product,
+            $unit,
+            10,
+            10000,
+            'stock_receipt',
+        );
         $this->actingAs($cashier)->postJson(route('store-operations.open'), ['opening_balance' => 100000])->assertOk();
         $this->actingAs($cashier)->postJson(route('pos.checkout'), [
             'idempotency_key' => (string) Str::uuid(),
@@ -161,7 +171,46 @@ class InventoryCostTest extends TestCase
                 ->where('balances.data.0.product', 'Biskuit Kelapa')
                 ->has('balances.data.0.product_option.units')
                 ->has('stats.total_value')
-                ->has('transactions'));
+                ->missing('transactions'));
+    }
+
+    public function test_stock_movement_history_page_filters_by_type_and_search(): void
+    {
+        $user = User::factory()->manager()->create();
+        $product = $this->createProduct(stock: 10, cost: 8000);
+        $unit = $product->units()->where('is_base_unit', true)->firstOrFail();
+
+        app(InventoryService::class)->receive(
+            $user,
+            $product,
+            $unit,
+            5,
+            9000,
+            'stock_receipt',
+            'Nota penerimaan uji',
+        );
+        $this->actingAs($user)->post(route('inventory.issues.store'), [
+            'product_unit_id' => $unit->id,
+            'quantity' => 1,
+            'notes' => 'Pemakaian internal',
+        ])->assertRedirect(route('inventory.index'));
+
+        $this->actingAs($user)->get(route('inventory.movements', [
+            'type' => 'receipt',
+            'search' => 'Nota penerimaan',
+        ]))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('inventory/Movements')
+                ->has('movements.data', 1)
+                ->where('movements.data.0.type', 'stock_receipt')
+                ->where('filters.type', 'receipt'));
+
+        $this->actingAs($user)->get(route('inventory.movements', ['type' => 'issue']))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->has('movements.data', 1)
+                ->where('movements.data.0.type', 'stock_issue'));
     }
 
     public function test_product_search_returns_the_product_not_each_barcode_or_unit(): void

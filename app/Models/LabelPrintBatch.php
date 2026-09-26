@@ -3,6 +3,8 @@
 namespace App\Models;
 
 use App\Traits\AppActivityLog;
+use App\Traits\BelongsToBusiness;
+use App\Traits\BelongsToLocation;
 use App\Traits\HasTimezoneConversion;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Collection;
@@ -23,12 +25,12 @@ use Illuminate\Support\Carbon;
  * @property Collection<int, LabelPrintBatchItem> $items
  */
 #[Fillable([
-    'batch_number', 'created_by', 'reprint_of_id', 'label_type', 'template',
+    'business_id', 'location_id', 'batch_number', 'created_by', 'reprint_of_id', 'label_type', 'template',
     'label_width_mm', 'label_height_mm', 'options', 'item_count', 'total_labels', 'generated_at',
 ])]
 class LabelPrintBatch extends Model
 {
-    use AppActivityLog, HasTimezoneConversion, SoftDeletes;
+    use AppActivityLog, BelongsToBusiness, BelongsToLocation, HasTimezoneConversion, SoftDeletes;
 
     public const TYPE_PRODUCT_BARCODE = 'product_barcode';
 

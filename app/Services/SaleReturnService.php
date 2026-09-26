@@ -19,9 +19,9 @@ class SaleReturnService
     /**
      * @param  array<int, array{sale_item_id: int, quantity: int|float|string, disposition: string}>  $requestedItems
      */
-    public function refund(User $user, Sale $sale, array $requestedItems, string $reason): SaleReturn
+    public function refund(User $user, Sale $sale, array $requestedItems, string $reason, ?int $processingShiftId = null): SaleReturn
     {
-        return $this->process($user, $sale, $requestedItems, $reason, SaleReturn::TYPE_RETURN);
+        return $this->process($user, $sale, $requestedItems, $reason, SaleReturn::TYPE_RETURN, $processingShiftId);
     }
 
     public function void(User $user, Sale $sale, string $reason): SaleReturn
@@ -55,13 +55,15 @@ class SaleReturnService
     /**
      * @param  array<int, array{sale_item_id: int, quantity: int|float|string, disposition: string}>  $requestedItems
      */
-    private function process(User $user, Sale $sale, array $requestedItems, string $reason, string $type): SaleReturn
+    private function process(User $user, Sale $sale, array $requestedItems, string $reason, string $type, ?int $processingShiftId = null): SaleReturn
     {
-        return DB::transaction(function () use ($user, $sale, $requestedItems, $reason, $type): SaleReturn {
+        return DB::transaction(function () use ($user, $sale, $requestedItems, $reason, $type, $processingShiftId): SaleReturn {
             $lockedSale = Sale::query()->lockForUpdate()->findOrFail($sale->id);
-            $shift = $lockedSale->payment_method === Sale::PAYMENT_CASH
-                ? $this->lockedOpenShift()
-                : CashierShift::query()->where('status', CashierShift::STATUS_OPEN)->lockForUpdate()->first();
+            $shift = $processingShiftId !== null
+                ? $this->lockedOpenShift($processingShiftId)
+                : ($lockedSale->payment_method === Sale::PAYMENT_CASH
+                    ? $this->lockedOpenShift()
+                    : CashierShift::query()->where('status', CashierShift::STATUS_OPEN)->lockForUpdate()->first());
 
             return $this->processLocked($user, $lockedSale, $requestedItems, $reason, $type, $shift);
         });
@@ -111,6 +113,8 @@ class SaleReturnService
         });
 
         $saleReturn = SaleReturn::create([
+            'business_id' => $sale->business_id,
+            'location_id' => $sale->location_id,
             'sale_id' => $sale->id,
             'cashier_shift_id' => $shift?->id,
             'user_id' => $user->id,
@@ -119,6 +123,9 @@ class SaleReturnService
             'total_amount' => round((float) $lines->sum('refund_amount'), 2),
             'reason' => $reason,
             'processed_at' => now(),
+        ]);
+        $saleReturn->update([
+            'receipt_number' => $this->returnReceiptNumber($sale, $saleReturn),
         ]);
 
         foreach ($lines as $line) {
@@ -172,10 +179,13 @@ class SaleReturnService
         return $saleReturn->load(['items', 'processor']);
     }
 
-    private function lockedOpenShift(): CashierShift
+    private function lockedOpenShift(?int $shiftId = null): CashierShift
     {
-        $shift = CashierShift::query()
-            ->where('status', CashierShift::STATUS_OPEN)
+        $query = CashierShift::query()->where('status', CashierShift::STATUS_OPEN);
+        if ($shiftId !== null) {
+            $query->whereKey($shiftId);
+        }
+        $shift = $query
             ->lockForUpdate()
             ->first();
 
@@ -186,5 +196,12 @@ class SaleReturnService
         }
 
         return $shift;
+    }
+
+    private function returnReceiptNumber(Sale $sale, SaleReturn $saleReturn): string
+    {
+        $source = preg_replace('/[^A-Za-z0-9]/', '', $sale->invoice_number);
+
+        return 'RET'.strtoupper((string) $source).str_pad((string) $saleReturn->id, 4, '0', STR_PAD_LEFT);
     }
 }

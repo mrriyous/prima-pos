@@ -97,6 +97,7 @@ class ShiftReportService
             ? $shift->expected_balance
             : (float) $shift->expected_closing_balance;
         $netSales = (float) ($shift->sales_total ?? 0) - (float) ($shift->refunded_total ?? 0);
+        $paymentTotals = $this->paymentTotalsForShift($shift);
 
         return [
             'id' => $shift->id,
@@ -119,6 +120,7 @@ class ShiftReportService
             'difference_formatted' => $shift->difference === null
                 ? null
                 : CashierShift::formatRupiah($shift->difference),
+            'payment_totals' => $paymentTotals,
         ];
     }
 
@@ -129,15 +131,46 @@ class ShiftReportService
             'id' => $sale->id,
             'invoice_number' => $sale->invoice_number,
             'cashier' => $sale->cashier->name,
-            'payment_method' => match ($sale->payment_method) {
-                Sale::PAYMENT_CASH => 'Tunai',
-                Sale::PAYMENT_QRIS => 'QRIS',
-                default => 'Transfer',
-            },
+            'payment_method' => $sale->payment_label,
             'total' => CashierShift::formatRupiah((float) $sale->total - (float) $sale->refunded_amount),
             'completed_at' => $sale->formatLocalTime('completed_at', 'H:i'),
             'completed_at_full' => $sale->formatLocalTime('completed_at'),
             'status_label' => $sale->status_label,
         ];
+    }
+
+    /**
+     * @return list<array{code: string, name: string, sale_count: int, total: float, total_formatted: string, affects_cash_drawer: bool}>
+     */
+    private function paymentTotalsForShift(CashierShift $shift): array
+    {
+        $sales = Sale::query()
+            ->where('cashier_shift_id', $shift->id)
+            ->where('status', '!=', Sale::STATUS_VOIDED)
+            ->get(['payment_method', 'payment_method_name', 'total', 'refunded_amount']);
+
+        $grouped = [];
+        foreach ($sales as $sale) {
+            $code = (string) $sale->payment_method;
+            if (! isset($grouped[$code])) {
+                $grouped[$code] = [
+                    'code' => $code,
+                    'name' => $sale->payment_label,
+                    'sale_count' => 0,
+                    'total' => 0.0,
+                    'affects_cash_drawer' => $code === Sale::PAYMENT_CASH,
+                ];
+            }
+            $grouped[$code]['sale_count']++;
+            $grouped[$code]['total'] += max(0, (float) $sale->total - (float) $sale->refunded_amount);
+        }
+
+        return array_values(collect($grouped)
+            ->sortBy(fn (array $row): string => $row['affects_cash_drawer'] ? '0'.$row['name'] : '1'.$row['name'])
+            ->map(fn (array $row): array => [
+                ...$row,
+                'total_formatted' => CashierShift::formatRupiah($row['total']),
+            ])
+            ->all());
     }
 }

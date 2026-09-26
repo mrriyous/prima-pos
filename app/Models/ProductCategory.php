@@ -3,15 +3,16 @@
 namespace App\Models;
 
 use App\Traits\AppActivityLog;
+use App\Traits\BelongsToBusiness;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
-#[Fillable(['name', 'code', 'slug', 'is_active'])]
+#[Fillable(['business_id', 'name', 'code', 'slug', 'is_active'])]
 class ProductCategory extends Model
 {
-    use AppActivityLog, SoftDeletes;
+    use AppActivityLog, BelongsToBusiness, SoftDeletes;
 
     protected function casts(): array
     {

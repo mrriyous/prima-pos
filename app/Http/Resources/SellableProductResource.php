@@ -15,9 +15,9 @@ class SellableProductResource extends JsonResource
     {
         $product = $this->product;
         $activePrice = $this->activeRetailPrice();
-        $price = (float) ($activePrice ? $activePrice->amount : $product->selling_price);
+        $price = (float) $activePrice->amount;
         $balance = $product->inventoryBalances->first();
-        $baseStock = (float) ($balance ? $balance->quantity : $product->stock_quantity);
+        $baseStock = $balance === null ? 0.0 : (float) $balance->quantity;
         $unitStock = (int) floor($baseStock / (float) $this->conversion_quantity);
         $barcodes = $this->barcodes->where('is_active', true)->pluck('barcode')->values();
 

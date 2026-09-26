@@ -2,12 +2,15 @@
 
 namespace App\Models;
 
+use App\Traits\BelongsToBusiness;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 
-#[Fillable(['sequence_date', 'current_value'])]
+#[Fillable(['business_id', 'sequence_date', 'current_value'])]
 class InvoiceSequence extends Model
 {
+    use BelongsToBusiness;
+
     protected function casts(): array
     {
         return ['sequence_date' => 'date', 'current_value' => 'integer'];

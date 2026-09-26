@@ -8,18 +8,22 @@ use App\Models\Sale;
 use App\Models\SaleItem;
 use App\Models\SaleReturn;
 use App\Models\SaleReturnItem;
+use App\Services\PaymentMethodService;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
 
 class SaleController extends Controller
 {
+    public function __construct(private readonly PaymentMethodService $paymentMethods) {}
+
     public function index(Request $request): Response
     {
         $filters = $request->validate([
-            'search' => ['nullable', 'string', 'max:100'], 'from' => ['nullable', 'date_format:Y-m-d'],
+            'search' => ['nullable', 'string', 'max:100'],
+            'from' => ['nullable', 'date_format:Y-m-d'],
             'to' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:from'],
-            'payment_method' => ['nullable', 'in:cash,qris,transfer'],
+            'payment_method' => ['nullable', 'string', 'max:40'],
         ]);
         $query = Sale::query()->with('cashier')->withCount('items')->latest('completed_at');
         $query->when($filters['search'] ?? null, fn ($q, $search) => $q->where(fn ($inner) => $inner->where('invoice_number', 'like', "%{$search}%")->orWhereHas('items', fn ($items) => $items->where('product_name', 'like', "%{$search}%")->orWhere('barcode', 'like', "%{$search}%"))));
@@ -49,7 +53,20 @@ class SaleController extends Controller
             'from' => $paginator->firstItem(), 'to' => $paginator->lastItem(), 'total' => $paginator->total(),
         ];
 
-        return Inertia::render('sales/Index', ['sales' => $sales, 'filters' => $filters]);
+        $paymentMethodOptions = collect($this->paymentMethods->forSettings())
+            ->map(fn (array $method): array => [
+                'value' => $method['code'],
+                'label' => $method['name'],
+            ])
+            ->prepend(['value' => 'all', 'label' => 'Semua metode'])
+            ->values()
+            ->all();
+
+        return Inertia::render('sales/Index', [
+            'sales' => $sales,
+            'filters' => $filters,
+            'payment_method_options' => $paymentMethodOptions,
+        ]);
     }
 
     public function show(Sale $sale): Response
@@ -67,6 +84,7 @@ class SaleController extends Controller
             'payment_method' => $sale->payment_label,
             'payment_method_value' => $sale->payment_method,
             'payment_reference' => $sale->payment_reference,
+            'payment_fields' => $sale->paymentFieldEntries(),
             'status' => $sale->status, 'status_label' => $sale->status_label,
             'subtotal' => (float) $sale->subtotal, 'subtotal_formatted' => CashierShift::formatRupiah($sale->subtotal),
             'discount' => (float) $sale->discount, 'discount_formatted' => CashierShift::formatRupiah($sale->discount),

@@ -12,6 +12,7 @@ import {
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { Toaster } from '@/components/ui/sonner';
+import ConfirmDialogHost from '@/components/ConfirmDialogHost.vue';
 import { logout } from '@/routes';
 import { edit as editPrinter } from '@/routes/printer';
 
@@ -78,7 +79,7 @@ onBeforeUnmount(() => {
                 >
                     <AppLogoIcon class="size-8" />
                     <span class="hidden text-sm font-semibold sm:inline">{{
-                        page.props.name
+                        page.props.business?.name ?? page.props.name
                     }}</span>
                 </Link>
 
@@ -196,6 +197,7 @@ onBeforeUnmount(() => {
         <main class="flex min-h-[calc(100svh-4rem)] min-w-0 flex-col">
             <slot />
         </main>
+        <ConfirmDialogHost />
         <Toaster />
     </div>
 </template>

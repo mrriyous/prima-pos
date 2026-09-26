@@ -15,7 +15,7 @@ return new class extends Migration
         Schema::create('cash_registers', function (Blueprint $table): void {
             $table->id();
             $table->string('name');
-            $table->string('code')->unique();
+            $table->string('code');
             $table->boolean('is_active')->default(true);
             $table->timestamps();
             $table->softDeletes();

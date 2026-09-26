@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Carbon;
 
 /**
  * @property int $id
@@ -50,7 +51,35 @@ class ProductUnit extends Model
 
     public function activeRetailPrice(): ?ProductPrice
     {
-        return $this->prices()->where('price_type', 'retail')->where('is_active', true)->where(fn ($q) => $q->whereNull('starts_at')->orWhere('starts_at', '<=', now()))->where(fn ($q) => $q->whereNull('ends_at')->orWhere('ends_at', '>=', now()))->latest('starts_at')->first();
+        if ($this->relationLoaded('prices')) {
+            return $this->prices
+                ->filter(fn (ProductPrice $price): bool => $this->retailPriceIsCurrent($price))
+                ->sortByDesc(fn (ProductPrice $price): int => $price->starts_at instanceof Carbon ? $price->starts_at->getTimestamp() : PHP_INT_MIN)
+                ->first();
+        }
+
+        return $this->prices()
+            ->where('price_type', 'retail')
+            ->where('is_active', true)
+            ->where(fn ($query) => $query->whereNull('starts_at')->orWhere('starts_at', '<=', now()))
+            ->where(fn ($query) => $query->whereNull('ends_at')->orWhere('ends_at', '>=', now()))
+            ->latest('starts_at')
+            ->first();
+    }
+
+    private function retailPriceIsCurrent(ProductPrice $price): bool
+    {
+        if ($price->price_type !== 'retail' || ! $price->is_active) {
+            return false;
+        }
+        if ($price->starts_at instanceof Carbon && $price->starts_at->isFuture()) {
+            return false;
+        }
+        if ($price->ends_at instanceof Carbon && $price->ends_at->isPast()) {
+            return false;
+        }
+
+        return true;
     }
 
     public function activeBarcode(): ?ProductBarcode

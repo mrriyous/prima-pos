@@ -3,15 +3,24 @@
 use App\Http\Controllers\Api\CashierDeviceController;
 use Illuminate\Support\Facades\Route;
 
-Route::middleware(['throttle:120,1', 'pos.device'])->group(function () {
+Route::post('device/assign', [CashierDeviceController::class, 'assignDevice'])->middleware('throttle:10,1');
+
+Route::middleware(['pos.device'])->group(function () {
     Route::get('health', [CashierDeviceController::class, 'health']);
+    Route::get('bootstrap', [CashierDeviceController::class, 'bootstrap']);
+    Route::get('payment-methods', [CashierDeviceController::class, 'paymentMethods']);
     Route::post('cashier/login', [CashierDeviceController::class, 'login'])->middleware('throttle:10,1');
 
     Route::middleware('cashier.api')->prefix('cashier')->group(function () {
         Route::get('products/export', [CashierDeviceController::class, 'exportProducts']);
+        Route::get('products/search', [CashierDeviceController::class, 'searchProducts']);
         Route::get('products/lookup', [CashierDeviceController::class, 'lookupProduct']);
+        Route::get('sales', [CashierDeviceController::class, 'sales']);
+        Route::get('invoice-sequence', [CashierDeviceController::class, 'invoiceSequence']);
         Route::post('sales/sync', [CashierDeviceController::class, 'syncSale']);
+        Route::post('sales/{sale}/refund', [CashierDeviceController::class, 'refundSale']);
         Route::post('shifts/open', [CashierDeviceController::class, 'openShift']);
         Route::post('shifts/{shift}/close', [CashierDeviceController::class, 'closeShift']);
+        Route::post('session/end-for-device-change', [CashierDeviceController::class, 'endSessionForDeviceChange']);
     });
 });

@@ -2,7 +2,6 @@
 
 namespace App\Http\Requests;
 
-use App\Models\Sale;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -25,8 +24,10 @@ class HoldTransactionRequest extends FormRequest
             'receipt_discount.value' => ['required', 'numeric', 'min:0'],
             'receipt_discount.reason' => ['nullable', 'string', 'max:255'],
             'payment' => ['required', 'array'],
-            'payment.method' => ['required', Rule::in([Sale::PAYMENT_CASH, Sale::PAYMENT_QRIS, Sale::PAYMENT_TRANSFER])],
-            'payment.reference' => ['nullable', 'string', 'max:100'],
+            'payment.method' => ['required', 'string', 'max:40'],
+            'payment.reference' => ['nullable', 'string', 'max:150'],
+            'payment.fields' => ['nullable', 'array'],
+            'payment.fields.*' => ['nullable', 'string', 'max:150'],
             'payment.amount_received' => ['nullable', 'numeric', 'min:0'],
         ];
     }

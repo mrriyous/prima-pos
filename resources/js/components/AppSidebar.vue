@@ -7,7 +7,6 @@ import {
     Monitor,
     Package,
     ReceiptText,
-    ShoppingCart,
     Store,
     UsersRound,
     WalletCards,
@@ -25,34 +24,54 @@ import { dashboard } from '@/routes';
 import type { NavItem } from '@/types';
 import { computed } from 'vue';
 
-type GuardedNavItem = NavItem & { ability?: string };
+type GuardedNavItem = NavItem & {
+    ability?: string;
+    children?: GuardedNavItem[];
+};
+
 const page = usePage();
-const visible = (items: GuardedNavItem[]): NavItem[] =>
-    items.filter(
-        (item) =>
-            !item.ability || page.props.auth.permissions.includes(item.ability),
-    );
+const permissions = computed(() => page.props.auth.permissions as string[]);
+
+function visible(items: GuardedNavItem[]): NavItem[] {
+    return items.flatMap((item) => {
+        if (item.children?.length) {
+            const children = visible(item.children);
+            if (!children.length) {
+                return [];
+            }
+
+            return [
+                {
+                    title: item.title,
+                    href: item.href,
+                    icon: item.icon,
+                    children,
+                },
+            ];
+        }
+
+        if (item.ability && !permissions.value.includes(item.ability)) {
+            return [];
+        }
+
+        return [
+            {
+                title: item.title,
+                href: item.href,
+                icon: item.icon,
+            },
+        ];
+    });
+}
 
 const operations = computed(() =>
     visible([
         { title: 'Dashboard', href: dashboard(), icon: LayoutDashboard },
         {
-            title: 'Kasir / POS',
-            href: '/pos',
-            icon: ShoppingCart,
-            ability: 'pos.use',
-        },
-        {
             title: 'Penjualan',
             href: '/sales',
             icon: ReceiptText,
             ability: 'sales.view',
-        },
-        {
-            title: 'Buka & tutup Shift',
-            href: '/store-operations',
-            icon: Store,
-            ability: 'shifts.operate',
         },
         {
             title: 'Laporan Shift',
@@ -73,9 +92,24 @@ const management = computed(() =>
         },
         {
             title: 'Inventory',
-            href: '/inventory',
             icon: Boxes,
-            ability: 'inventory.manage',
+            children: [
+                {
+                    title: 'Balance Inventory',
+                    href: '/inventory',
+                    ability: 'inventory.manage',
+                },
+                {
+                    title: 'Penerimaan Barang',
+                    href: '/stock-receivings',
+                    ability: 'stock-receiving.view',
+                },
+                {
+                    title: 'Stock Movements',
+                    href: '/inventory/movements',
+                    ability: 'inventory.manage',
+                },
+            ],
         },
         {
             title: 'Cetak label',
@@ -88,6 +122,12 @@ const management = computed(() =>
             href: '/pos-machines',
             icon: Monitor,
             ability: 'pos_machines.manage',
+        },
+        {
+            title: 'Lokasi',
+            href: '/locations',
+            icon: Store,
+            ability: 'branches.manage',
         },
         {
             title: 'Pengguna',

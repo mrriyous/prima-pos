@@ -1,7 +1,19 @@
 import { http } from '@/services/api';
 import type { ReceiptSale } from '@/lib/printer/types';
 
-export type PaymentMethod = 'cash' | 'qris' | 'transfer';
+export type CheckoutPaymentField = {
+    key: string;
+    label: string;
+    required: boolean;
+};
+
+export type CheckoutPaymentMethod = {
+    id: number;
+    code: string;
+    name: string;
+    affects_cash_drawer: boolean;
+    fields: CheckoutPaymentField[];
+};
 
 export type HeldCartState = {
     items: Array<{
@@ -22,8 +34,9 @@ export type HeldCartState = {
         reason: string | null;
     };
     payment: {
-        method: PaymentMethod;
+        method: string;
         reference: string | null;
+        fields?: Record<string, string>;
         amount_received: number | null;
     };
 };
@@ -57,8 +70,9 @@ export type HoldTransactionPayload = {
         reason: string | null;
     };
     payment: {
-        method: PaymentMethod;
+        method: string;
         reference: string | null;
+        fields: Record<string, string>;
         amount_received: number | null;
     };
 };
@@ -77,8 +91,9 @@ export type CheckoutPayload = {
     discount: number;
     discount_percentage: number | null;
     discount_reason: string | null;
-    payment_method: PaymentMethod;
+    payment_method: string;
     payment_reference: string | null;
+    payment_fields: Record<string, string>;
     amount_received: number;
 };
 
@@ -90,7 +105,7 @@ export type CheckoutSale = ReceiptSale & {
     receipt_discount_percentage: number | null;
     total: number;
     change_amount: number;
-    payment_method: PaymentMethod;
+    payment_method: string;
 };
 
 export function checkout(payload: CheckoutPayload) {

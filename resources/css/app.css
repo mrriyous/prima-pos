@@ -257,6 +257,10 @@
         @apply mt-0;
     }
 
+    .app-filter-actions {
+        @apply flex h-11 items-stretch gap-2;
+    }
+
     .cashier-header {
         @apply sticky top-0 z-40 h-16 border-b border-white/10 bg-[#0b1f1a] text-white print:hidden;
     }

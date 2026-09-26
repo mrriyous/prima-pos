@@ -25,7 +25,7 @@ class ShiftAccessControlTest extends TestCase
 
         $this->actingAs($other)->postJson(route('pos.checkout'), [
             'idempotency_key' => (string) Str::uuid(),
-            'items' => [['product_id' => $product->id, 'quantity' => 1]],
+            'items' => [['product_id' => $product->id, 'product_unit_id' => $product->units()->value('id'), 'quantity' => 1]],
             'discount' => 0,
             'payment_method' => Sale::PAYMENT_CASH,
             'amount_received' => 15000,

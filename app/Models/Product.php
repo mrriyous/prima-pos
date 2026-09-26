@@ -2,7 +2,9 @@
 
 namespace App\Models;
 
+use App\Support\TenantContext;
 use App\Traits\AppActivityLog;
+use App\Traits\BelongsToBusiness;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -11,12 +13,12 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 
 /** @property int $id @property string $name @property string $sku @property string|null $barcode @property string $unit @property string $cost_price @property string $selling_price @property int $stock_quantity @property string $minimum_stock @property int|null $product_category_id @property ProductCategory|null $category @property \Illuminate\Database\Eloquent\Collection<int, ProductUnit> $units @property \Illuminate\Database\Eloquent\Collection<int, InventoryBalance> $inventoryBalances */
 #[Fillable([
-    'product_category_id', 'name', 'sku', 'barcode', 'unit', 'cost_price',
+    'business_id', 'product_category_id', 'name', 'sku', 'barcode', 'unit', 'cost_price',
     'selling_price', 'stock_quantity', 'minimum_stock', 'is_active',
 ])]
 class Product extends Model
 {
-    use AppActivityLog, SoftDeletes;
+    use AppActivityLog, BelongsToBusiness, SoftDeletes;
 
     protected static function booted(): void
     {
@@ -34,7 +36,11 @@ class Product extends Model
                 $unit->barcodes()->create(['product_id' => $product->id, 'barcode' => $product->barcode, 'barcode_type' => 'ean', 'is_primary' => true, 'is_active' => true]);
             }
             $unit->prices()->create(['price_type' => 'retail', 'amount' => $product->selling_price, 'is_active' => true]);
-            $location = InventoryLocation::query()->where('is_default', true)->first();
+            $locationQuery = InventoryLocation::query()->where('is_active', true);
+            if (app(TenantContext::class)->locationId() !== null) {
+                $locationQuery->where('location_id', app(TenantContext::class)->locationId());
+            }
+            $location = $locationQuery->orderByDesc('is_default')->first();
             if ($location) {
                 $product->inventoryBalances()->create(['inventory_location_id' => $location->id, 'quantity' => $product->stock_quantity, 'average_cost' => $product->cost_price, 'stock_value' => (float) $product->stock_quantity * (float) $product->cost_price]);
             }

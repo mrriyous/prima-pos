@@ -6,8 +6,8 @@ use App\Http\Requests\CloseCashierShiftRequest;
 use App\Http\Requests\OpenCashierShiftRequest;
 use App\Http\Requests\StoreCashMovementRequest;
 use App\Http\Resources\CashierShiftResource;
+use App\Models\BusinessSetting;
 use App\Models\CashierShift;
-use App\Models\InventoryLocation;
 use App\Services\StoreOperationService;
 use App\Support\Access;
 use Illuminate\Http\JsonResponse;
@@ -50,7 +50,7 @@ class StoreOperationController extends Controller
             'openShift' => $openShift ? CashierShiftResource::make($openShift)->resolve() : null,
             'shiftHistory' => CashierShiftResource::collection($history)->resolve(),
             'context' => [
-                'branch_name' => InventoryLocation::query()->where('is_default', true)->value('name') ?? 'Toko Utama',
+                'branch_name' => BusinessSetting::current()->name,
                 'pos_machine_name' => $machine->name,
                 'pos_machine_code' => $machine->code,
                 'cashier_name' => $user?->name ?? '',

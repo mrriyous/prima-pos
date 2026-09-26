@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+use App\Traits\BelongsToBusiness;
+use App\Traits\BelongsToLocation;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -15,9 +17,11 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property int $pos_machine_id
  * @property string $session_id
  */
-#[Fillable(['user_id', 'pos_machine_id', 'session_id'])]
+#[Fillable(['business_id', 'location_id', 'user_id', 'pos_machine_id', 'session_id'])]
 class CashierTerminalSession extends Model
 {
+    use BelongsToBusiness, BelongsToLocation;
+
     /** @return BelongsTo<User, $this> */
     public function cashier(): BelongsTo
     {

@@ -5,6 +5,8 @@ namespace App\Models;
 // use Illuminate\Contracts\Auth\MustVerifyEmail;
 use App\Support\Access;
 use App\Traits\AppActivityLog;
+use App\Traits\BelongsToBusiness;
+use App\Traits\BelongsToLocation;
 use App\Traits\HasTimezoneConversion;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -20,6 +22,8 @@ use Laravel\Fortify\TwoFactorAuthenticatable;
 
 /**
  * @property int $id
+ * @property int|null $business_id
+ * @property int|null $location_id
  * @property string $name
  * @property string $username
  * @property string|null $email
@@ -32,13 +36,15 @@ use Laravel\Fortify\TwoFactorAuthenticatable;
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property int $open_shifts_count
+ * @property Business|null $business
+ * @property Location|null $location
  */
-#[Fillable(['name', 'username', 'email', 'role', 'is_active', 'phone', 'avatar', 'address', 'city', 'post_code', 'password'])]
+#[Fillable(['business_id', 'location_id', 'name', 'username', 'email', 'role', 'is_active', 'phone', 'avatar', 'address', 'city', 'post_code', 'password'])]
 #[Hidden(['password', 'two_factor_secret', 'two_factor_recovery_codes', 'remember_token'])]
 class User extends Authenticatable
 {
     /** @use HasFactory<UserFactory> */
-    use AppActivityLog, HasFactory, HasTimezoneConversion, Notifiable, SoftDeletes, TwoFactorAuthenticatable;
+    use AppActivityLog, BelongsToBusiness, BelongsToLocation, HasFactory, HasTimezoneConversion, Notifiable, SoftDeletes, TwoFactorAuthenticatable;
 
     /** @var list<string> */
     protected $appends = ['avatar_url'];

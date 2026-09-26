@@ -47,6 +47,8 @@ class CashierSessionService
             $this->dropOccupants($user, $machine, $sessionId);
 
             CashierTerminalSession::query()->create([
+                'business_id' => $machine->business_id,
+                'location_id' => $machine->location_id,
                 'user_id' => $user->id,
                 'pos_machine_id' => $machine->id,
                 'session_id' => $sessionId,

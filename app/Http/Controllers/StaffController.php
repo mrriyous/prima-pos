@@ -3,8 +3,10 @@
 namespace App\Http\Controllers;
 
 use App\Http\Requests\StoreStaffRequest;
+use App\Http\Requests\UpdateStaffPasswordRequest;
 use App\Http\Requests\UpdateStaffRequest;
 use App\Models\CashierShift;
+use App\Models\Location;
 use App\Models\User;
 use App\Services\StaffService;
 use App\Support\Access;
@@ -26,6 +28,7 @@ class StaffController extends Controller
         ]);
 
         $query = User::query()
+            ->with('location:id,name')
             ->withCount(['cashierShifts as open_shifts_count' => fn ($query) => $query->where('status', CashierShift::STATUS_OPEN)])
             ->orderByRaw("case role when 'admin' then 1 when 'manager' then 2 else 3 end")
             ->orderBy('name');
@@ -57,6 +60,8 @@ class StaffController extends Controller
             'email' => $user->email,
             'role' => $user->role,
             'role_label' => Access::roleLabel($user->role),
+            'location_id' => $user->location_id,
+            'location_name' => $user->location?->name,
             'is_active' => $user->is_active,
             'has_open_shift' => $user->open_shifts_count > 0,
             'joined_at' => $user->formatLocalTime('created_at', 'd M Y'),
@@ -73,6 +78,7 @@ class StaffController extends Controller
             ],
             'filters' => $filters,
             'roleSummaries' => Access::roleSummaries(),
+            'locations' => Location::query()->where('is_active', true)->orderBy('name')->get(['id', 'name', 'code']),
         ]);
     }
 
@@ -92,6 +98,16 @@ class StaffController extends Controller
         $data = $request->validated();
         $this->staff->update($request->user(), $user, $data);
         Inertia::flash('toast', ['type' => 'success', 'message' => 'Akses staf berhasil diperbarui.']);
+
+        return to_route('team.index');
+    }
+
+    public function updatePassword(UpdateStaffPasswordRequest $request, User $user): RedirectResponse
+    {
+        /** @var array{password: string} $data */
+        $data = $request->validated();
+        $this->staff->updatePassword($request->user(), $user, $data['password']);
+        Inertia::flash('toast', ['type' => 'success', 'message' => 'Kata sandi staf berhasil diubah.']);
 
         return to_route('team.index');
     }

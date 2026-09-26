@@ -7,7 +7,6 @@ import {
     ChevronRight,
     ClipboardCheck,
     PackageMinus,
-    PackagePlus,
     Search,
     TrendingUp,
 } from '@lucide/vue';
@@ -16,7 +15,6 @@ import CustomSelect from '@/components/CustomSelect.vue';
 import InputError from '@/components/InputError.vue';
 import ProductSearchCombobox from '@/components/ProductSearchCombobox.vue';
 import { Button } from '@/components/ui/button';
-import { CurrencyInput } from '@/components/ui/currency-input';
 import {
     Dialog,
     DialogContent,
@@ -44,22 +42,6 @@ type Balance = {
     is_low_stock: boolean;
     product_option: InventoryProductOption;
 };
-type Transaction = {
-    id: number;
-    number: string;
-    type: string;
-    type_label: string;
-    occurred_at: string;
-    notes: string | null;
-    lines: Array<{
-        product: string;
-        unit: string;
-        quantity: number;
-        base_quantity: number;
-        unit_cost: number;
-        average_cost_after: number;
-    }>;
-};
 type LinkItem = { url: string | null; label: string; active: boolean };
 
 const props = defineProps<{
@@ -76,7 +58,6 @@ const props = defineProps<{
         total_value: number;
         low_stock_count: number;
     };
-    transactions: Transaction[];
 }>();
 
 const filters = reactive({
@@ -89,21 +70,12 @@ const stockOptions = [
     { value: 'out', label: 'Stok habis' },
 ];
 
-const receiveOpen = ref(false);
 const issueOpen = ref(false);
 const adjustOpen = ref(false);
-const receiveProduct = ref<InventoryProductOption | null>(null);
 const issueProduct = ref<InventoryProductOption | null>(null);
 const adjustProduct = ref<InventoryProductOption | null>(null);
-const receiveUnitId = ref('');
 const issueUnitId = ref('');
 
-const receiveForm = useForm({
-    product_unit_id: 0,
-    quantity: undefined as number | undefined,
-    unit_cost: null as number | null,
-    notes: '',
-});
 const issueForm = useForm({
     product_unit_id: 0,
     quantity: undefined as number | undefined,
@@ -115,17 +87,8 @@ const adjustForm = useForm({
     reason: '',
 });
 
-const receiveUnit = computed(() =>
-    unitById(receiveProduct.value, receiveUnitId.value),
-);
 const issueUnit = computed(() =>
     unitById(issueProduct.value, issueUnitId.value),
-);
-const receiveBaseQuantity = computed(() =>
-    convertedQuantity(
-        receiveForm.quantity,
-        receiveUnit.value?.conversion_quantity,
-    ),
 );
 const issueBaseQuantity = computed(() =>
     convertedQuantity(issueForm.quantity, issueUnit.value?.conversion_quantity),
@@ -135,17 +98,11 @@ const issueAvailable = computed(() => {
     return issueProduct.value.stock / issueUnit.value.conversion_quantity;
 });
 
-watch(receiveProduct, (product) => {
-    receiveUnitId.value = product ? defaultUnitId(product, 'in') : '';
-});
 watch(issueProduct, (product) => {
-    issueUnitId.value = product ? defaultUnitId(product, 'out') : '';
+    issueUnitId.value = product ? defaultUnitId(product) : '';
 });
 watch(adjustProduct, (product) => {
     adjustForm.counted_quantity = product ? product.stock : undefined;
-});
-watch(receiveOpen, (open) => {
-    if (!open) resetReceive();
 });
 watch(issueOpen, (open) => {
     if (!open) resetIssue();
@@ -155,7 +112,12 @@ watch(adjustOpen, (open) => {
 });
 
 defineOptions({
-    layout: { breadcrumbs: [{ title: 'Inventory', href: '/inventory' }] },
+    layout: {
+        breadcrumbs: [
+            { title: 'Stok', href: '/inventory' },
+            { title: 'Saldo stok', href: '/inventory' },
+        ],
+    },
 });
 
 const money = (value: number) =>
@@ -167,14 +129,8 @@ const money = (value: number) =>
 const qty = (value: number) =>
     new Intl.NumberFormat('id-ID', { maximumFractionDigits: 4 }).format(value);
 
-function defaultUnitId(
-    product: InventoryProductOption,
-    mode: 'in' | 'out',
-): string {
-    const preferred =
-        mode === 'in'
-            ? product.units.find((unit) => unit.is_default_purchase_unit)
-            : product.units.find((unit) => unit.is_base_unit);
+function defaultUnitId(product: InventoryProductOption): string {
+    const preferred = product.units.find((unit) => unit.is_base_unit);
     return String((preferred ?? product.units[0])?.id ?? '');
 }
 function unitById(product: InventoryProductOption | null, unitId: string) {
@@ -221,12 +177,6 @@ function filterLowStock(): void {
     filters.stock = 'low';
     applyFilters();
 }
-function resetReceive(): void {
-    receiveProduct.value = null;
-    receiveUnitId.value = '';
-    receiveForm.reset();
-    receiveForm.clearErrors();
-}
 function resetIssue(): void {
     issueProduct.value = null;
     issueUnitId.value = '';
@@ -237,11 +187,6 @@ function resetAdjust(): void {
     adjustProduct.value = null;
     adjustForm.reset();
     adjustForm.clearErrors();
-}
-function openReceive(product?: InventoryProductOption): void {
-    resetReceive();
-    receiveProduct.value = product ?? null;
-    receiveOpen.value = true;
 }
 function openIssue(product?: InventoryProductOption): void {
     resetIssue();
@@ -255,15 +200,6 @@ function openAdjust(product?: InventoryProductOption): void {
         adjustForm.counted_quantity = product.stock;
     }
     adjustOpen.value = true;
-}
-function submitReceive(): void {
-    receiveForm.product_unit_id = Number(receiveUnitId.value);
-    receiveForm.post('/inventory/receipts', {
-        preserveScroll: true,
-        onSuccess: () => {
-            receiveOpen.value = false;
-        },
-    });
 }
 function submitIssue(): void {
     issueForm.product_unit_id = Number(issueUnitId.value);
@@ -283,52 +219,38 @@ function submitAdjust(): void {
         },
     });
 }
-function typeClass(type: string): string {
-    if (
-        type === 'stock_receipt' ||
-        type === 'purchase_receipt' ||
-        type === 'sale_return' ||
-        type === 'opening_balance'
-    ) {
-        return 'bg-emerald-50 text-emerald-800';
-    }
-    if (type === 'stock_issue' || type === 'sale') {
-        return 'bg-red-50 text-red-700';
-    }
-    if (type === 'stock_count') {
-        return 'bg-amber-50 text-amber-800';
-    }
-    return 'bg-muted text-muted-foreground';
-}
-function signedQty(value: number): string {
-    const formatted = qty(Math.abs(value));
-    if (value > 0) return `+${formatted}`;
-    if (value < 0) return `-${formatted}`;
-    return formatted;
-}
 </script>
 
 <template>
-    <Head title="Inventory" />
+    <Head title="Saldo stok" />
     <main class="app-page">
         <header
-            class="app-page-header sm:flex-row sm:items-end sm:justify-between"
+            class="app-page-header sm:flex-row sm:items-center sm:justify-between"
         >
-            <div>
-                <h1 class="app-page-title">Inventory</h1>
-                <p class="text-muted-foreground mt-2">
-                    Cari produk, catat stok masuk/keluar, lalu pilih satuannya.
+            <div class="min-w-0">
+                <h1 class="app-page-title">Saldo stok</h1>
+                <p class="text-muted-foreground mt-2 max-w-2xl">
+                    Pantau saldo produk. Penerimaan dan riwayat ada di menu Stok.
                 </p>
             </div>
-            <div class="flex flex-wrap gap-2">
-                <Button type="button" @click="openReceive()">
-                    <PackagePlus class="size-4" />Stok masuk
+            <div class="flex shrink-0 items-center gap-2">
+                <Button
+                    type="button"
+                    variant="outline"
+                    size="field"
+                    @click="openIssue()"
+                >
+                    <PackageMinus class="size-4" />
+                    Stok keluar
                 </Button>
-                <Button type="button" variant="outline" @click="openIssue()">
-                    <PackageMinus class="size-4" />Stok keluar
-                </Button>
-                <Button type="button" variant="outline" @click="openAdjust()">
-                    <ClipboardCheck class="size-4" />Stok opname
+                <Button
+                    type="button"
+                    variant="outline"
+                    size="field"
+                    @click="openAdjust()"
+                >
+                    <ClipboardCheck class="size-4" />
+                    Stok opname
                 </Button>
             </div>
         </header>
@@ -388,10 +310,11 @@ function signedQty(value: number): string {
                         :options="stockOptions"
                     />
                 </div>
-                <div class="flex gap-2">
-                    <Button type="submit">Cari</Button>
+                <div class="app-filter-actions">
+                    <Button type="submit" size="field">Cari</Button>
                     <Button
                         type="button"
+                        size="field"
                         variant="outline"
                         @click="resetFilters"
                         >Reset</Button
@@ -457,14 +380,6 @@ function signedQty(value: number): string {
                             </td>
                             <td class="px-5 py-3">
                                 <div class="flex justify-end gap-1">
-                                    <Button
-                                        variant="ghost"
-                                        size="icon"
-                                        :aria-label="`Stok masuk ${row.product}`"
-                                        @click="openReceive(row.product_option)"
-                                    >
-                                        <PackagePlus class="size-4" />
-                                    </Button>
                                     <Button
                                         variant="ghost"
                                         size="icon"
@@ -540,189 +455,6 @@ function signedQty(value: number): string {
                 </div>
             </div>
         </section>
-
-        <section class="app-card overflow-hidden">
-            <div class="app-card-header">
-                <h2 class="font-semibold">Riwayat pergerakan</h2>
-            </div>
-            <div v-if="transactions.length" class="divide-y">
-                <div
-                    v-for="transaction in transactions"
-                    :key="transaction.id"
-                    class="flex flex-wrap items-start justify-between gap-3 px-5 py-4 text-sm"
-                >
-                    <div class="min-w-0">
-                        <div class="flex flex-wrap items-center gap-2">
-                            <span
-                                class="inline-flex rounded-md px-2 py-0.5 text-[11px] font-semibold"
-                                :class="typeClass(transaction.type)"
-                                >{{ transaction.type_label }}</span
-                            >
-                            <p class="font-semibold">
-                                {{
-                                    transaction.lines[0]?.product ||
-                                    transaction.number
-                                }}
-                            </p>
-                        </div>
-                        <p class="text-muted-foreground mt-1 text-xs">
-                            {{ transaction.number }} ·
-                            {{ transaction.occurred_at }}
-                            <template v-if="transaction.notes">
-                                · {{ transaction.notes }}
-                            </template>
-                        </p>
-                    </div>
-                    <div class="text-right">
-                        <p
-                            v-for="(line, index) in transaction.lines"
-                            :key="`${transaction.id}-${index}`"
-                            :class="
-                                line.base_quantity >= 0
-                                    ? 'text-emerald-700'
-                                    : 'text-red-600'
-                            "
-                            class="font-semibold"
-                        >
-                            {{ signedQty(line.quantity) }} {{ line.unit }}
-                        </p>
-                        <p class="text-muted-foreground text-xs">
-                            MAV
-                            {{
-                                money(
-                                    transaction.lines[0]?.average_cost_after ||
-                                        0,
-                                )
-                            }}
-                        </p>
-                    </div>
-                </div>
-            </div>
-            <div
-                v-else
-                class="text-muted-foreground px-5 py-12 text-center text-sm"
-            >
-                Belum ada pergerakan stok.
-            </div>
-        </section>
-
-        <Dialog v-model:open="receiveOpen">
-            <DialogContent class="sm:max-w-lg">
-                <DialogHeader>
-                    <DialogTitle>Stok masuk</DialogTitle>
-                    <DialogDescription>
-                        Pilih produk dulu, lalu satuannya. Harga modal
-                        memperbarui MAV otomatis.
-                    </DialogDescription>
-                </DialogHeader>
-                <form class="app-form-stack" @submit.prevent="submitReceive">
-                    <div class="app-form-field">
-                        <Label for="receive-product" required>Produk</Label>
-                        <ProductSearchCombobox
-                            id="receive-product"
-                            v-model="receiveProduct"
-                            :disabled="receiveForm.processing"
-                            :autofocus="!receiveProduct"
-                        />
-                    </div>
-                    <div class="app-form-field">
-                        <Label for="receive-unit" required>Satuan</Label>
-                        <CustomSelect
-                            id="receive-unit"
-                            v-model="receiveUnitId"
-                            :options="unitOptions(receiveProduct)"
-                            :disabled="!receiveProduct"
-                            placeholder="Pilih satuan"
-                            :search-threshold="5"
-                        />
-                        <p
-                            v-if="receiveUnit && !receiveUnit.is_base_unit"
-                            class="text-muted-foreground text-xs"
-                        >
-                            1 {{ receiveUnit.name }} =
-                            {{ qty(receiveUnit.conversion_quantity) }}
-                            {{ receiveProduct?.unit }}
-                        </p>
-                        <InputError
-                            :message="receiveForm.errors.product_unit_id"
-                        />
-                    </div>
-                    <div class="grid gap-4 sm:grid-cols-2">
-                        <div class="app-form-field">
-                            <Label for="receive-quantity" required
-                                >Jumlah diterima</Label
-                            >
-                            <Input
-                                id="receive-quantity"
-                                v-model="receiveForm.quantity"
-                                type="number"
-                                min="0.0001"
-                                step="0.0001"
-                            />
-                            <p
-                                v-if="
-                                    receiveBaseQuantity &&
-                                    receiveUnit &&
-                                    !receiveUnit.is_base_unit
-                                "
-                                class="text-muted-foreground text-xs"
-                            >
-                                Setara {{ qty(receiveBaseQuantity) }}
-                                {{ receiveProduct?.unit }}
-                            </p>
-                            <InputError
-                                :message="receiveForm.errors.quantity"
-                            />
-                        </div>
-                        <div class="app-form-field">
-                            <Label for="receive-cost" required>
-                                Harga modal per
-                                {{ receiveUnit?.name || 'satuan' }}
-                            </Label>
-                            <CurrencyInput
-                                id="receive-cost"
-                                v-model="receiveForm.unit_cost"
-                            />
-                            <InputError
-                                :message="receiveForm.errors.unit_cost"
-                            />
-                        </div>
-                    </div>
-                    <div class="app-form-field">
-                        <Label for="receive-notes">Catatan</Label>
-                        <Input
-                            id="receive-notes"
-                            v-model="receiveForm.notes"
-                            placeholder="Nomor faktur atau pemasok"
-                        />
-                        <InputError :message="receiveForm.errors.notes" />
-                    </div>
-                    <DialogFooter>
-                        <Button
-                            type="button"
-                            variant="outline"
-                            @click="receiveOpen = false"
-                            >Batal</Button
-                        >
-                        <Button
-                            type="submit"
-                            :disabled="
-                                receiveForm.processing ||
-                                !receiveProduct ||
-                                !receiveUnitId
-                            "
-                        >
-                            <PackagePlus class="size-4" />
-                            {{
-                                receiveForm.processing
-                                    ? 'Menyimpan…'
-                                    : 'Simpan stok masuk'
-                            }}
-                        </Button>
-                    </DialogFooter>
-                </form>
-            </DialogContent>
-        </Dialog>
 
         <Dialog v-model:open="issueOpen">
             <DialogContent class="sm:max-w-lg">

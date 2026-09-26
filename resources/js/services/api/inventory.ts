@@ -25,9 +25,10 @@ export type InventoryProductOption = {
 export async function searchInventoryProducts(
     query: string,
     signal?: AbortSignal,
+    url = '/inventory/products',
 ): Promise<InventoryProductOption[]> {
     const response = await http.get<{ data: InventoryProductOption[] }>(
-        '/inventory/products',
+        url,
         { params: { q: query }, signal },
     );
 

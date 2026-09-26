@@ -3,6 +3,8 @@
 namespace App\Models;
 
 use App\Traits\AppActivityLog;
+use App\Traits\BelongsToBusiness;
+use App\Traits\BelongsToLocation;
 use App\Traits\HasTimezoneConversion;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
@@ -10,12 +12,12 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
 #[Fillable([
-    'pos_machine_id', 'cashier_shift_id', 'held_by_user_id', 'recalled_by_user_id',
+    'business_id', 'location_id', 'pos_machine_id', 'cashier_shift_id', 'held_by_user_id', 'recalled_by_user_id',
     'status', 'cart_state', 'item_count', 'total', 'held_at', 'recalled_at',
 ])]
 class HeldTransaction extends Model
 {
-    use AppActivityLog, HasTimezoneConversion, SoftDeletes;
+    use AppActivityLog, BelongsToBusiness, BelongsToLocation, HasTimezoneConversion, SoftDeletes;
 
     public const STATUS_HELD = 'held';
 

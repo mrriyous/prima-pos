@@ -17,7 +17,7 @@
 - Required fields use `<Label required>`. The red `*` comes from the Label primitive. Do not paste asterisk markup or `RequiredMark` on feature pages. Validation errors use `InputError`; spacing is `.app-input-error` / `.app-form-field`, not per-page `mt-*`.
 - Use the shared `CurrencyInput` primitive for all editable monetary amounts. It displays Indonesian thousands separators while keeping the bound value numeric; do not rebuild money masking inside feature pages.
 - Use the shared date-picker primitives for all date, range, month, and week controls. Keep the Indonesian locale and API-safe `yyyy-MM-dd` values; do not introduce native date inputs or feature-specific calendars.
-- Form controls use an 11-unit height, rounded-lg corners, four-unit horizontal padding, subtle hover shadow, and emerald focus treatment. Buttons follow the shared size variants.
+- Form controls use an 11-unit height, rounded-lg corners, four-unit horizontal padding, subtle hover shadow, and emerald focus treatment. Buttons follow the shared size variants. Use Button `size="field"` (`h-11`) next to filter inputs so Cari/Reset align with search fields.
 - Authenticated pages use the dark emerald Aturya-style sidebar. Active navigation has a subtle border and emerald icon tile; inactive navigation remains quiet.
 - Default page spacing is `p-4 sm:p-6 lg:p-8` with `gap-6`. Cards use rounded-xl, a border, and restrained shadow.
 - The product is light theme only: never add `dark` on `html`, ignore system preference and appearance cookies, and do not expose a theme picker.

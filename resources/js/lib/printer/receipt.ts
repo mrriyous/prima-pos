@@ -2,16 +2,25 @@ import { EscPosEncoder, wrapPrinterText } from "@/lib/printer/escpos";
 import { paperWidthLabel, printerChars, type PaperWidth } from "@/lib/printer/paper";
 import type { ReceiptSale } from "@/lib/printer/types";
 
+export type ReceiptStoreIdentity = {
+    name: string;
+    address?: string | null;
+    phone?: string | null;
+    receiptFooter?: string | null;
+};
+
 export function encodeSaleReceipt(
     sale: ReceiptSale,
-    storeName: string,
+    store: ReceiptStoreIdentity,
     paperWidth: PaperWidth,
 ): Uint8Array {
     const width = printerChars(paperWidth);
     const encoder = new EscPosEncoder().initialize();
 
-    encoder.align("center").bold(true).doubleSize(true).line(storeName);
+    encoder.align("center").bold(true).doubleSize(true).line(store.name);
     encoder.doubleSize(false).bold(false);
+    appendWrappedLines(encoder, store.address, width);
+    appendWrappedLines(encoder, store.phone, width);
     if (sale.pos_machine) encoder.line(sale.pos_machine);
     encoder.separator(width).align("left");
     encoder.columns("Invoice", sale.invoice_number, width);
@@ -45,11 +54,21 @@ export function encodeSaleReceipt(
     encoder.separator(width, "=");
     encoder.bold(true).columns("Total", sale.total_formatted, width).bold(false);
     encoder.columns(sale.payment_method_label, sale.amount_paid_formatted, width);
-    if (sale.payment_reference) {
+    const paymentFields = sale.payment_fields?.filter((field) => field.value) ?? [];
+    if (paymentFields.length) {
+        for (const field of paymentFields) {
+            encoder.columns(field.label, field.value, width);
+        }
+    } else if (sale.payment_reference) {
         encoder.columns("Referensi", sale.payment_reference, width);
     }
     encoder.columns("Kembalian", sale.change_amount_formatted, width);
-    encoder.feed(1).align("center").line("Terima kasih sudah berbelanja.");
+    const footer =
+        store.receiptFooter?.trim() || "Terima kasih sudah berbelanja.";
+    encoder.feed(1).align("center");
+    for (const line of wrapMultilinePrinterText(footer, width)) {
+        encoder.line(line);
+    }
     encoder.feed(3).cut();
 
     return encoder.encode();
@@ -85,6 +104,26 @@ export function encodeTestReceipt(input: {
     encoder.feed(3).cut();
 
     return encoder.encode();
+}
+
+export function wrapMultilinePrinterText(value: string, width: number): string[] {
+    return value
+        .split(/\r?\n/)
+        .flatMap((line) => wrapPrinterText(line, width));
+}
+
+function appendWrappedLines(
+    encoder: EscPosEncoder,
+    value: string | null | undefined,
+    width: number,
+): void {
+    if (!value?.trim()) {
+        return;
+    }
+
+    for (const line of wrapMultilinePrinterText(value, width)) {
+        encoder.line(line);
+    }
 }
 
 function formatQuantity(quantity: number): string {

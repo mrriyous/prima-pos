@@ -2,8 +2,6 @@
 
 namespace Tests\Feature\Auth;
 
-use App\Models\CashierShift;
-use App\Models\PosMachine;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\RateLimiter;
@@ -17,17 +15,13 @@ class AuthenticationTest extends TestCase
 
     public function test_login_screen_can_be_rendered()
     {
-        PosMachine::create(['name' => 'Mesin Aktif', 'code' => 'POS-01', 'is_active' => true]);
-        PosMachine::create(['name' => 'Mesin Nonaktif', 'code' => 'POS-02', 'is_active' => false]);
-
         $response = $this->get(route('login'));
 
         $response->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->component('auth/Login')
-                ->has('posMachines', 1)
-                ->where('posMachines.0.code', 'POS-01')
-                ->where('posMachines.0.name', 'Mesin Aktif'));
+                ->missing('posMachines')
+                ->missing('initialPortal'));
     }
 
     public function test_cashier_uses_the_same_login_screen(): void
@@ -51,28 +45,17 @@ class AuthenticationTest extends TestCase
         $response->assertRedirect(route('dashboard', absolute: false));
     }
 
-    public function test_cashiers_can_authenticate_using_the_cashier_portal(): void
+    public function test_cashiers_cannot_authenticate_on_the_web_portal(): void
     {
         $user = User::factory()->create();
-        $machine = PosMachine::create(['name' => 'Mesin POS 01', 'code' => 'POS-01', 'is_active' => true]);
 
-        $response = $this->post(route('login.store'), [
+        $this->post(route('login.store'), [
             'username' => $user->username,
             'password' => 'password',
             'portal' => 'cashier',
-            'pos_machine_code' => 'pos-01',
-        ]);
+        ])->assertSessionHasErrors('username');
 
-        $this->assertAuthenticatedAs($user);
-        $this->assertSame($machine->id, session('pos_machine_id'));
-        $this->assertSame('POS-01', session('pos_machine_code'));
-        $response->assertRedirect(route('pos.index', absolute: false));
-
-        $this->postJson(route('store-operations.open'), ['opening_balance' => 100000])->assertOk();
-        $this->assertDatabaseHas('cashier_shifts', [
-            'user_id' => $user->id,
-            'pos_machine_id' => $machine->id,
-        ]);
+        $this->assertGuest();
     }
 
     public function test_cashier_credentials_are_rejected_by_the_management_portal(): void
@@ -88,7 +71,7 @@ class AuthenticationTest extends TestCase
         $this->assertGuest();
     }
 
-    public function test_management_credentials_are_rejected_by_the_cashier_portal(): void
+    public function test_legacy_portal_input_cannot_switch_the_web_to_cashier_mode(): void
     {
         $user = User::factory()->manager()->create();
 
@@ -97,9 +80,9 @@ class AuthenticationTest extends TestCase
             'password' => 'password',
             'portal' => 'cashier',
             'pos_machine_code' => 'POS-01',
-        ])->assertSessionHasErrors('username');
+        ])->assertRedirect(route('dashboard', absolute: false));
 
-        $this->assertGuest();
+        $this->assertAuthenticatedAs($user);
     }
 
     public function test_users_with_two_factor_enabled_are_redirected_to_two_factor_challenge()
@@ -160,46 +143,5 @@ class AuthenticationTest extends TestCase
         ]);
 
         $response->assertTooManyRequests();
-    }
-
-    public function test_cashier_must_enter_an_active_pos_machine_number(): void
-    {
-        $user = User::factory()->create();
-
-        $response = $this->post(route('login.store'), [
-            'username' => $user->username,
-            'password' => 'password',
-            'portal' => 'cashier',
-            'pos_machine_code' => 'POS-TIDAK-ADA',
-        ])->assertSessionHasErrors('pos_machine_code');
-
-        $response->assertSessionHasInput('portal', 'cashier');
-        $response->assertSessionHasInput('username', $user->username);
-
-        $this->assertGuest();
-    }
-
-    public function test_cashier_cannot_login_to_a_machine_used_by_another_operator(): void
-    {
-        $owner = User::factory()->create();
-        $other = User::factory()->create();
-        $machine = PosMachine::create(['name' => 'Mesin POS 01', 'code' => 'POS-01', 'is_active' => true]);
-        CashierShift::create([
-            'pos_machine_id' => $machine->id,
-            'user_id' => $owner->id,
-            'status' => CashierShift::STATUS_OPEN,
-            'active_machine_key' => 'pos-machine:'.$machine->id,
-            'opening_balance' => 100000,
-            'opened_at' => now(),
-        ]);
-
-        $this->post(route('login.store'), [
-            'username' => $other->username,
-            'password' => 'password',
-            'portal' => 'cashier',
-            'pos_machine_code' => 'POS-01',
-        ])->assertSessionHasErrors('pos_machine_code');
-
-        $this->assertGuest();
     }
 }

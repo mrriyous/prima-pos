@@ -29,6 +29,8 @@ class StoreOperationService
                 }
 
                 return CashierShift::create([
+                    'business_id' => $machine->business_id,
+                    'location_id' => $machine->location_id,
                     'pos_machine_id' => $machine->id,
                     'user_id' => $user->id,
                     'status' => CashierShift::STATUS_OPEN,

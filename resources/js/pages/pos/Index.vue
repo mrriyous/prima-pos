@@ -10,6 +10,7 @@ import PosRecallDialog from '@/components/pos/PosRecallDialog.vue';
 import { Button } from '@/components/ui/button';
 import { usePosTransaction } from '@/composables/usePosTransaction';
 import type { Product } from '@/lib/pos';
+import type { CheckoutPaymentMethod } from '@/services/api/pos';
 
 const SCAN_GAP_MS = 80;
 const MIN_SCAN_LENGTH = 4;
@@ -17,6 +18,7 @@ const MIN_SCAN_LENGTH = 4;
 const props = defineProps<{
     products: Product[];
     next_invoice_number: string;
+    payment_methods: CheckoutPaymentMethod[];
 }>();
 
 const searchInput = useTemplateRef<{
@@ -31,6 +33,7 @@ let lastScanKeyAt = 0;
 const pos = usePosTransaction(
     () => props.products,
     () => searchInput.value?.focus(),
+    () => props.payment_methods,
 );
 
 function focusScanner(): void {
@@ -231,6 +234,7 @@ defineOptions({ layout: { breadcrumbs: [{ title: 'Kasir', href: '/pos' }] } });
 
             <PosCheckout
                 ref="checkoutPanel"
+                :payment-methods="props.payment_methods"
                 :item-count="pos.itemCount"
                 :subtotal="pos.subtotal"
                 :item-discount-total="pos.itemDiscountTotal"
@@ -242,7 +246,7 @@ defineOptions({ layout: { breadcrumbs: [{ title: 'Kasir', href: '/pos' }] } });
                 :checkout-blocked="pos.checkoutBlocked"
                 :errors="pos.errors"
                 v-model:payment-method="pos.paymentMethod"
-                v-model:payment-reference="pos.paymentReference"
+                v-model:payment-fields="pos.paymentFields"
                 v-model:amount-received="pos.amountReceived"
                 @checkout="pos.submitCheckout"
             />

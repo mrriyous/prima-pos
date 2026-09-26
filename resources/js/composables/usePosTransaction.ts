@@ -29,25 +29,27 @@ import {
     holdTransaction,
     listHeldTransactions,
     recallHeldTransaction,
+    type CheckoutPaymentMethod,
     type HeldCartState,
     type HeldTransaction,
-    type PaymentMethod,
 } from '@/services/api/pos';
 
 export function usePosTransaction(
     productsSource: MaybeRefOrGetter<Product[]>,
     focusScanner: () => void,
+    paymentMethodsSource: MaybeRefOrGetter<CheckoutPaymentMethod[]>,
 ) {
     const page = usePage();
     const products = computed(() => toValue(productsSource));
+    const paymentMethods = computed(() => toValue(paymentMethodsSource));
     const search = ref('');
     const debouncedSearch = ref('');
     const searchLoading = ref(false);
     const scannerBuffer = ref('');
     const productAlert = ref('');
     const cart = ref<CartItem[]>([]);
-    const paymentMethod = ref<PaymentMethod>('cash');
-    const paymentReference = ref('');
+    const paymentMethod = ref('cash');
+    const paymentFields = ref<Record<string, string>>({});
     const amountReceived = ref<number | null>(null);
     const processing = ref(false);
     const idempotencyKey = ref(crypto.randomUUID());
@@ -127,10 +129,19 @@ export function usePosTransaction(
     const total = computed(() =>
         Math.max(0, subtotal.value - totalDiscount.value),
     );
+    const selectedPaymentMethod = computed(
+        () =>
+            paymentMethods.value.find(
+                (method) => method.code === paymentMethod.value,
+            ) ??
+            paymentMethods.value[0] ??
+            null,
+    );
+    const isCashPayment = computed(
+        () => selectedPaymentMethod.value?.affects_cash_drawer === true,
+    );
     const paid = computed(() =>
-        paymentMethod.value === 'cash'
-            ? Number(amountReceived.value || 0)
-            : total.value,
+        isCashPayment.value ? Number(amountReceived.value || 0) : total.value,
     );
     const change = computed(() => Math.max(0, paid.value - total.value));
     const itemCount = computed(() =>
@@ -140,11 +151,18 @@ export function usePosTransaction(
         if (processing.value || !cart.value.length || !activeShift.value) {
             return true;
         }
-        if (paymentMethod.value === 'cash' && paid.value < total.value) {
+        if (isCashPayment.value && paid.value < total.value) {
             return true;
         }
-        if (paymentMethod.value !== 'cash' && !paymentReference.value.trim()) {
-            return true;
+        if (selectedPaymentMethod.value) {
+            for (const field of selectedPaymentMethod.value.fields) {
+                if (
+                    field.required &&
+                    !(paymentFields.value[field.key] ?? '').trim()
+                ) {
+                    return true;
+                }
+            }
         }
         if (receiptDiscountAmount.value > receiptDiscountBase.value) {
             return true;
@@ -175,13 +193,28 @@ export function usePosTransaction(
             receiptDiscountValue,
             receiptDiscountReason,
             paymentMethod,
-            paymentReference,
+            paymentFields,
             amountReceived,
         ],
         () => {
             if (!processing.value) idempotencyKey.value = crypto.randomUUID();
         },
         { deep: true },
+    );
+
+    watch(
+        paymentMethods,
+        (methods) => {
+            if (!methods.length) {
+                return;
+            }
+            if (
+                !methods.some((method) => method.code === paymentMethod.value)
+            ) {
+                paymentMethod.value = methods[0].code;
+            }
+        },
+        { immediate: true },
     );
 
     function showProductAlert(message: string): void {
@@ -218,8 +251,8 @@ export function usePosTransaction(
         resetReceiptDiscount();
         discountPanel.value = null;
         selectedDiscountItemId.value = null;
-        paymentMethod.value = 'cash';
-        paymentReference.value = '';
+        paymentMethod.value = paymentMethods.value[0]?.code ?? 'cash';
+        paymentFields.value = {};
         amountReceived.value = null;
         idempotencyKey.value = crypto.randomUUID();
     }
@@ -389,7 +422,11 @@ export function usePosTransaction(
                 },
                 payment: {
                     method: paymentMethod.value,
-                    reference: paymentReference.value.trim() || null,
+                    reference:
+                        Object.values(paymentFields.value)
+                            .find((value) => value.trim())
+                            ?.trim() || null,
+                    fields: { ...paymentFields.value },
                     amount_received: amountReceived.value,
                 },
             });
@@ -427,7 +464,15 @@ export function usePosTransaction(
         receiptDiscountValue.value = state.receipt_discount.value;
         receiptDiscountReason.value = state.receipt_discount.reason || '';
         paymentMethod.value = state.payment.method;
-        paymentReference.value = state.payment.reference || '';
+        paymentFields.value = {
+            ...state.payment.fields,
+        };
+        if (
+            state.payment.reference &&
+            Object.keys(paymentFields.value).length === 0
+        ) {
+            paymentFields.value = { referensi: state.payment.reference };
+        }
         amountReceived.value = state.payment.amount_received;
         idempotencyKey.value = crypto.randomUUID();
     }
@@ -492,19 +537,22 @@ export function usePosTransaction(
                         : null,
                 payment_method: paymentMethod.value,
                 payment_reference:
-                    paymentMethod.value === 'cash'
-                        ? null
-                        : paymentReference.value,
+                    Object.values(paymentFields.value)
+                        .find((value) => value.trim())
+                        ?.trim() || null,
+                payment_fields: { ...paymentFields.value },
                 amount_received: paid.value,
             });
             notifySuccess(
                 `${response.data.message} ${response.data.sale.invoice_number}`,
             );
             try {
-                await printCheckoutReceipt(
-                    response.data.sale,
-                    String(page.props.name),
-                );
+                await printCheckoutReceipt(response.data.sale, {
+                    name: String(page.props.business?.name ?? page.props.name),
+                    address: page.props.business?.address,
+                    phone: page.props.business?.phone,
+                    receiptFooter: page.props.business?.receipt_footer,
+                });
             } catch (printError) {
                 toast.error(
                     printerErrorMessage(
@@ -538,7 +586,7 @@ export function usePosTransaction(
         productAlert,
         cart,
         paymentMethod,
-        paymentReference,
+        paymentFields,
         amountReceived,
         processing,
         errors,
