@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Head, Link, router } from '@inertiajs/vue3';
-import { ArrowLeft, PackagePlus, Pencil, Trash2 } from '@lucide/vue';
+import { PackagePlus, Pencil, Trash2 } from '@lucide/vue';
 import { confirmDialog } from '@/composables/useConfirmDialog';
 import { Button } from '@/components/ui/button';
 
@@ -75,13 +75,13 @@ async function deleteDraft(): Promise<void> {
 }
 
 defineOptions({
-    layout: {
+    layout: (pageProps: { receiving: Receiving }) => ({
         breadcrumbs: [
             { title: 'Stok', href: '/inventory' },
             { title: 'Penerimaan Stok', href: '/stock-receivings' },
-            { title: 'Detail', href: '/stock-receivings' },
+            { title: pageProps.receiving.number },
         ],
-    },
+    }),
 });
 </script>
 
@@ -112,12 +112,6 @@ defineOptions({
                 </p>
             </div>
             <div class="flex flex-wrap gap-2">
-                <Button as-child variant="outline">
-                    <Link href="/stock-receivings">
-                        <ArrowLeft class="size-4" />
-                        Kembali
-                    </Link>
-                </Button>
                 <Button v-if="can.edit" as-child>
                     <Link :href="`/stock-receivings/${receiving.id}/edit`">
                         <Pencil class="size-4" />

@@ -11,10 +11,10 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
-/** @property int $id @property string $name @property string $sku @property string|null $barcode @property string $unit @property string $cost_price @property string $selling_price @property int $stock_quantity @property string $minimum_stock @property int|null $product_category_id @property ProductCategory|null $category @property \Illuminate\Database\Eloquent\Collection<int, ProductUnit> $units @property \Illuminate\Database\Eloquent\Collection<int, InventoryBalance> $inventoryBalances */
+/** @property int $id @property string $name @property string $sku @property string|null $barcode @property string $unit @property string $cost_price @property string $average_cost_price @property string $selling_price @property int $stock_quantity @property string $minimum_stock @property int|null $product_category_id @property ProductCategory|null $category @property \Illuminate\Database\Eloquent\Collection<int, ProductUnit> $units @property \Illuminate\Database\Eloquent\Collection<int, InventoryBalance> $inventoryBalances */
 #[Fillable([
     'business_id', 'product_category_id', 'name', 'sku', 'barcode', 'unit', 'cost_price',
-    'selling_price', 'stock_quantity', 'minimum_stock', 'is_active',
+    'average_cost_price', 'selling_price', 'stock_quantity', 'minimum_stock', 'is_active',
 ])]
 class Product extends Model
 {
@@ -41,8 +41,21 @@ class Product extends Model
                 $locationQuery->where('location_id', app(TenantContext::class)->locationId());
             }
             $location = $locationQuery->orderByDesc('is_default')->first();
+            $quantity = (float) $product->stock_quantity;
+            $average = (float) $product->average_cost_price;
+            if ($average <= 0 && $quantity > 0) {
+                $average = (float) $product->cost_price;
+            }
             if ($location) {
-                $product->inventoryBalances()->create(['inventory_location_id' => $location->id, 'quantity' => $product->stock_quantity, 'average_cost' => $product->cost_price, 'stock_value' => (float) $product->stock_quantity * (float) $product->cost_price]);
+                $product->inventoryBalances()->create([
+                    'inventory_location_id' => $location->id,
+                    'quantity' => $product->stock_quantity,
+                    'average_cost' => $average,
+                    'stock_value' => $quantity * $average,
+                ]);
+            }
+            if (round((float) $product->average_cost_price, 4) !== round($average, 4)) {
+                $product->forceFill(['average_cost_price' => $average])->saveQuietly();
             }
         });
     }
@@ -51,6 +64,7 @@ class Product extends Model
     {
         return [
             'cost_price' => 'decimal:2',
+            'average_cost_price' => 'decimal:4',
             'selling_price' => 'decimal:2',
             'stock_quantity' => 'integer',
             'minimum_stock' => 'integer',
@@ -95,5 +109,10 @@ class Product extends Model
     public function getIsLowStockAttribute(): bool
     {
         return $this->stock_quantity <= $this->minimum_stock;
+    }
+
+    public function getStatusLabelAttribute(): string
+    {
+        return $this->is_active ? 'Aktif' : 'Nonaktif';
     }
 }

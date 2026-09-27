@@ -2,7 +2,7 @@
 
 use App\Models\CashierApiSession;
 use App\Models\PosMachine;
-use App\Services\AuthenticationRevocationService;
+use App\Services\Auth\AuthenticationRevocationService;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Schedule;
@@ -34,3 +34,8 @@ Schedule::call(function (): void {
             }
         });
 })->everyMinute()->name('close-shifts-with-expired-auth')->withoutOverlapping();
+
+Schedule::command('payments:process-mayar-webhook')
+    ->everyMinute()
+    ->name('process-mayar-webhooks')
+    ->withoutOverlapping();

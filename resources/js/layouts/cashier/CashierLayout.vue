@@ -2,7 +2,7 @@
 import { Link, router, usePage } from '@inertiajs/vue3';
 import { ChevronDown, LogOut, Printer } from '@lucide/vue';
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
-import AppLogoIcon from '@/components/AppLogoIcon.vue';
+import AppLogoIcon from '@/components/layout/AppLogoIcon.vue';
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -12,7 +12,7 @@ import {
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { Toaster } from '@/components/ui/sonner';
-import ConfirmDialogHost from '@/components/ConfirmDialogHost.vue';
+import ConfirmDialogHost from '@/components/layout/ConfirmDialogHost.vue';
 import { logout } from '@/routes';
 import { edit as editPrinter } from '@/routes/printer';
 

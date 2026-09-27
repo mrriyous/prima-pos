@@ -19,22 +19,24 @@ class ProfileUpdateTest extends TestCase
             ->assertRedirect('/settings');
     }
 
-    public function test_settings_hub_sends_admin_to_business_settings(): void
+    public function test_settings_hub_is_available_to_admins(): void
     {
         $admin = User::factory()->admin()->create();
 
         $this->actingAs($admin)
             ->get(route('settings'))
-            ->assertRedirect(route('business.edit'));
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page->component('settings/Index'));
     }
 
-    public function test_settings_hub_sends_cashier_to_security_settings(): void
+    public function test_settings_hub_is_available_to_cashiers(): void
     {
         $cashier = User::factory()->create();
 
         $this->actingAs($cashier)
             ->get(route('settings'))
-            ->assertRedirect(route('security.edit'));
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page->component('settings/Index'));
     }
 
     public function test_appearance_settings_redirect_to_settings_hub(): void

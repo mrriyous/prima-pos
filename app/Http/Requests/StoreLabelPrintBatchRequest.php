@@ -3,7 +3,7 @@
 namespace App\Http\Requests;
 
 use App\Models\LabelPrintBatch;
-use App\Services\LabelPrintingService;
+use App\Services\Catalog\LabelPrintingService;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;

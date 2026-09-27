@@ -11,7 +11,7 @@ import {
     TrendingUp,
 } from '@lucide/vue';
 import { computed, ref } from 'vue';
-import ShiftForceStopDialog from '@/components/ShiftForceStopDialog.vue';
+import ShiftForceStopDialog from '@/components/modal/Shift/ShiftForceStopDialog.vue';
 import { Button } from '@/components/ui/button';
 import { dashboard } from '@/routes';
 

@@ -113,7 +113,7 @@ return new class extends Migration
         $businessName = trim((string) ($settings?->name ?? 'Bisnis Utama')) ?: 'Bisnis Utama';
         $businessId = DB::table('businesses')->insertGetId([
             'name' => $businessName,
-            'slug' => Str::slug($businessName) ?: 'bisnis-utama',
+            'slug' => Str::slug($businessName) ?: 'main-business',
             'status' => 'active',
             'created_at' => $now,
             'updated_at' => $now,

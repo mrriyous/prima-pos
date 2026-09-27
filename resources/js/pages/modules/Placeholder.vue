@@ -1,12 +1,18 @@
 <script setup lang="ts">
-import { Head, Link } from '@inertiajs/vue3';
-import { ArrowLeft, Construction } from '@lucide/vue';
+import { Head } from '@inertiajs/vue3';
+import { Construction } from '@lucide/vue';
 
 const props = defineProps<{
     title: string;
     description: string;
     nextStep: string;
 }>();
+
+defineOptions({
+    layout: (pageProps: { title: string }) => ({
+        breadcrumbs: [{ title: pageProps.title }],
+    }),
+});
 </script>
 
 <template>
@@ -38,11 +44,6 @@ const props = defineProps<{
                     {{ props.nextStep }}
                 </p>
             </div>
-            <Link
-                href="/dashboard"
-                class="text-primary mt-8 inline-flex items-center gap-2 text-sm font-semibold hover:underline"
-                ><ArrowLeft class="size-4" /> Kembali ke dashboard</Link
-            >
         </section>
     </main>
 </template>

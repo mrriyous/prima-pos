@@ -1,9 +1,12 @@
 <?php
 
+use App\Http\Controllers\Auth\RegisterController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\InventoryController;
 use App\Http\Controllers\LabelPrintingController;
+use App\Http\Controllers\LegalController;
 use App\Http\Controllers\LocationController;
+use App\Http\Controllers\OnboardingController;
 use App\Http\Controllers\PosMachineController;
 use App\Http\Controllers\ProductCategoryController;
 use App\Http\Controllers\ProductController;
@@ -16,17 +19,40 @@ use App\Support\Access;
 use Illuminate\Support\Facades\Route;
 
 Route::inertia('/', 'Welcome')->name('home');
+Route::get('terms', [LegalController::class, 'terms'])->name('terms');
+Route::get('privacy-policy', [LegalController::class, 'privacy'])->name('privacy');
 
-Route::middleware(['auth', 'verified', 'active', 'tenant'])->group(function () {
+Route::middleware('guest')->group(function () {
+    Route::get('register', [RegisterController::class, 'create'])->name('register');
+    Route::post('register', [RegisterController::class, 'store'])->middleware('throttle:10,1')->name('register.store');
+    Route::post('register/resend-code', [RegisterController::class, 'resend'])->middleware('throttle:10,1')->name('register.resend-code');
+});
+
+Route::middleware(['auth', 'active'])->group(function () {
+    Route::get('onboarding', [OnboardingController::class, 'show'])->name('onboarding.show');
+    Route::post('onboarding', [OnboardingController::class, 'store'])->name('onboarding.store');
+});
+
+Route::middleware(['auth', 'verified', 'active', 'tenant', 'store.ready'])->group(function () {
     Route::middleware('management')->group(function () {
         Route::get('dashboard', DashboardController::class)->name('dashboard');
+        Route::put('active-location', [StaffController::class, 'switchLocation'])->name('active-location.update');
         Route::get('shifts', [ShiftReportController::class, 'index'])->middleware('can:'.Access::SUPERVISE_SHIFTS)->name('shifts.index');
         Route::post('shifts/{shift}/stop', [ShiftReportController::class, 'stop'])->middleware('can:'.Access::SUPERVISE_SHIFTS)->name('shifts.stop');
         Route::inertia('reports', 'reports/Index')->middleware('can:'.Access::VIEW_REPORTS)->name('reports.index');
-        Route::resource('products', ProductController::class)->except('show')->middleware('can:'.Access::MANAGE_CATALOG);
-        Route::post('product-categories', [ProductCategoryController::class, 'store'])
-            ->middleware('can:'.Access::MANAGE_CATALOG)
-            ->name('product-categories.store');
+        Route::middleware('can:'.Access::MANAGE_CATALOG)->group(function () {
+            Route::get('products', [ProductController::class, 'index'])->name('products.index');
+            Route::get('products/create', [ProductController::class, 'create'])->name('products.create');
+            Route::post('products', [ProductController::class, 'store'])->name('products.store');
+            Route::get('products/{product}/edit', [ProductController::class, 'edit'])->name('products.edit');
+            Route::put('products/{product}', [ProductController::class, 'update'])->name('products.update');
+            Route::delete('products/{product}', [ProductController::class, 'destroy'])->name('products.destroy');
+
+            Route::get('product-categories', [ProductCategoryController::class, 'index'])->name('product-categories.index');
+            Route::post('product-categories', [ProductCategoryController::class, 'store'])->name('product-categories.store');
+            Route::put('product-categories/{product_category}', [ProductCategoryController::class, 'update'])->name('product-categories.update');
+            Route::delete('product-categories/{product_category}', [ProductCategoryController::class, 'destroy'])->name('product-categories.destroy');
+        });
 
         Route::middleware('can:'.Access::PRINT_LABELS)->prefix('label-printing')->name('label-printing.')->group(function () {
             Route::get('/', [LabelPrintingController::class, 'index'])->name('index');
@@ -73,19 +99,29 @@ Route::middleware(['auth', 'verified', 'active', 'tenant'])->group(function () {
                 ->name('destroy');
         });
 
-        Route::resource('team', StaffController::class)->except(['show', 'create', 'edit'])->parameters(['team' => 'user'])->middleware('can:'.Access::MANAGE_TEAM);
-        Route::put('team/{user}/password', [StaffController::class, 'updatePassword'])
-            ->middleware('can:'.Access::MANAGE_TEAM)
-            ->name('team.password.update');
-        Route::resource('pos-machines', PosMachineController::class)->except(['show', 'create', 'edit'])->middleware('can:'.Access::MANAGE_POS_MACHINES);
-        Route::resource('locations', LocationController::class)->except(['show', 'create', 'edit'])->middleware('can:'.Access::MANAGE_BRANCHES);
-        Route::redirect('branches', '/locations')->middleware('can:'.Access::MANAGE_BRANCHES)->name('branches.index');
-        Route::post('pos-machines/{pos_machine}/device-token', [PosMachineController::class, 'rotateDeviceToken'])
-            ->middleware('can:'.Access::MANAGE_POS_MACHINES)
-            ->name('pos-machines.device-token.rotate');
-        Route::delete('pos-machines/{pos_machine}/device-token', [PosMachineController::class, 'revokeDeviceToken'])
-            ->middleware('can:'.Access::MANAGE_POS_MACHINES)
-            ->name('pos-machines.device-token.revoke');
+        Route::middleware('can:'.Access::MANAGE_TEAM)->group(function () {
+            Route::get('team', [StaffController::class, 'index'])->name('team.index');
+            Route::post('team', [StaffController::class, 'store'])->name('team.store');
+            Route::put('team/{user}', [StaffController::class, 'update'])->name('team.update');
+            Route::delete('team/{user}', [StaffController::class, 'destroy'])->name('team.destroy');
+        });
+
+        Route::middleware('can:'.Access::MANAGE_POS_MACHINES)->group(function () {
+            Route::get('pos-machines', [PosMachineController::class, 'index'])->name('pos-machines.index');
+            Route::post('pos-machines', [PosMachineController::class, 'store'])->name('pos-machines.store');
+            Route::put('pos-machines/{pos_machine}', [PosMachineController::class, 'update'])->name('pos-machines.update');
+            Route::delete('pos-machines/{pos_machine}', [PosMachineController::class, 'destroy'])->name('pos-machines.destroy');
+            Route::post('pos-machines/{pos_machine}/device-token', [PosMachineController::class, 'rotateDeviceToken'])->name('pos-machines.device-token.rotate');
+            Route::delete('pos-machines/{pos_machine}/device-token', [PosMachineController::class, 'revokeDeviceToken'])->name('pos-machines.device-token.revoke');
+        });
+
+        Route::middleware('can:'.Access::MANAGE_BRANCHES)->group(function () {
+            Route::get('locations', [LocationController::class, 'index'])->name('locations.index');
+            Route::post('locations', [LocationController::class, 'store'])->name('locations.store');
+            Route::put('locations/{location}', [LocationController::class, 'update'])->name('locations.update');
+            Route::delete('locations/{location}', [LocationController::class, 'destroy'])->name('locations.destroy');
+            Route::redirect('branches', '/settings/business/locations')->name('branches.index');
+        });
 
         $modules = [
             'customers' => ['customers.index', Access::MANAGE_CUSTOMERS, 'Pelanggan', 'Simpan profil pelanggan, riwayat belanja, dan catatan.', 'Buat profil pelanggan dan hubungkan dengan transaksi.'],

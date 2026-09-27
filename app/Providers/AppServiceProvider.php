@@ -4,7 +4,7 @@ namespace App\Providers;
 
 use App\Models\PosMachine;
 use App\Models\User;
-use App\Services\CashierSessionService;
+use App\Services\Pos\CashierSessionService;
 use App\Services\TimezoneService;
 use App\Support\Access;
 use App\Support\TenantContext;

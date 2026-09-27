@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { Check, X } from '@lucide/vue';
 import { nextTick, useTemplateRef, watch } from 'vue';
-import InputError from '@/components/InputError.vue';
+import InputError from '@/components/form/InputError.vue';
 import { Button } from '@/components/ui/button';
 import { CurrencyInput } from '@/components/ui/currency-input';
 import { Input } from '@/components/ui/input';

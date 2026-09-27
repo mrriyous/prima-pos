@@ -3,6 +3,7 @@
 namespace Tests\Feature\Settings;
 
 use App\Models\BusinessSetting;
+use App\Models\Location;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -37,19 +38,20 @@ class BusinessSettingsTest extends TestCase
             ->assertInertia(fn (Assert $page) => $page
                 ->component('settings/Business')
                 ->where('business.name', 'Toko Utama')
-                ->where('business.location_code', 'UTAMA'));
+                ->where('business.location_code', 'UTAMA')
+                ->where('section', 'business')
+                ->has('locations'));
 
         $this->actingAs($admin)->from(route('business.edit'))->patch(route('business.update'), [
             'name' => 'Prima Mart',
             'address' => "Jl. Melati 1\nJakarta",
             'phone' => '08123456789',
-            'location_code' => 'prima-01',
         ])->assertRedirect(route('business.edit'));
 
         $this->assertDatabaseHas('business_settings', [
             'name' => 'Prima Mart',
             'phone' => '08123456789',
-            'location_code' => 'PRIMA-01',
+            'location_code' => 'UTAMA',
             'receipt_footer' => 'Footer lama tetap.',
         ]);
         $this->assertDatabaseHas('activity_log', ['description' => 'Pengaturan bisnis diperbarui']);
@@ -80,6 +82,36 @@ class BusinessSettingsTest extends TestCase
             'location_code' => 'UTAMA',
             'receipt_footer' => "Terima kasih\nDatang kembali",
         ]);
+    }
+
+    public function test_locations_open_inside_business_setup(): void
+    {
+        $admin = User::factory()->admin()->create();
+        Location::query()->firstOrFail()->update([
+            'name' => 'prima mart',
+            'address' => ' Jl. Melati 1 ',
+            'city' => 'Jakarta',
+            'zip_code' => ' ',
+            'country' => 'Indonesia',
+        ]);
+
+        $this->actingAs($admin)
+            ->get(route('business.locations'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('settings/Business')
+                ->where('section', 'locations')
+                ->where('locations.0.address_line', 'Jl. Melati 1, Jakarta, Indonesia')
+                ->where('locations.0.initial', 'P')
+                ->has('phoneCountries'));
+
+        $this->actingAs($admin)
+            ->get('/locations')
+            ->assertRedirect(route('business.locations'));
+
+        $this->actingAs($admin)
+            ->get('/settings/business/lokasi')
+            ->assertRedirect('/settings/business/locations');
     }
 
     public function test_cashier_cannot_open_receipt_settings(): void

@@ -29,15 +29,15 @@ const delegatedProps = reactiveOmit(props, "class", "overlayClass")
 
 const forwarded = useForwardPropsEmits(delegatedProps, emits)
 
-function isCustomSelectTarget(target: EventTarget | null): boolean {
+function isPortaledDropdownTarget(target: EventTarget | null): boolean {
   return target instanceof Element
-    && Boolean(target.closest("[data-custom-select-dropdown]"))
+    && Boolean(target.closest("[data-custom-select-dropdown], [data-phone-input-country-dropdown]"))
 }
 
 function onPointerDownOutside(event: Event): void {
   const detail = (event as CustomEvent<{ originalEvent?: Event }>).detail
   const target = detail?.originalEvent?.target ?? (event as unknown as { target?: EventTarget }).target
-  if (isCustomSelectTarget(target ?? null)) {
+  if (isPortaledDropdownTarget(target ?? null)) {
     event.preventDefault()
   }
 }
@@ -45,7 +45,7 @@ function onPointerDownOutside(event: Event): void {
 function onInteractOutside(event: Event): void {
   const detail = (event as CustomEvent<{ originalEvent?: Event }>).detail
   const target = detail?.originalEvent?.target ?? (event as unknown as { target?: EventTarget }).target
-  if (isCustomSelectTarget(target ?? null)) {
+  if (isPortaledDropdownTarget(target ?? null)) {
     event.preventDefault()
   }
 }

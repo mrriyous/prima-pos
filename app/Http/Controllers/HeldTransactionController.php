@@ -5,7 +5,7 @@ namespace App\Http\Controllers;
 use App\Http\Requests\HoldTransactionRequest;
 use App\Http\Resources\HeldTransactionResource;
 use App\Models\HeldTransaction;
-use App\Services\HeldTransactionService;
+use App\Services\Sales\HeldTransactionService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 

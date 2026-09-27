@@ -14,13 +14,14 @@ use Illuminate\Support\Carbon;
  * @property string $status
  * @property int $seat_quantity
  * @property int $price_per_seat
+ * @property string $billing_cycle
  * @property string|null $provider
  * @property Carbon|null $trial_ends_at
  * @property Carbon|null $current_period_ends_at
  * @property Carbon|null $grace_ends_at
  */
 #[Fillable([
-    'business_id', 'status', 'seat_quantity', 'price_per_seat', 'currency',
+    'business_id', 'status', 'seat_quantity', 'price_per_seat', 'currency', 'billing_cycle',
     'trial_ends_at', 'current_period_starts_at', 'current_period_ends_at',
     'grace_ends_at', 'provider', 'provider_reference',
 ])]
@@ -46,6 +47,44 @@ class Subscription extends Model
             'current_period_ends_at' => 'datetime',
             'grace_ends_at' => 'datetime',
         ];
+    }
+
+    /** @return array<string, array{name: string, period: string, per: string}> */
+    public static function cycleLabels(): array
+    {
+        return [
+            'monthly' => ['name' => 'Bulanan', 'period' => 'bulan', 'per' => 'per bulan'],
+            'yearly' => ['name' => 'Tahunan', 'period' => 'tahun', 'per' => 'per tahun'],
+        ];
+    }
+
+    public function getStatusLabelAttribute(): string
+    {
+        return match ($this->status) {
+            self::STATUS_TRIALING => 'Trial',
+            self::STATUS_ACTIVE => 'Aktif',
+            self::STATUS_PAST_DUE => 'Lewat jatuh tempo',
+            default => 'Tidak aktif',
+        };
+    }
+
+    public function getBillingCycleNameAttribute(): string
+    {
+        return self::cycleLabels()[$this->billing_cycle]['name'] ?? 'Bulanan';
+    }
+
+    public function getBillingCyclePeriodAttribute(): string
+    {
+        return self::cycleLabels()[$this->billing_cycle]['period'] ?? 'bulan';
+    }
+
+    public function getPeriodEndsAtDisplayAttribute(): ?string
+    {
+        $end = $this->status === self::STATUS_TRIALING
+            ? $this->trial_ends_at
+            : $this->current_period_ends_at;
+
+        return $end?->locale('id')->translatedFormat('j F Y');
     }
 
     public function permitsPosOperations(): bool

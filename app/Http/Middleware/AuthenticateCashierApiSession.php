@@ -5,7 +5,7 @@ namespace App\Http\Middleware;
 use App\Models\CashierApiSession;
 use App\Models\PosMachine;
 use App\Models\User;
-use App\Services\AuthenticationRevocationService;
+use App\Services\Auth\AuthenticationRevocationService;
 use Closure;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;

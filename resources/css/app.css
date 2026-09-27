@@ -1,9 +1,9 @@
-@import 'tailwindcss';
+@import "tailwindcss";
 
-@import 'tw-animate-css';
-@import 'vue-sonner/style.css';
-@import '@vuepic/vue-datepicker/dist/main.css';
-@import './date-picker.css';
+@import "tw-animate-css";
+@import "vue-sonner/style.css";
+@import "@vuepic/vue-datepicker/dist/main.css";
+@import "./date-picker.css";
 
 @source '../../vendor/laravel/framework/src/Illuminate/Pagination/resources/views/*.blade.php';
 @source '../../storage/framework/views/*.php';
@@ -12,8 +12,8 @@
 
 @theme inline {
     --font-sans:
-        Onest, Inter, ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji',
-        'Segoe UI Emoji', 'Segoe UI Symbol', 'Noto Color Emoji';
+        "Onest", ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji",
+        "Segoe UI Symbol", "Noto Color Emoji";
 
     --radius-lg: var(--radius);
     --radius-md: calc(var(--radius) - 2px);
@@ -114,14 +114,13 @@
     body,
     html {
         --font-sans:
-            Onest, Inter, ui-sans-serif, system-ui, sans-serif,
-            'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol',
-            'Noto Color Emoji';
+            "Onest", ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji",
+            "Segoe UI Symbol", "Noto Color Emoji";
     }
 }
 
 :root {
-    --background: hsl(150 20% 98%);
+    --background: white;
     --foreground: hsl(164 35% 12%);
     --card: hsl(0 0% 100%);
     --card-foreground: hsl(0 0% 3.9%);
@@ -198,21 +197,11 @@
         @apply border-border outline-ring/50;
     }
     body {
-        @apply bg-background text-foreground antialiased;
-        background-image: linear-gradient(
-            135deg,
-            hsl(150 20% 98%),
-            hsl(152 35% 97%) 52%,
-            hsl(160 30% 96%)
-        );
+        @apply text-foreground antialiased;
         background-attachment: fixed;
     }
     .dark body {
-        background-image: linear-gradient(
-            135deg,
-            hsl(164 32% 5%),
-            hsl(160 20% 7%)
-        );
+        background-image: linear-gradient(135deg, hsl(164 32% 5%), hsl(160 20% 7%));
     }
 }
 
@@ -230,7 +219,7 @@
     }
 
     .app-card {
-        @apply bg-card rounded-xl border shadow-sm;
+        @apply bg-card rounded-xl border shadow-sm transition-[border-color,box-shadow] duration-200 hover:border-primary/30 hover:shadow-md;
     }
 
     .app-card-header {
@@ -288,15 +277,21 @@
     .cashier-meta-value {
         @apply max-w-36 truncate text-[13px] leading-none font-medium text-white;
     }
+
+    [data-slot="button"].text-destructive:hover {
+        color: var(--destructive);
+        border-color: color-mix(in oklab, var(--destructive) 50%, transparent);
+        background-color: color-mix(in oklab, var(--destructive) 10%, transparent);
+    }
 }
 
-[data-sonner-toast][data-type='success'][data-styled='true'] {
+[data-sonner-toast][data-type="success"][data-styled="true"] {
     align-items: flex-start;
     gap: 0.75rem;
     padding-block: 0.875rem;
 }
 
-[data-sonner-toast][data-type='success'][data-styled='true'] [data-icon] {
+[data-sonner-toast][data-type="success"][data-styled="true"] [data-icon] {
     width: 2rem;
     height: 2rem;
     margin: 0;
@@ -308,16 +303,15 @@
     box-shadow: 0 1px 2px rgb(4 120 87 / 18%);
 }
 
-[data-sonner-toast][data-type='success'][data-styled='true'] [data-icon] svg {
+[data-sonner-toast][data-type="success"][data-styled="true"] [data-icon] svg {
     margin: 0;
 }
 
-[data-sonner-toast][data-type='success'][data-styled='true'] [data-content] {
+[data-sonner-toast][data-type="success"][data-styled="true"] [data-content] {
     min-width: 0;
     flex: 1;
 }
 
-[data-sonner-toast][data-type='success'][data-styled='true']
-    [data-description] {
+[data-sonner-toast][data-type="success"][data-styled="true"] [data-description] {
     color: color-mix(in oklab, var(--success-text) 78%, black);
 }

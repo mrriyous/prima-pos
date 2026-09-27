@@ -2,8 +2,8 @@
 import { Head, router, useForm } from '@inertiajs/vue3';
 import { Lock, Pencil, Plus, Trash } from '@lucide/vue';
 import { computed, ref } from 'vue';
-import Heading from '@/components/Heading.vue';
-import InputError from '@/components/InputError.vue';
+import Heading from '@/components/layout/Heading.vue';
+import InputError from '@/components/form/InputError.vue';
 import { confirmDialog } from '@/composables/useConfirmDialog';
 import { Button } from '@/components/ui/button';
 import {
@@ -34,6 +34,8 @@ type PaymentMethodRow = {
     sort_order: number;
     fields: Array<{ key: string; label: string; required: boolean }>;
     field_count: number;
+    field_summary: string;
+    status_label: string;
 };
 
 const props = defineProps<{
@@ -58,25 +60,11 @@ const dialogTitle = computed(() =>
 defineOptions({
     layout: {
         breadcrumbs: [
-            { title: 'Metode pembayaran', href: '/settings/payment-methods' },
+            { title: 'Pengaturan', href: '/settings' },
+            { title: 'Pembayaran', href: '/settings/payment-methods' },
         ],
     },
 });
-
-function fieldSummary(method: PaymentMethodRow): string {
-    if (method.affects_cash_drawer) {
-        return 'Uang diterima + kembalian';
-    }
-    if (!method.fields.length) {
-        return 'Tanpa field tambahan';
-    }
-    return method.fields
-        .map(
-            (field) =>
-                `${field.label} (${field.required ? 'wajib' : 'opsional'})`,
-        )
-        .join(', ');
-}
 
 function openCreate(): void {
     editing.value = null;
@@ -159,14 +147,14 @@ function submit(): void {
     });
 }
 
-async function archiveMethod(method: PaymentMethodRow): Promise<void> {
+async function deleteMethod(method: PaymentMethodRow): Promise<void> {
     if (method.is_immutable) {
         return;
     }
     const confirmed = await confirmDialog({
-        title: 'Arsipkan metode pembayaran?',
+        title: 'Hapus metode pembayaran?',
         description: `${method.name} tidak akan muncul di kasir. Riwayat penjualan tetap tersimpan.`,
-        confirmLabel: 'Arsipkan',
+        confirmLabel: 'Hapus',
         cancelLabel: 'Batal',
         variant: 'destructive',
     });
@@ -223,12 +211,12 @@ async function archiveMethod(method: PaymentMethodRow): Promise<void> {
                                 <p class="text-muted-foreground mt-1 text-xs">
                                     {{ method.code }}
                                     <template v-if="method.affects_cash_drawer">
-                                        · kas drawer
+                                        · memengaruhi saldo kas
                                     </template>
                                 </p>
                             </td>
                             <td class="text-muted-foreground px-5 py-4">
-                                {{ fieldSummary(method) }}
+                                {{ method.field_summary }}
                             </td>
                             <td class="px-5 py-4">
                                 <span
@@ -239,9 +227,7 @@ async function archiveMethod(method: PaymentMethodRow): Promise<void> {
                                             : 'bg-muted text-muted-foreground'
                                     "
                                 >
-                                    {{
-                                        method.is_active ? 'Aktif' : 'Nonaktif'
-                                    }}
+                                    {{ method.status_label }}
                                 </span>
                             </td>
                             <td class="px-5 py-4">
@@ -266,13 +252,12 @@ async function archiveMethod(method: PaymentMethodRow): Promise<void> {
                                         </Button>
                                         <Button
                                             type="button"
-                                            variant="outline"
+                                            variant="destructive"
                                             size="sm"
-                                            class="border-destructive/30 text-destructive hover:border-destructive/50 hover:bg-destructive/10 hover:text-destructive"
-                                            @click="archiveMethod(method)"
+                                            @click="deleteMethod(method)"
                                         >
                                             <Trash class="size-4" />
-                                            Arsip
+                                            Hapus
                                         </Button>
                                     </template>
                                 </div>

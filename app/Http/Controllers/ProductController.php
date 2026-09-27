@@ -3,10 +3,11 @@
 namespace App\Http\Controllers;
 
 use App\Http\Requests\SaveProductRequest;
+use App\Models\CashierShift;
 use App\Models\Product;
 use App\Models\ProductCategory;
 use App\Models\ProductUnit;
-use App\Services\ProductCatalogService;
+use App\Services\Catalog\ProductCatalogService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -85,6 +86,7 @@ class ProductController extends Controller
             'categories' => $this->categories(),
             'product' => [
                 'id' => $product->id, 'name' => $product->name, 'sku' => $product->sku,
+                'cost_price' => (float) $product->cost_price,
                 'product_category_id' => $product->product_category_id, 'minimum_stock' => (float) $product->minimum_stock,
                 'is_active' => $product->is_active,
                 'units' => $product->units->map(function (ProductUnit $unit): array {
@@ -113,8 +115,8 @@ class ProductController extends Controller
 
     public function destroy(Product $product): RedirectResponse
     {
-        $this->catalog->archive($product);
-        Inertia::flash('toast', ['type' => 'success', 'message' => 'Produk diarsipkan dan tidak lagi muncul di kasir.']);
+        $this->catalog->delete($product);
+        Inertia::flash('toast', ['type' => 'success', 'message' => 'Produk dihapus dan tidak lagi muncul di kasir.']);
 
         return to_route('products.index');
     }
@@ -127,7 +129,6 @@ class ProductController extends Controller
             ?? $product->units->first();
         $price = $saleUnit?->prices->firstWhere('price_type', 'retail');
         $barcode = $saleUnit?->barcodes->first()?->barcode ?: $product->barcode;
-        $balance = $product->inventoryBalances->first();
 
         return [
             'id' => $product->id,
@@ -138,11 +139,19 @@ class ProductController extends Controller
             'category_code' => $product->category?->code,
             'sale_unit' => $saleUnit?->name,
             'sale_price' => (float) ($price?->amount ?? $product->selling_price),
+            'sale_price_formatted' => CashierShift::formatRupiah($price?->amount ?? $product->selling_price),
             'minimum_stock' => (float) $product->minimum_stock,
             'is_active' => $product->is_active,
+            'status_label' => $product->status_label,
             'stock' => (float) $product->inventoryBalances->sum('quantity'),
-            'average_cost' => (float) ($balance ? $balance->average_cost : 0),
+            'cost_price' => (float) $product->cost_price,
+            'cost_price_formatted' => CashierShift::formatRupiah($product->cost_price),
+            'average_cost' => (float) $product->average_cost_price,
+            'average_cost_formatted' => CashierShift::formatRupiah($product->average_cost_price),
             'stock_value' => (float) $product->inventoryBalances->sum('stock_value'),
+            'stock_value_formatted' => CashierShift::formatRupiah($product->inventoryBalances->sum('stock_value')),
+            'barcode_display' => $barcode ?: '—',
+            'category_display' => $product->category?->name ?: 'Tanpa kategori',
         ];
     }
 
@@ -154,6 +163,12 @@ class ProductController extends Controller
             ->orderBy('code')
             ->orderBy('name')
             ->get(['id', 'name', 'code'])
-            ->toArray();
+            ->map(fn (ProductCategory $category): array => [
+                'id' => $category->id,
+                'name' => $category->name,
+                'code' => $category->code,
+                'option_label' => $category->option_label,
+            ])
+            ->all();
     }
 }

@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import { Head, Link, router, useForm } from '@inertiajs/vue3';
+import { Head, router, useForm } from '@inertiajs/vue3';
 import { PackagePlus, Plus, Search, Trash2 } from '@lucide/vue';
 import { computed, nextTick, ref, useTemplateRef, watch } from 'vue';
-import CustomSelect from '@/components/CustomSelect.vue';
-import InputError from '@/components/InputError.vue';
-import ProductSearchCombobox from '@/components/ProductSearchCombobox.vue';
+import CustomSelect from '@/components/form/CustomSelect.vue';
+import InputError from '@/components/form/InputError.vue';
+import ProductSearchCombobox from '@/components/products/ProductSearchCombobox.vue';
 import { Button } from '@/components/ui/button';
 import { CurrencyInput } from '@/components/ui/currency-input';
 import { DatePicker } from '@/components/ui/date-picker';
@@ -138,6 +138,13 @@ watch(selectedProduct, async (product) => {
     await productSearch.value?.focus();
 });
 
+function defaultUnitCost(baseCost: number, conversion: number): number | null {
+    if (!(baseCost > 0)) return null;
+    const factor = conversion > 0 ? conversion : 1;
+
+    return Math.round(baseCost * factor * 10000) / 10000;
+}
+
 function addProduct(product: InventoryProductOption): void {
     const unit = defaultUnit(product.units);
     if (!unit) return;
@@ -161,7 +168,7 @@ function addProduct(product: InventoryProductOption): void {
         base_unit: product.unit,
         unit_id: unit.id,
         quantity: 1,
-        unit_cost: product.average_cost > 0 ? product.average_cost : null,
+        unit_cost: defaultUnitCost(product.cost_price, unit.conversion_quantity),
         notes: '',
         units: product.units,
     });
@@ -200,6 +207,14 @@ function setUnit(item: LineItem, value: string): void {
     );
     if (clash) {
         return;
+    }
+    const previous = item.units.find((unit) => unit.id === item.unit_id);
+    const next = item.units.find((unit) => unit.id === unitId);
+    const previousConversion = previous?.conversion_quantity || 1;
+    const nextConversion = next?.conversion_quantity || 1;
+    if (item.unit_cost != null && previousConversion > 0) {
+        item.unit_cost =
+            Math.round((item.unit_cost / previousConversion) * nextConversion * 10000) / 10000;
     }
     item.unit_id = unitId;
 }
@@ -288,38 +303,35 @@ const title = props.receiving
     : 'Buat Penerimaan';
 
 defineOptions({
-    layout: {
+    layout: (pageProps: { receiving: ReceivingDetail | null }) => ({
         breadcrumbs: [
             { title: 'Stok', href: '/inventory' },
             { title: 'Penerimaan Stok', href: '/stock-receivings' },
-            { title: 'Form', href: '/stock-receivings/create' },
+            ...(pageProps.receiving
+                ? [
+                      {
+                          title: pageProps.receiving.number,
+                          href: `/stock-receivings/${pageProps.receiving.id}`,
+                      },
+                      { title: 'Edit' },
+                  ]
+                : [{ title: 'Buat Penerimaan' }]),
         ],
-    },
+    }),
 });
 </script>
 
 <template>
     <Head :title="title" />
     <main class="app-page pb-28">
-        <header
-            class="app-page-header flex flex-wrap items-start justify-between gap-4"
-        >
+        <header class="app-page-header">
             <div>
-                <h1 class="app-page-title">
-                    {{
-                        receiving
-                            ? `Edit ${receiving.number}`
-                            : 'Buat Penerimaan'
-                    }}
-                </h1>
+                <h1 class="app-page-title">{{ title }}</h1>
                 <p class="text-muted-foreground">
                     Tambah banyak produk dengan cepat lewat pencarian, lalu
                     sesuaikan jumlah di tabel.
                 </p>
             </div>
-            <Button as-child variant="outline">
-                <Link href="/stock-receivings">Kembali</Link>
-            </Button>
         </header>
 
         <section class="app-card">

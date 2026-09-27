@@ -5,9 +5,10 @@ namespace App\Http\Middleware;
 use App\Http\Resources\ShiftHeaderResource;
 use App\Models\BusinessSetting;
 use App\Models\CashierShift;
+use App\Models\Location;
 use App\Models\PosMachine;
 use App\Models\User;
-use App\Services\SubscriptionService;
+use App\Services\Subscription\SubscriptionService;
 use App\Support\Access;
 use App\Support\TenantContext;
 use Illuminate\Http\Request;
@@ -70,9 +71,26 @@ class HandleInertiaRequests extends Middleware
         return [
             ...parent::share($request),
             'name' => config('app.name'),
-            'business' => fn () => BusinessSetting::current()->toSharedArray(),
+            'business' => function () {
+                if (app(TenantContext::class)->businessId() === null) {
+                    return [
+                        'name' => config('app.name'),
+                        'address' => null,
+                        'phone' => null,
+                        'location_code' => '',
+                        'receipt_footer' => null,
+                        'name_display' => (string) config('app.name'),
+                        'address_display' => '—',
+                        'phone_display' => '—',
+                        'location_code_display' => '—',
+                    ];
+                }
+
+                return BusinessSetting::current()->toSharedArray();
+            },
             'saas' => function () use ($request): ?array {
-                if (! $request->user() instanceof User) {
+                $user = $request->user();
+                if (! $user instanceof User) {
                     return null;
                 }
                 $business = app(TenantContext::class)->business();
@@ -83,6 +101,9 @@ class HandleInertiaRequests extends Middleware
                 return [
                     'business' => ['id' => $business->id, 'name' => $business->name, 'slug' => $business->slug],
                     'location' => app(TenantContext::class)->location()?->only(['id', 'name', 'code']),
+                    'locations' => $user->role === User::ROLE_CASHIER
+                        ? []
+                        : $user->accessibleLocations()->map(fn (Location $location): array => $location->only(['id', 'name', 'code']))->values()->all(),
                     'subscription' => app(SubscriptionService::class)->summary($business),
                 ];
             },

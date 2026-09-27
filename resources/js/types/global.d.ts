@@ -1,7 +1,7 @@
-import type { Auth } from '@/types/auth';
+import type { Auth } from "@/types/auth";
 
 // Extend ImportMeta interface for Vite...
-declare module 'vite/client' {
+declare module "vite/client" {
     interface ImportMetaEnv {
         readonly VITE_APP_NAME: string;
         [key: string]: string | boolean | undefined;
@@ -13,7 +13,7 @@ declare module 'vite/client' {
     }
 }
 
-declare module '@inertiajs/core' {
+declare module "@inertiajs/core" {
     export interface InertiaConfig {
         sharedPageProps: {
             name: string;
@@ -27,13 +27,19 @@ declare module '@inertiajs/core' {
             saas: {
                 business: { id: number; name: string; slug: string };
                 location: { id: number; name: string; code: string } | null;
+                locations: { id: number; name: string; code: string }[];
                 subscription: {
-                    status: 'trialing' | 'active' | 'past_due' | 'expired';
+                    status: "trialing" | "active" | "past_due" | "expired";
                     seat_quantity: number;
                     active_seats: number;
                     price_per_seat: number;
+                    annual_price_per_seat: number;
+                    annual_discount_percent: number;
+                    billing_cycle: "monthly" | "yearly";
+                    renewal_price: number;
                     trial_ends_at: string | null;
                     current_period_ends_at: string | null;
+                    can_prorate_seat_addition: boolean;
                     permits_pos_operations: boolean;
                 };
             } | null;
@@ -58,7 +64,7 @@ declare module '@inertiajs/core' {
     }
 }
 
-declare module 'vue' {
+declare module "vue" {
     interface ComponentCustomProperties {
         $inertia: typeof Router;
         $page: Page;

@@ -20,14 +20,14 @@ use App\Models\ProductUnit;
 use App\Models\Sale;
 use App\Models\SaleItem;
 use App\Models\User;
-use App\Services\AuthenticationRevocationService;
-use App\Services\CashierApiSessionService;
-use App\Services\CashierSessionService;
-use App\Services\PaymentMethodService;
-use App\Services\SaleCheckoutService;
-use App\Services\SaleReturnService;
-use App\Services\StoreOperationService;
-use App\Services\SubscriptionService;
+use App\Services\Auth\AuthenticationRevocationService;
+use App\Services\Business\PaymentMethodService;
+use App\Services\Pos\CashierApiSessionService;
+use App\Services\Pos\CashierSessionService;
+use App\Services\Sales\SaleCheckoutService;
+use App\Services\Sales\SaleReturnService;
+use App\Services\Shifts\StoreOperationService;
+use App\Services\Subscription\SubscriptionService;
 use App\Support\Access;
 use App\Support\TenantContext;
 use Illuminate\Http\Exceptions\HttpResponseException;
@@ -198,6 +198,9 @@ class CashierDeviceController extends Controller
 
         if (! $user || ! Hash::check((string) $request->validated('password'), $user->password)) {
             throw ValidationException::withMessages(['username' => 'Username atau kata sandi tidak sesuai.']);
+        }
+        if (! $machine->allowsUser($user)) {
+            throw ValidationException::withMessages(['username' => 'Akun ini tidak memiliki akses ke '.$machine->name.'. Hubungi admin toko.']);
         }
 
         $cashierSessions->assertCanLogin($user, $machine);
@@ -402,6 +405,8 @@ class CashierDeviceController extends Controller
             $originShift,
             $payment['fields'],
             offlineSync: true,
+            localDate: $data['local_date'] ?? null,
+            localTime: $data['local_time'] ?? null,
         );
 
         return response()->json([
@@ -546,9 +551,11 @@ class CashierDeviceController extends Controller
             'id' => $location->id,
             'name' => $location->name,
             'code' => $location->code,
-            'address' => $location->address,
+            'address' => $location->formattedAddress(),
             'phone' => $location->phone,
+            'email' => $location->email,
             'receipt_footer' => $location->receipt_footer,
+            'timezone' => $location->timezone,
             'timezone_offset' => $location->timezone_offset,
         ];
     }
@@ -622,6 +629,8 @@ class CashierDeviceController extends Controller
             'id' => $sale->id,
             'invoice_number' => $sale->invoice_number,
             'completed_at' => $sale->completed_at->toIso8601String(),
+            'local_date' => $sale->local_date?->format('Y-m-d'),
+            'local_time' => $sale->local_time,
             'cashier' => $sale->cashier->name,
             'items_count' => $sale->items->count(),
             'payment_method' => $sale->payment_method,

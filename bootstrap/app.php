@@ -2,11 +2,13 @@
 
 use App\Http\Middleware\AuthenticateCashierApiSession;
 use App\Http\Middleware\AuthenticatePosDevice;
+use App\Http\Middleware\EnsureStoreIsReady;
 use App\Http\Middleware\EnsureUserIsActive;
 use App\Http\Middleware\EnsureUserIsManagement;
 use App\Http\Middleware\HandleAppearance;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\ResolveTenantContext;
+use App\Models\User;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -28,9 +30,17 @@ return Application::configure(basePath: dirname(__DIR__))
             'pos.device' => AuthenticatePosDevice::class,
             'cashier.api' => AuthenticateCashierApiSession::class,
             'tenant' => ResolveTenantContext::class,
+            'store.ready' => EnsureStoreIsReady::class,
         ]);
         $middleware->redirectGuestsTo(fn (): string => route('login'));
-        $middleware->redirectUsersTo(fn (): string => route('dashboard'));
+        $middleware->redirectUsersTo(function (Request $request): string {
+            $user = $request->user();
+            if ($user instanceof User && $user->business_id === null) {
+                return route('onboarding.show');
+            }
+
+            return route('dashboard');
+        });
         $middleware->encryptCookies(except: ['appearance', 'sidebar_state']);
         $middleware->prependToPriorityList(SubstituteBindings::class, ResolveTenantContext::class);
         $middleware->prependToPriorityList(SubstituteBindings::class, AuthenticatePosDevice::class);

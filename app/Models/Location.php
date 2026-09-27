@@ -15,16 +15,26 @@ use Illuminate\Database\Eloquent\SoftDeletes;
  * @property string $name
  * @property string $code
  * @property string|null $address
+ * @property string|null $city
+ * @property string|null $zip_code
+ * @property string|null $country
  * @property string|null $phone
+ * @property string|null $email
  * @property string|null $receipt_footer
+ * @property string $timezone
  * @property int $timezone_offset
+ * @property array<int, array{day: int, is_open: bool, segments: list<array{start: string, end: string}>}>|null $opening_hours
  * @property bool $is_active
  * @property int $users_count
  * @property int $pos_machines_count
+ * @property-read string $address_line
+ * @property-read string $initial
+ * @property-read string $status_label
+ * @property-read string $option_label
  */
 #[Fillable([
-    'business_id', 'name', 'code', 'address', 'phone', 'receipt_footer',
-    'timezone_offset', 'is_active',
+    'business_id', 'name', 'code', 'address', 'city', 'zip_code', 'country', 'phone', 'email', 'receipt_footer',
+    'timezone', 'timezone_offset', 'opening_hours', 'is_active',
 ])]
 class Location extends Model
 {
@@ -32,7 +42,53 @@ class Location extends Model
 
     protected function casts(): array
     {
-        return ['timezone_offset' => 'integer', 'is_active' => 'boolean'];
+        return [
+            'timezone_offset' => 'integer',
+            'opening_hours' => 'array',
+            'is_active' => 'boolean',
+        ];
+    }
+
+    public function formattedAddress(): string
+    {
+        $parts = [];
+
+        foreach ([$this->address, $this->city, $this->zip_code, $this->country] as $part) {
+            if (! is_string($part)) {
+                continue;
+            }
+
+            $trimmed = trim($part);
+            if ($trimmed !== '') {
+                $parts[] = $trimmed;
+            }
+        }
+
+        return implode(', ', $parts);
+    }
+
+    public function getAddressLineAttribute(): string
+    {
+        $line = $this->formattedAddress();
+
+        return $line !== '' ? $line : '—';
+    }
+
+    public function getInitialAttribute(): string
+    {
+        $letter = mb_substr(trim((string) $this->name), 0, 1, 'UTF-8');
+
+        return $letter !== '' ? mb_strtoupper($letter, 'UTF-8') : '?';
+    }
+
+    public function getStatusLabelAttribute(): string
+    {
+        return $this->is_active ? 'Aktif' : 'Tidak aktif';
+    }
+
+    public function getOptionLabelAttribute(): string
+    {
+        return "{$this->name} · {$this->code}";
     }
 
     /** @return HasMany<PosMachine, $this> */

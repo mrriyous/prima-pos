@@ -1,7 +1,6 @@
 <script setup lang="ts">
-import { Head, Link, router, usePage } from '@inertiajs/vue3';
+import { Head, router, usePage } from '@inertiajs/vue3';
 import {
-    ArrowLeft,
     Ban,
     History,
     PackageCheck,
@@ -10,14 +9,14 @@ import {
 } from '@lucide/vue';
 import { computed, reactive, ref } from 'vue';
 import { toast } from 'vue-sonner';
-import AppLogoIcon from '@/components/AppLogoIcon.vue';
+import AppLogoIcon from '@/components/layout/AppLogoIcon.vue';
 import { formatPercentage } from '@/lib/money';
 import { notifySuccess } from '@/lib/notify';
 import { printerErrorMessage } from '@/lib/printer/connection';
 import { isPrinterPaired } from '@/lib/printer/preferences';
 import { printSaleReceipt } from '@/lib/printer/print';
-import CustomSelect from '@/components/CustomSelect.vue';
-import InputError from '@/components/InputError.vue';
+import CustomSelect from '@/components/form/CustomSelect.vue';
+import InputError from '@/components/form/InputError.vue';
 import { Button } from '@/components/ui/button';
 import {
     Dialog,
@@ -62,12 +61,7 @@ type SaleReturn = {
     reason: string;
     processed_at: string;
     processor: string;
-    items: Array<{
-        name: string;
-        quantity: number;
-        unit: string | null;
-        disposition: ReturnDisposition;
-    }>;
+    items_summary: string;
 };
 type Sale = {
     id: number;
@@ -104,14 +98,10 @@ type Sale = {
     returns: SaleReturn[];
 };
 
-const dispositionOptions = [
-    { value: 'sellable', label: 'Layak dijual' },
-    { value: 'damaged', label: 'Rusak' },
-    { value: 'expired', label: 'Kedaluwarsa' },
-    { value: 'quarantine', label: 'Karantina' },
-];
-
-const props = defineProps<{ sale: Sale }>();
+const props = defineProps<{
+    sale: Sale;
+    dispositionOptions: Array<{ value: ReturnDisposition; label: string }>;
+}>();
 const page = usePage();
 const returnDialogOpen = ref(false);
 const voidDialogOpen = ref(false);
@@ -139,7 +129,12 @@ function updateDisposition(itemId: number, disposition: string): void {
 }
 
 defineOptions({
-    layout: { breadcrumbs: [{ title: 'Penjualan', href: '/sales' }] },
+    layout: (pageProps: { sale: Sale }) => ({
+        breadcrumbs: [
+            { title: 'Penjualan', href: '/sales' },
+            { title: pageProps.sale.invoice_number },
+        ],
+    }),
 });
 
 async function printReceipt(): Promise<void> {
@@ -193,15 +188,6 @@ async function printReceipt(): Promise<void> {
         );
         window.print();
     }
-}
-
-function dispositionLabel(disposition: ReturnDisposition): string {
-    return {
-        sellable: 'Layak dijual',
-        damaged: 'Rusak',
-        expired: 'Kedaluwarsa',
-        quarantine: 'Karantina',
-    }[disposition];
 }
 
 function submitReturn(): void {
@@ -268,12 +254,6 @@ function submitVoid(): void {
             class="print-hidden app-page-header sm:flex-row sm:items-end sm:justify-between"
         >
             <div>
-                <Link
-                    href="/sales"
-                    class="text-muted-foreground hover:text-primary mb-3 inline-flex items-center gap-2 text-sm"
-                >
-                    <ArrowLeft class="size-4" />Kembali ke penjualan
-                </Link>
                 <div class="flex flex-wrap items-center gap-3">
                     <h1 class="app-page-title">Detail transaksi</h1>
                     <span
@@ -514,14 +494,7 @@ function submitVoid(): void {
                                         <p
                                             class="text-muted-foreground mt-2 text-xs"
                                         >
-                                            {{
-                                                entry.items
-                                                    .map(
-                                                        (item) =>
-                                                            `${item.quantity} ${item.unit || 'pcs'} ${item.name} · ${dispositionLabel(item.disposition)}`,
-                                                    )
-                                                    .join(', ')
-                                            }}
+                                            {{ entry.items_summary }}
                                         </p>
                                     </div>
                                     <p class="text-muted-foreground text-xs">
@@ -742,7 +715,7 @@ function submitVoid(): void {
                         />
                         <CustomSelect
                             :model-value="dispositions[item.id]"
-                            :options="dispositionOptions"
+                            :options="props.dispositionOptions"
                             placeholder="Kondisi barang"
                             :disabled="item.returnable_quantity <= 0"
                             @update:model-value="

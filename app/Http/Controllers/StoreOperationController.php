@@ -8,7 +8,7 @@ use App\Http\Requests\StoreCashMovementRequest;
 use App\Http\Resources\CashierShiftResource;
 use App\Models\BusinessSetting;
 use App\Models\CashierShift;
-use App\Services\StoreOperationService;
+use App\Services\Shifts\StoreOperationService;
 use App\Support\Access;
 use Illuminate\Http\JsonResponse;
 use Inertia\Inertia;

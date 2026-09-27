@@ -79,7 +79,7 @@ class PaymentMethodSettingsTest extends TestCase
         $this->assertFalse($qris->normalizedFields()[0]['required']);
     }
 
-    public function test_cash_cannot_be_updated_or_archived(): void
+    public function test_cash_cannot_be_updated_or_deleted(): void
     {
         $admin = User::factory()->admin()->create();
         $cash = PaymentMethod::query()->where('code', 'cash')->firstOrFail();
@@ -99,7 +99,7 @@ class PaymentMethodSettingsTest extends TestCase
         $this->assertNull($cash->deleted_at);
     }
 
-    public function test_archived_method_keeps_sale_history_label(): void
+    public function test_deleted_method_keeps_sale_history_label(): void
     {
         $admin = User::factory()->admin()->create();
         $cashier = User::factory()->create();

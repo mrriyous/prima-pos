@@ -8,17 +8,12 @@
             document.documentElement.classList.remove('dark');
         </script>
 
-        <style>
-            html {
-                background-color: oklch(1 0 0);
-            }
-        </style>
-
         <link rel="icon" href="/favicon.ico" sizes="any">
         <link rel="icon" href="/favicon.png" type="image/png" sizes="64x64">
         <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 
-        @fonts
+        <link rel="preconnect" href="https://fonts.bunny.net">
+        <link href="https://fonts.bunny.net/css?family=onest:400,500,600,700" rel="stylesheet" />
 
         @vite(['resources/css/app.css', 'resources/js/app.ts', "resources/js/pages/{$page['component']}.vue"])
         <x-inertia::head>

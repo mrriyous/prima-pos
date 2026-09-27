@@ -28,7 +28,7 @@ class TenantContext
             return;
         }
 
-        $this->set($business, $user->location, $user->role !== User::ROLE_ADMIN);
+        $this->set($business, $user->location, ! $user->coversAllLocations());
     }
 
     public function business(): ?Business

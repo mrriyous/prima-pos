@@ -2,9 +2,9 @@
 import { Head, useForm } from '@inertiajs/vue3';
 import { Save } from '@lucide/vue';
 import { computed, ref } from 'vue';
-import Heading from '@/components/Heading.vue';
-import InputError from '@/components/InputError.vue';
-import ReceiptPreview from '@/components/ReceiptPreview.vue';
+import Heading from '@/components/layout/Heading.vue';
+import InputError from '@/components/form/InputError.vue';
+import ReceiptPreview from '@/components/settings/ReceiptPreview.vue';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
@@ -38,7 +38,10 @@ const previewStore = computed(() => ({
 
 defineOptions({
     layout: {
-        breadcrumbs: [{ title: 'Struk', href: '/settings/receipt' }],
+        breadcrumbs: [
+            { title: 'Pengaturan', href: '/settings' },
+            { title: 'Struk', href: '/settings/receipt' },
+        ],
     },
 });
 

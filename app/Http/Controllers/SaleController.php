@@ -8,7 +8,7 @@ use App\Models\Sale;
 use App\Models\SaleItem;
 use App\Models\SaleReturn;
 use App\Models\SaleReturnItem;
-use App\Services\PaymentMethodService;
+use App\Services\Business\PaymentMethodService;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -40,7 +40,7 @@ class SaleController extends Controller
         $paginator = $query->paginate(20)->withQueryString();
         $rows = $paginator->getCollection()->map(fn (Sale $sale) => [
             'id' => $sale->id, 'invoice_number' => $sale->invoice_number,
-            'completed_at' => $sale->formatLocalTime('completed_at'),
+            'completed_at' => $sale->presentedLocalTime(),
             'cashier' => $sale->cashier->name, 'items_count' => $sale->items_count,
             'payment_method' => $sale->payment_method, 'payment_label' => $sale->payment_label,
             'total' => (float) $sale->total, 'total_formatted' => CashierShift::formatRupiah($sale->total),
@@ -77,66 +77,63 @@ class SaleController extends Controller
         $hasReturnableItems = $sale->items->contains(fn (SaleItem $item): bool => (float) $item->returnItems->sum('quantity') < (float) $item->quantity
         );
 
-        return Inertia::render('sales/Show', ['sale' => [
-            'id' => $sale->id, 'invoice_number' => $sale->invoice_number,
-            'completed_at' => $sale->formatLocalTime('completed_at', 'd F Y, H:i'),
-            'cashier' => $sale->cashier->name, 'pos_machine' => $sale->shift->posMachine->name,
-            'payment_method' => $sale->payment_label,
-            'payment_method_value' => $sale->payment_method,
-            'payment_reference' => $sale->payment_reference,
-            'payment_fields' => $sale->paymentFieldEntries(),
-            'status' => $sale->status, 'status_label' => $sale->status_label,
-            'subtotal' => (float) $sale->subtotal, 'subtotal_formatted' => CashierShift::formatRupiah($sale->subtotal),
-            'discount' => (float) $sale->discount, 'discount_formatted' => CashierShift::formatRupiah($sale->discount),
-            'item_discount' => (float) $sale->item_discount_amount, 'item_discount_formatted' => CashierShift::formatRupiah($sale->item_discount_amount),
-            'receipt_discount' => (float) $sale->receipt_discount_amount, 'receipt_discount_formatted' => CashierShift::formatRupiah($sale->receipt_discount_amount),
-            'receipt_discount_percentage' => $sale->receipt_discount_percentage === null ? null : (float) $sale->receipt_discount_percentage,
-            'discount_reason' => $sale->discount_reason,
-            'total' => (float) $sale->total, 'total_formatted' => CashierShift::formatRupiah($sale->total),
-            'amount_paid_formatted' => CashierShift::formatRupiah($sale->amount_paid),
-            'change_amount_formatted' => CashierShift::formatRupiah($sale->change_amount),
-            'refunded_amount' => (float) $sale->refunded_amount,
-            'refunded_amount_formatted' => CashierShift::formatRupiah($sale->refunded_amount),
-            'refundable_amount_formatted' => CashierShift::formatRupiah((float) $sale->total - (float) $sale->refunded_amount),
-            'can_return' => $canManageReturns && $hasReturnableItems && $sale->status !== Sale::STATUS_VOIDED,
-            'can_void' => $canManageReturns && $sale->status === Sale::STATUS_COMPLETED && $openShiftId !== null && (int) $openShiftId === $sale->cashier_shift_id,
-            'items' => $sale->items->map(fn (SaleItem $item) => [
-                'id' => $item->id,
-                'name' => $item->product_name,
-                'sku' => $item->product_sku,
-                'barcode' => $item->barcode,
-                'unit' => $item->unit_name,
-                'quantity' => (float) $item->quantity,
-                'unit_price' => (float) $item->unit_price,
-                'unit_price_formatted' => CashierShift::formatRupiah($item->unit_price),
-                'subtotal' => (float) $item->subtotal,
-                'subtotal_formatted' => CashierShift::formatRupiah($item->subtotal),
-                'discount' => (float) $item->total_discount_amount,
-                'discount_formatted' => CashierShift::formatRupiah($item->total_discount_amount),
-                'discount_percentage' => $item->discount_percentage === null ? null : (float) $item->discount_percentage,
-                'manual_discount' => (float) $item->discount_amount,
-                'manual_discount_formatted' => CashierShift::formatRupiah($item->discount_amount),
-                'discount_reason' => $item->discount_reason,
-                'total' => (float) $item->net_subtotal,
-                'total_formatted' => CashierShift::formatRupiah($item->net_subtotal),
-                'returned_quantity' => (float) $item->returnItems->sum('quantity'),
-                'returnable_quantity' => round((float) $item->quantity - (float) $item->returnItems->sum('quantity'), 4),
-            ]),
-            'returns' => $sale->returns->sortByDesc('processed_at')->values()->map(fn (SaleReturn $saleReturn): array => [
-                'id' => $saleReturn->id,
-                'type' => $saleReturn->type,
-                'type_label' => $saleReturn->type === 'void' ? 'Pembatalan' : 'Pengembalian',
-                'amount_formatted' => CashierShift::formatRupiah($saleReturn->total_amount),
-                'reason' => $saleReturn->reason,
-                'processed_at' => $saleReturn->formatLocalTime('processed_at'),
-                'processor' => $saleReturn->processor->name,
-                'items' => $saleReturn->items->map(fn (SaleReturnItem $returnItem): array => [
-                    'name' => $returnItem->saleItem->product_name,
-                    'quantity' => (float) $returnItem->quantity,
-                    'unit' => $returnItem->saleItem->unit_name,
-                    'disposition' => $returnItem->disposition,
-                ])->all(),
-            ]),
-        ]]);
+        return Inertia::render('sales/Show', [
+            'dispositionOptions' => SaleReturnItem::dispositionOptions(),
+            'sale' => [
+                'id' => $sale->id, 'invoice_number' => $sale->invoice_number,
+                'completed_at' => $sale->presentedLocalTime('d F Y, H:i'),
+                'cashier' => $sale->cashier->name, 'pos_machine' => $sale->shift->posMachine->name,
+                'payment_method' => $sale->payment_label,
+                'payment_method_value' => $sale->payment_method,
+                'payment_reference' => $sale->payment_reference,
+                'payment_fields' => $sale->paymentFieldEntries(),
+                'status' => $sale->status, 'status_label' => $sale->status_label,
+                'subtotal' => (float) $sale->subtotal, 'subtotal_formatted' => CashierShift::formatRupiah($sale->subtotal),
+                'discount' => (float) $sale->discount, 'discount_formatted' => CashierShift::formatRupiah($sale->discount),
+                'item_discount' => (float) $sale->item_discount_amount, 'item_discount_formatted' => CashierShift::formatRupiah($sale->item_discount_amount),
+                'receipt_discount' => (float) $sale->receipt_discount_amount, 'receipt_discount_formatted' => CashierShift::formatRupiah($sale->receipt_discount_amount),
+                'receipt_discount_percentage' => $sale->receipt_discount_percentage === null ? null : (float) $sale->receipt_discount_percentage,
+                'discount_reason' => $sale->discount_reason,
+                'total' => (float) $sale->total, 'total_formatted' => CashierShift::formatRupiah($sale->total),
+                'amount_paid_formatted' => CashierShift::formatRupiah($sale->amount_paid),
+                'change_amount_formatted' => CashierShift::formatRupiah($sale->change_amount),
+                'refunded_amount' => (float) $sale->refunded_amount,
+                'refunded_amount_formatted' => CashierShift::formatRupiah($sale->refunded_amount),
+                'refundable_amount_formatted' => CashierShift::formatRupiah((float) $sale->total - (float) $sale->refunded_amount),
+                'can_return' => $canManageReturns && $hasReturnableItems && $sale->status !== Sale::STATUS_VOIDED,
+                'can_void' => $canManageReturns && $sale->status === Sale::STATUS_COMPLETED && $openShiftId !== null && (int) $openShiftId === $sale->cashier_shift_id,
+                'items' => $sale->items->map(fn (SaleItem $item) => [
+                    'id' => $item->id,
+                    'name' => $item->product_name,
+                    'sku' => $item->product_sku,
+                    'barcode' => $item->barcode,
+                    'unit' => $item->unit_name,
+                    'quantity' => (float) $item->quantity,
+                    'unit_price' => (float) $item->unit_price,
+                    'unit_price_formatted' => CashierShift::formatRupiah($item->unit_price),
+                    'subtotal' => (float) $item->subtotal,
+                    'subtotal_formatted' => CashierShift::formatRupiah($item->subtotal),
+                    'discount' => (float) $item->total_discount_amount,
+                    'discount_formatted' => CashierShift::formatRupiah($item->total_discount_amount),
+                    'discount_percentage' => $item->discount_percentage === null ? null : (float) $item->discount_percentage,
+                    'manual_discount' => (float) $item->discount_amount,
+                    'manual_discount_formatted' => CashierShift::formatRupiah($item->discount_amount),
+                    'discount_reason' => $item->discount_reason,
+                    'total' => (float) $item->net_subtotal,
+                    'total_formatted' => CashierShift::formatRupiah($item->net_subtotal),
+                    'returned_quantity' => (float) $item->returnItems->sum('quantity'),
+                    'returnable_quantity' => round((float) $item->quantity - (float) $item->returnItems->sum('quantity'), 4),
+                ]),
+                'returns' => $sale->returns->sortByDesc('processed_at')->values()->map(fn (SaleReturn $saleReturn): array => [
+                    'id' => $saleReturn->id,
+                    'type' => $saleReturn->type,
+                    'type_label' => $saleReturn->type_label,
+                    'amount_formatted' => CashierShift::formatRupiah($saleReturn->total_amount),
+                    'reason' => $saleReturn->reason,
+                    'processed_at' => $saleReturn->formatLocalTime('processed_at'),
+                    'processor' => $saleReturn->processor->name,
+                    'items_summary' => $saleReturn->items_summary,
+                ]),
+            ]]);
     }
 }

@@ -9,7 +9,7 @@ use App\Models\ProductCategory;
 use App\Models\ProductUnit;
 use App\Models\StockReceiving;
 use App\Models\User;
-use App\Services\StockReceivingService;
+use App\Services\Inventory\StockReceivingService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -77,7 +77,49 @@ class StockReceivingTest extends TestCase
         $this->assertSame(StockReceiving::STATUS_COMPLETED, $receiving->status);
         $this->assertSame(15.0, (float) InventoryBalance::query()->where('product_id', $first->id)->value('quantity'));
         $this->assertSame(5.0, (float) InventoryBalance::query()->where('product_id', $second->id)->value('quantity'));
+        $first->refresh();
+        $second->refresh();
+        $this->assertSame(8000.0, (float) $first->cost_price);
+        $this->assertSame(5000.0, (float) $second->cost_price);
+        $this->assertSame(
+            (float) InventoryBalance::query()->where('product_id', $first->id)->value('average_cost'),
+            (float) $first->average_cost_price,
+        );
+        $this->assertNotSame(8000.0, (float) $first->average_cost_price);
         $this->assertSame(2, InventoryTransaction::query()->where('reference_type', $receiving->getMorphClass())->count());
+    }
+
+    public function test_blank_line_cost_uses_the_product_default_and_keeps_it(): void
+    {
+        $user = User::factory()->manager()->create();
+        $product = $this->createProduct(stock: 0, cost: 8000);
+        $unit = $product->units()->where('is_base_unit', true)->firstOrFail();
+
+        $this->actingAs($user)->post(route('stock-receivings.store'), [
+            'received_at' => '2026-09-24',
+            'reason' => StockReceiving::REASON_SUPPLIER_PURCHASE,
+            'items' => [[
+                'product_id' => $product->id,
+                'unit_id' => $unit->id,
+                'quantity' => 4,
+            ]],
+            'complete' => true,
+        ])->assertRedirect();
+
+        $product->refresh();
+        $this->assertSame(8000.0, (float) $product->cost_price);
+        $this->assertSame(8000.0, (float) $product->average_cost_price);
+        $this->assertSame(8000.0, (float) InventoryBalance::query()->where('product_id', $product->id)->value('average_cost'));
+    }
+
+    public function test_product_search_exposes_the_default_cost_for_receiving(): void
+    {
+        $user = User::factory()->manager()->create();
+        $product = $this->createProduct(stock: 10, cost: 8000);
+
+        $this->actingAs($user)->getJson(route('stock-receivings.products.search', ['q' => $product->sku]))
+            ->assertOk()
+            ->assertJsonPath('data.0.cost_price', 8000);
     }
 
     public function test_unit_conversion_is_applied_on_complete(): void

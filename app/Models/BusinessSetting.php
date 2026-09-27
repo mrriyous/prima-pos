@@ -15,6 +15,10 @@ use Illuminate\Database\Eloquent\SoftDeletes;
  * @property string|null $phone
  * @property string $location_code
  * @property string|null $receipt_footer
+ * @property-read string $name_display
+ * @property-read string $address_display
+ * @property-read string $phone_display
+ * @property-read string $location_code_display
  */
 #[Fillable(['business_id', 'name', 'address', 'phone', 'location_code', 'receipt_footer'])]
 class BusinessSetting extends Model
@@ -34,7 +38,27 @@ class BusinessSetting extends Model
         ]);
     }
 
-    /** @return array{name: string, address: string|null, phone: string|null, location_code: string, receipt_footer: string|null} */
+    public function getNameDisplayAttribute(): string
+    {
+        return $this->displayText($this->name);
+    }
+
+    public function getAddressDisplayAttribute(): string
+    {
+        return $this->displayText($this->address);
+    }
+
+    public function getPhoneDisplayAttribute(): string
+    {
+        return $this->displayText($this->phone);
+    }
+
+    public function getLocationCodeDisplayAttribute(): string
+    {
+        return $this->displayText($this->location_code);
+    }
+
+    /** @return array{name: string, address: string|null, phone: string|null, location_code: string, receipt_footer: string|null, name_display: string, address_display: string, phone_display: string, location_code_display: string} */
     public function toSharedArray(): array
     {
         return [
@@ -43,6 +67,17 @@ class BusinessSetting extends Model
             'phone' => $this->phone,
             'location_code' => $this->location_code,
             'receipt_footer' => $this->receipt_footer,
+            'name_display' => $this->name_display,
+            'address_display' => $this->address_display,
+            'phone_display' => $this->phone_display,
+            'location_code_display' => $this->location_code_display,
         ];
+    }
+
+    private function displayText(?string $value): string
+    {
+        $text = trim((string) $value);
+
+        return $text === '' ? '—' : $text;
     }
 }

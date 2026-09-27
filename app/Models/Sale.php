@@ -31,6 +31,8 @@ use Illuminate\Support\Carbon;
  * @property string $amount_paid
  * @property string $change_amount
  * @property Carbon $completed_at
+ * @property Carbon|null $local_date
+ * @property string|null $local_time
  * @property int $items_count
  * @property User $cashier
  * @property CashierShift $shift
@@ -39,7 +41,7 @@ use Illuminate\Support\Carbon;
     'business_id', 'location_id', 'invoice_number', 'idempotency_key', 'checkout_fingerprint', 'cashier_shift_id', 'user_id', 'status', 'subtotal',
     'discount', 'item_discount_amount', 'receipt_discount_amount', 'receipt_discount_percentage', 'discount_reason', 'total',
     'payment_method', 'payment_method_id', 'payment_method_name', 'payment_reference', 'payment_fields',
-    'amount_paid', 'change_amount', 'refunded_amount', 'completed_at',
+    'amount_paid', 'change_amount', 'refunded_amount', 'completed_at', 'local_date', 'local_time',
 ])]
 class Sale extends Model
 {
@@ -73,6 +75,7 @@ class Sale extends Model
             'change_amount' => 'decimal:2',
             'payment_fields' => 'array',
             'completed_at' => 'datetime',
+            'local_date' => 'date',
         ];
     }
 
@@ -104,6 +107,21 @@ class Sale extends Model
     public function returns(): HasMany
     {
         return $this->hasMany(SaleReturn::class);
+    }
+
+    public function presentedLocalTime(string $format = 'd M Y, H:i'): ?string
+    {
+        if ($this->local_date !== null && filled($this->local_time)) {
+            $date = $this->local_date->format('Y-m-d');
+            $time = (string) $this->local_time;
+            if (strlen($time) === 5) {
+                $time .= ':00';
+            }
+
+            return Carbon::parse($date.' '.$time)->translatedFormat($format);
+        }
+
+        return $this->formatLocalTime('completed_at', $format);
     }
 
     public function getStatusLabelAttribute(): string

@@ -21,6 +21,13 @@ class LabelPrintBatchItem extends Model
         return ['sale_price' => 'decimal:2'];
     }
 
+    public function getSalePriceFormattedAttribute(): string
+    {
+        return $this->sale_price === null
+            ? '—'
+            : CashierShift::formatRupiah($this->sale_price);
+    }
+
     /** @return BelongsTo<LabelPrintBatch, $this> */
     public function batch(): BelongsTo
     {

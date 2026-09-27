@@ -3,8 +3,8 @@
 namespace App\Http\Middleware;
 
 use App\Models\PosMachine;
-use App\Services\AuthenticationRevocationService;
-use App\Services\SubscriptionService;
+use App\Services\Auth\AuthenticationRevocationService;
+use App\Services\Subscription\SubscriptionService;
 use App\Support\TenantContext;
 use Closure;
 use Illuminate\Http\JsonResponse;

@@ -5,7 +5,7 @@ namespace App\Http\Controllers;
 use App\Http\Requests\ReturnSaleRequest;
 use App\Http\Requests\VoidSaleRequest;
 use App\Models\Sale;
-use App\Services\SaleReturnService;
+use App\Services\Sales\SaleReturnService;
 use Illuminate\Http\RedirectResponse;
 
 class SaleReturnController extends Controller

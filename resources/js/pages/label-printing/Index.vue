@@ -15,8 +15,8 @@ import {
 } from '@lucide/vue';
 import { computed, reactive, ref, watch } from 'vue';
 import { toast } from 'vue-sonner';
-import CustomSelect from '@/components/CustomSelect.vue';
-import InputError from '@/components/InputError.vue';
+import CustomSelect from '@/components/form/CustomSelect.vue';
+import InputError from '@/components/form/InputError.vue';
 import Code128Graphic from '@/components/label-printing/Code128Graphic.vue';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -47,6 +47,7 @@ type UnitRow = {
     unit_abbreviation: string;
     barcode: string | null;
     sale_price: number | null;
+    sale_price_formatted: string;
 };
 type SelectedUnit = UnitRow & { quantity: number };
 type BatchItem = {
@@ -58,13 +59,16 @@ type BatchItem = {
     sku: string;
     barcode: string | null;
     sale_price: number;
+    sale_price_formatted: string;
     quantity: number;
 };
 type Batch = {
     id: number;
     batch_number: string;
     label_type: string;
+    label_type_label: string;
     template: string;
+    template_label: string;
     options: LabelOptions;
     item_count: number;
     total_labels: number;
@@ -96,7 +100,7 @@ const props = defineProps<{
         history_type?: string;
         unit?: number;
     };
-    categories: Array<{ id: number; name: string; code: string }>;
+    categories: Array<{ id: number; name: string; code: string; option_label: string }>;
     labelTypes: LabelType[];
     templates: Template[];
 }>();
@@ -133,7 +137,7 @@ const categoryOptions = computed<Option[]>(() => [
     { value: 'all', label: 'Semua kategori' },
     ...props.categories.map((item) => ({
         value: String(item.id),
-        label: `${item.code} · ${item.name}`,
+        label: item.option_label,
     })),
 ]);
 const historyTypeOptions = computed<Option[]>(() => [
@@ -221,25 +225,6 @@ watch(
     },
 );
 
-function formatCurrency(value: number | null): string {
-    if (value === null) {
-        return '—';
-    }
-
-    return new Intl.NumberFormat('id-ID', {
-        style: 'currency',
-        currency: 'IDR',
-        maximumFractionDigits: 0,
-    }).format(value);
-}
-function typeLabel(value: string): string {
-    return (
-        props.labelTypes.find((item) => item.value === value)?.label ?? value
-    );
-}
-function templateLabel(value: string): string {
-    return props.templates.find((item) => item.value === value)?.label ?? value;
-}
 function unavailable(unit: UnitRow): boolean {
     return labelType.value === 'product_barcode' && !unit.barcode;
 }
@@ -267,7 +252,7 @@ function applyFilters(): void {
             history_type:
                 historyType.value === 'all' ? undefined : historyType.value,
         },
-        { preserveState: true, replace: true },
+        { preserveState: true, preserveScroll: true, replace: true },
     );
 }
 watch(category, () => applyFilters());
@@ -394,6 +379,7 @@ function useAsNew(batch: Batch): void {
             unit_abbreviation: item.unit_abbreviation,
             barcode: item.barcode,
             sale_price: item.sale_price,
+            sale_price_formatted: item.sale_price_formatted,
             quantity: item.quantity,
         };
     }
@@ -597,7 +583,7 @@ function isNextLink(label: string): boolean {
                                         </div>
                                     </td>
                                     <td class="px-3 py-3 text-right align-top">
-                                        {{ formatCurrency(unit.sale_price) }}
+                                        {{ unit.sale_price_formatted }}
                                     </td>
                                     <td class="px-5 py-3 align-top">
                                         <Input
@@ -784,11 +770,7 @@ function isNextLink(label: string): boolean {
                                                 class="leading-none font-extrabold tracking-tight"
                                                 :class="previewType.price"
                                             >
-                                                {{
-                                                    formatCurrency(
-                                                        previewItem.sale_price,
-                                                    )
-                                                }}
+                                                {{ previewItem.sale_price_formatted }}
                                             </p>
                                         </div>
                                         <div
@@ -939,10 +921,10 @@ function isNextLink(label: string): boolean {
                                 </td>
                                 <td class="px-5 py-4">
                                     <p class="font-medium">
-                                        {{ typeLabel(batch.label_type) }}
+                                        {{ batch.label_type_label }}
                                     </p>
                                     <p class="text-muted-foreground text-xs">
-                                        {{ templateLabel(batch.template) }}
+                                        {{ batch.template_label }}
                                     </p>
                                 </td>
                                 <td class="px-5 py-4">
@@ -1070,8 +1052,8 @@ function isNextLink(label: string): boolean {
                 <DialogHeader>
                     <DialogTitle>{{ selectedBatch?.batch_number }}</DialogTitle>
                     <DialogDescription v-if="selectedBatch">
-                        {{ typeLabel(selectedBatch.label_type) }} ·
-                        {{ templateLabel(selectedBatch.template) }} ·
+                        {{ selectedBatch.label_type_label }} ·
+                        {{ selectedBatch.template_label }} ·
                         {{ selectedBatch.generated_at_label }}
                     </DialogDescription>
                 </DialogHeader>

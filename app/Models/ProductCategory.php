@@ -6,10 +6,11 @@ use App\Traits\AppActivityLog;
 use App\Traits\BelongsToBusiness;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
-#[Fillable(['business_id', 'name', 'code', 'slug', 'is_active'])]
+#[Fillable(['business_id', 'parent_id', 'name', 'code', 'slug', 'description', 'is_active'])]
 class ProductCategory extends Model
 {
     use AppActivityLog, BelongsToBusiness, SoftDeletes;
@@ -19,9 +20,31 @@ class ProductCategory extends Model
         return ['is_active' => 'boolean'];
     }
 
+    public function getOptionLabelAttribute(): string
+    {
+        return $this->code.' · '.$this->name;
+    }
+
+    public function getParentLabelAttribute(): string
+    {
+        return $this->name.' · '.$this->code;
+    }
+
     /** @return HasMany<Product, $this> */
     public function products(): HasMany
     {
         return $this->hasMany(Product::class);
+    }
+
+    /** @return BelongsTo<ProductCategory, $this> */
+    public function parent(): BelongsTo
+    {
+        return $this->belongsTo(self::class, 'parent_id');
+    }
+
+    /** @return HasMany<ProductCategory, $this> */
+    public function children(): HasMany
+    {
+        return $this->hasMany(self::class, 'parent_id');
     }
 }

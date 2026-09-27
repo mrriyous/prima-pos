@@ -11,9 +11,9 @@ import {
     TrendingUp,
 } from '@lucide/vue';
 import { computed, reactive, ref, watch } from 'vue';
-import CustomSelect from '@/components/CustomSelect.vue';
-import InputError from '@/components/InputError.vue';
-import ProductSearchCombobox from '@/components/ProductSearchCombobox.vue';
+import CustomSelect from '@/components/form/CustomSelect.vue';
+import InputError from '@/components/form/InputError.vue';
+import ProductSearchCombobox from '@/components/products/ProductSearchCombobox.vue';
 import { Button } from '@/components/ui/button';
 import {
     Dialog,
@@ -165,7 +165,7 @@ function applyFilters(): void {
             search: filters.search || undefined,
             stock: filters.stock === 'all' ? undefined : filters.stock,
         },
-        { preserveState: true, replace: true },
+        { preserveState: true, preserveScroll: true, replace: true },
     );
 }
 function resetFilters(): void {

@@ -104,14 +104,50 @@ class SaasTenancyTest extends TestCase
         $this->actingAs($admin)->post('/locations', [
             'name' => 'Cabang Timur',
             'code' => 'TIMUR',
-            'address' => 'Jakarta Timur',
+            'address' => 'Jl. Pemuda No. 8',
+            'city' => 'Jakarta',
+            'zip_code' => '13220',
+            'country' => 'Indonesia',
             'phone' => '021123456',
-        ])->assertRedirect(route('locations.index'));
+            'email' => 'timur@toko.test',
+            'timezone' => 'Asia/Jakarta',
+        ])->assertRedirect(route('business.locations'));
 
         $this->assertDatabaseHas('locations', [
             'business_id' => $admin->business_id,
             'name' => 'Cabang Timur',
             'code' => 'TIMUR',
+            'address' => 'Jl. Pemuda No. 8',
+            'city' => 'Jakarta',
+            'zip_code' => '13220',
+            'country' => 'Indonesia',
+            'phone' => '021123456',
+            'email' => 'timur@toko.test',
+        ]);
+        $created = Location::query()->where('code', 'TIMUR')->first();
+        $this->assertNotNull($created);
+        $this->assertCount(7, $created->opening_hours);
+        $this->assertSame('08:00', $created->opening_hours[0]['segments'][0]['start']);
+        $this->assertSame('21:00', $created->opening_hours[0]['segments'][0]['end']);
+    }
+
+    public function test_editing_a_location_can_keep_its_own_code(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $location = Location::query()->where('business_id', $admin->business_id)->first();
+        $this->assertNotNull($location);
+
+        $this->actingAs($admin)->put("/locations/{$location->id}", [
+            'name' => 'Toko Pusat',
+            'code' => $location->code,
+            'timezone' => 'Asia/Jakarta',
+            'country' => 'Indonesia',
+        ])->assertRedirect(route('business.locations'));
+
+        $this->assertDatabaseHas('locations', [
+            'id' => $location->id,
+            'name' => 'Toko Pusat',
+            'code' => $location->code,
         ]);
     }
 

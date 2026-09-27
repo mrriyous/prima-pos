@@ -95,6 +95,16 @@ class StockReceiving extends Model
         };
     }
 
+    public function getStatusLabelAttribute(): string
+    {
+        return self::statusLabel($this->status);
+    }
+
+    public function getReasonLabelAttribute(): string
+    {
+        return self::reasonLabel((string) $this->reason);
+    }
+
     protected function casts(): array
     {
         return [

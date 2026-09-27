@@ -8,7 +8,7 @@ use App\Models\ProductCategory;
 use App\Models\ProductUnit;
 use App\Models\Sale;
 use App\Models\User;
-use App\Services\InventoryService;
+use App\Services\Inventory\InventoryService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -38,8 +38,10 @@ class InventoryCostTest extends TestCase
         $this->assertSame(20.0, (float) $balance->quantity);
         $this->assertSame(9000.0, (float) $balance->average_cost);
         $this->assertSame(180000.0, (float) $balance->stock_value);
-        $this->assertSame(20, $product->refresh()->stock_quantity);
-        $this->assertSame(9000.0, (float) $product->cost_price);
+        $product->refresh();
+        $this->assertSame(20, $product->stock_quantity);
+        $this->assertSame(8000.0, (float) $product->cost_price);
+        $this->assertSame(9000.0, (float) $product->average_cost_price);
 
         $this->assertDatabaseHas('inventory_transactions', ['type' => 'stock_receipt', 'notes' => 'Penerimaan pengujian']);
         $this->assertDatabaseHas('inventory_transaction_lines', [

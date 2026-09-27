@@ -15,7 +15,7 @@ use App\Models\ProductPrice;
 use App\Models\ProductUnit;
 use App\Models\Sale;
 use App\Models\User;
-use App\Services\SubscriptionService;
+use App\Services\Subscription\SubscriptionService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -172,6 +172,76 @@ class CashierDeviceApiTest extends TestCase
         ]);
     }
 
+    public function test_restricted_machine_only_accepts_assigned_cashiers(): void
+    {
+        [$machine, $deviceToken] = $this->configuredMachine();
+        User::factory()->create(['username' => 'Kasir01']);
+        $assigned = User::factory()->create(['username' => 'Kasir02']);
+        $machine->update(['assigned_users_only' => true]);
+        $machine->users()->sync([$assigned->id]);
+
+        $this->withHeaders($this->deviceHeaders($machine, $deviceToken))
+            ->postJson('/api/cashier/login', [
+                'username' => 'Kasir01',
+                'password' => 'password',
+                'pos_machine_number' => 'POS-01',
+            ])
+            ->assertUnprocessable()
+            ->assertJsonPath('errors.username.0', 'Akun ini tidak memiliki akses ke Kasir depan. Hubungi admin toko.');
+
+        $this->loginAs($machine, $deviceToken, 'Kasir02');
+    }
+
+    public function test_removing_cashier_access_signs_them_out_of_the_machine(): void
+    {
+        $admin = User::factory()->admin()->create();
+        [$machine, $deviceToken] = $this->configuredMachine();
+        User::factory()->create(['username' => 'Kasir01']);
+        $assigned = User::factory()->create(['username' => 'Kasir02']);
+        $sessionToken = $this->login($machine, $deviceToken);
+        $headers = [...$this->deviceHeaders($machine, $deviceToken), 'Authorization' => 'Bearer '.$sessionToken];
+
+        $this->actingAs($admin)->put(route('pos-machines.update', $machine), [
+            'name' => $machine->name,
+            'code' => $machine->code,
+            'location_id' => $machine->location_id,
+            'assigned_users_only' => true,
+            'user_ids' => [$assigned->id],
+        ])->assertRedirect(route('pos-machines.index'))->assertSessionHasNoErrors();
+
+        $this->assertNotNull(CashierApiSession::query()->where('token_hash', hash('sha256', $sessionToken))->value('revoked_at'));
+        $this->withHeaders($headers)
+            ->getJson('/api/cashier/products/search?query=kopi')
+            ->assertUnauthorized();
+    }
+
+    public function test_cashier_with_open_shift_keeps_machine_access_until_shift_is_closed(): void
+    {
+        $admin = User::factory()->admin()->create();
+        [$machine, $deviceToken] = $this->configuredMachine();
+        $cashier = User::factory()->create(['name' => 'Siti', 'username' => 'Kasir01']);
+        $other = User::factory()->create(['username' => 'Kasir02']);
+        $sessionToken = $this->login($machine, $deviceToken);
+        $headers = [...$this->deviceHeaders($machine, $deviceToken), 'Authorization' => 'Bearer '.$sessionToken];
+        $shiftId = $this->withHeaders($headers)
+            ->postJson('/api/cashier/shifts/open', ['opening_balance' => 100000])
+            ->assertOk()->json('shift.id');
+
+        $this->actingAs($admin)->putJson(route('pos-machines.update', $machine), [
+            'name' => $machine->name,
+            'code' => $machine->code,
+            'location_id' => $machine->location_id,
+            'assigned_users_only' => true,
+            'user_ids' => [$other->id],
+        ])->assertUnprocessable()->assertJsonValidationErrors([
+            'user_ids' => 'Siti masih memiliki Shift berjalan di mesin ini. Tutup Shift dulu sebelum mencabut aksesnya.',
+        ]);
+
+        $this->assertFalse($machine->refresh()->assigned_users_only);
+        $this->assertDatabaseHas('cashier_shifts', ['id' => $shiftId, 'user_id' => $cashier->id, 'status' => CashierShift::STATUS_OPEN]);
+        $this->assertNull(CashierApiSession::query()->where('token_hash', hash('sha256', $sessionToken))->value('revoked_at'));
+    }
+
     public function test_authenticated_device_can_export_lookup_and_sync_an_offline_sale_idempotently(): void
     {
         [$machine, $deviceToken] = $this->configuredMachine();
@@ -294,6 +364,73 @@ class CashierDeviceApiTest extends TestCase
             'total' => 122750,
         ]);
         $this->assertSame(-1, $product->refresh()->stock_quantity);
+    }
+
+    public function test_sale_sync_keeps_the_store_local_clock_and_bootstrap_exposes_the_location_timezone(): void
+    {
+        [$machine, $deviceToken] = $this->configuredMachine();
+        Location::withoutGlobalScopes()->whereKey($machine->location_id)->update([
+            'timezone' => 'Asia/Jayapura',
+            'timezone_offset' => 540,
+        ]);
+        $cashier = User::factory()->create(['username' => 'Kasir01']);
+        $device = $this->deviceHeaders($machine, $deviceToken);
+
+        $this->withHeaders($device)->getJson('/api/bootstrap')
+            ->assertOk()
+            ->assertJsonPath('location.timezone', 'Asia/Jayapura')
+            ->assertJsonPath('location.timezone_offset', 540);
+
+        $headers = [...$device, 'Authorization' => 'Bearer '.$this->login($machine, $deviceToken)];
+        $product = $this->product();
+        $unit = $product->units()->firstOrFail();
+        $shiftId = $this->withHeaders($headers)
+            ->postJson('/api/cashier/shifts/open', ['opening_balance' => 100000])
+            ->assertOk()
+            ->json('shift.id');
+        $sale = [
+            'shift_id' => $shiftId,
+            'cashier_id' => $cashier->id,
+            'occurred_at' => '2026-09-19T17:30:00Z',
+            'items' => [[
+                'product_id' => $product->id,
+                'product_unit_id' => $unit->id,
+                'barcode' => '8991001001',
+                'quantity' => 1,
+                'discount_mode' => 'amount',
+                'discount_value' => 0,
+            ]],
+            'discount' => ['mode' => 'amount', 'value' => 0],
+            'payment' => ['method' => 'cash', 'amount_received' => 12500],
+        ];
+
+        $explicitId = $this->withHeaders($headers)->postJson('/api/cashier/sales/sync', [
+            ...$sale,
+            'client_receipt_id' => 'UTAMAPOS012609200001',
+            'invoice_number' => 'UTAMAPOS012609200001',
+            'local_date' => '2026-09-20',
+            'local_time' => '02:30:00',
+        ])->assertOk()->json('sale_id');
+        $explicit = Sale::query()->findOrFail($explicitId);
+        $this->assertSame('2026-09-20', $explicit->local_date?->toDateString());
+        $this->assertSame('02:30:00', $explicit->local_time);
+
+        $derivedId = $this->withHeaders($headers)->postJson('/api/cashier/sales/sync', [
+            ...$sale,
+            'client_receipt_id' => 'UTAMAPOS012609200002',
+            'invoice_number' => 'UTAMAPOS012609200002',
+        ])->assertOk()->json('sale_id');
+        $derived = Sale::query()->findOrFail($derivedId);
+        $this->assertSame('2026-09-20', $derived->local_date?->toDateString());
+        $this->assertSame('02:30:00', $derived->local_time);
+
+        $this->withHeaders($headers)->getJson('/api/cashier/sales')
+            ->assertOk()
+            ->assertJsonFragment([
+                'id' => $explicitId,
+                'local_date' => '2026-09-20',
+                'local_time' => '02:30:00',
+            ]);
     }
 
     public function test_new_cashier_session_can_sync_receipt_from_deleted_cashier_and_closed_shift(): void

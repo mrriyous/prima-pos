@@ -8,7 +8,7 @@ import {
     Search,
 } from '@lucide/vue';
 import { reactive } from 'vue';
-import CustomSelect from '@/components/CustomSelect.vue';
+import CustomSelect from '@/components/form/CustomSelect.vue';
 import { Button } from '@/components/ui/button';
 import { DatePicker } from '@/components/ui/date-picker';
 import { Input } from '@/components/ui/input';
@@ -67,7 +67,7 @@ function applyFilters() {
             from: filters.from || undefined,
             to: filters.to || undefined,
         },
-        { preserveState: true, replace: true },
+        { preserveState: true, preserveScroll: true, replace: true },
     );
 }
 

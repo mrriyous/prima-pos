@@ -9,7 +9,7 @@ import {
     ShoppingCart,
 } from '@lucide/vue';
 import { computed, nextTick, useTemplateRef, watch } from 'vue';
-import InputError from '@/components/InputError.vue';
+import InputError from '@/components/form/InputError.vue';
 import { Button } from '@/components/ui/button';
 import { CurrencyInput } from '@/components/ui/currency-input';
 import { Input } from '@/components/ui/input';

@@ -10,7 +10,7 @@ use App\Models\InventoryTransaction;
 use App\Models\InventoryTransactionLine;
 use App\Models\Product;
 use App\Models\ProductUnit;
-use App\Services\InventoryService;
+use App\Services\Inventory\InventoryService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -284,7 +284,8 @@ class InventoryController extends Controller
             'sku' => $product->sku,
             'unit' => $product->unit,
             'stock' => $stock,
-            'average_cost' => (float) ($balance?->average_cost ?? $product->cost_price),
+            'cost_price' => (float) $product->cost_price,
+            'average_cost' => (float) ($balance?->average_cost ?? $product->average_cost_price),
             'minimum_stock' => (float) $product->minimum_stock,
             'is_low_stock' => $stock <= (float) $product->minimum_stock,
             'units' => $product->units->map(fn (ProductUnit $unit): array => [

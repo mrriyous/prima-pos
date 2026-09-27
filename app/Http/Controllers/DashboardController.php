@@ -7,7 +7,7 @@ use App\Models\CashierShift;
 use App\Models\InventoryBalance;
 use App\Models\Product;
 use App\Models\Sale;
-use App\Services\ShiftReportService;
+use App\Services\Shifts\ShiftReportService;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -62,7 +62,7 @@ class DashboardController extends Controller
                 'cashier' => $sale->cashier->name,
                 'payment_method' => $this->paymentLabel($sale->payment_method),
                 'total' => CashierShift::formatRupiah((float) $sale->total - (float) $sale->refunded_amount),
-                'completed_at' => $sale->formatLocalTime('completed_at', 'H:i'),
+                'completed_at' => $sale->presentedLocalTime('H:i'),
                 'status_label' => $sale->status_label,
             ])->values(),
             'lowStock' => $lowStock,

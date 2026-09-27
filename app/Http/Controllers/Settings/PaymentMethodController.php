@@ -6,7 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Settings\StorePaymentMethodRequest;
 use App\Http\Requests\Settings\UpdatePaymentMethodRequest;
 use App\Models\PaymentMethod;
-use App\Services\PaymentMethodService;
+use App\Services\Business\PaymentMethodService;
 use Illuminate\Http\RedirectResponse;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -44,8 +44,8 @@ class PaymentMethodController extends Controller
 
     public function destroy(PaymentMethod $paymentMethod): RedirectResponse
     {
-        $this->paymentMethods->archive(request()->user(), $paymentMethod);
-        Inertia::flash('toast', ['type' => 'success', 'message' => 'Metode pembayaran berhasil diarsipkan.']);
+        $this->paymentMethods->delete(request()->user(), $paymentMethod);
+        Inertia::flash('toast', ['type' => 'success', 'message' => 'Metode pembayaran berhasil dihapus.']);
 
         return to_route('payment-methods.index');
     }

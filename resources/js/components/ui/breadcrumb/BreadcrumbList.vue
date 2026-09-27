@@ -10,7 +10,7 @@ const props = defineProps<{
 <template>
   <ol
     data-slot="breadcrumb-list"
-    :class="cn('text-muted-foreground flex flex-wrap items-center gap-1.5 text-sm break-words sm:gap-2.5', props.class)"
+    :class="cn('text-muted-foreground flex flex-nowrap items-center gap-1.5 overflow-x-auto overflow-y-hidden text-sm sm:gap-2.5 [scrollbar-width:thin] [-webkit-overflow-scrolling:touch]', props.class)"
   >
     <slot />
   </ol>

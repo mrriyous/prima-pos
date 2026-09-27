@@ -2,7 +2,7 @@
 import { Head, Link, router } from '@inertiajs/vue3';
 import { ReceiptText, WalletCards } from '@lucide/vue';
 import { computed, reactive, ref } from 'vue';
-import ShiftForceStopDialog from '@/components/ShiftForceStopDialog.vue';
+import ShiftForceStopDialog from '@/components/modal/Shift/ShiftForceStopDialog.vue';
 import { DatePicker } from '@/components/ui/date-picker';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
@@ -67,14 +67,14 @@ function applyDate(value: string) {
     router.get(
         '/shifts',
         { date: value },
-        { preserveState: true, replace: true },
+        { preserveState: true, preserveScroll: true, replace: true },
     );
 }
 function selectShift(id: number) {
     router.get(
         '/shifts',
         { date: filters.date, shift: id },
-        { preserveState: true, replace: true },
+        { preserveState: true, preserveScroll: true, replace: true },
     );
 }
 

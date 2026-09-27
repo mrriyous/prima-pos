@@ -4,11 +4,12 @@ namespace App\Http\Controllers;
 
 use App\Http\Requests\StoreLabelPrintBatchRequest;
 use App\Http\Resources\LabelPrintBatchResource;
+use App\Models\CashierShift;
 use App\Models\LabelPrintBatch;
 use App\Models\Product;
 use App\Models\ProductCategory;
 use App\Models\ProductUnit;
-use App\Services\LabelPrintingService;
+use App\Services\Catalog\LabelPrintingService;
 use App\Support\Code128Barcode;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -73,6 +74,7 @@ class LabelPrintingController extends Controller
                 'unit_abbreviation' => $unit->abbreviation,
                 'barcode' => $barcode?->barcode,
                 'sale_price' => $price === null ? null : (float) $price->amount,
+                'sale_price_formatted' => $price === null ? '—' : CashierShift::formatRupiah($price->amount),
             ];
         });
 
@@ -112,7 +114,17 @@ class LabelPrintingController extends Controller
                 'total' => $history->total(),
             ],
             'filters' => $filters,
-            'categories' => ProductCategory::query()->where('is_active', true)->orderBy('code')->get(['id', 'name', 'code']),
+            'categories' => ProductCategory::query()
+                ->where('is_active', true)
+                ->orderBy('code')
+                ->get(['id', 'name', 'code'])
+                ->map(fn (ProductCategory $category): array => [
+                    'id' => $category->id,
+                    'name' => $category->name,
+                    'code' => $category->code,
+                    'option_label' => $category->option_label,
+                ])
+                ->values(),
             'labelTypes' => [
                 ['value' => LabelPrintBatch::TYPE_PRODUCT_BARCODE, 'label' => 'Barcode produk', 'description' => 'Nama, harga, unit, dan barcode yang dapat dipindai.'],
                 ['value' => LabelPrintBatch::TYPE_SHELF_PRICE, 'label' => 'Harga rak', 'description' => 'Harga besar dan identitas produk untuk rak toko.'],

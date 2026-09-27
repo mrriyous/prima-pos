@@ -4,29 +4,41 @@ use App\Http\Controllers\Settings\BusinessSettingsController;
 use App\Http\Controllers\Settings\PaymentMethodController;
 use App\Http\Controllers\Settings\PrinterController;
 use App\Http\Controllers\Settings\SecurityController;
-use App\Models\User;
+use App\Http\Controllers\Settings\SubscriptionController;
 use App\Support\Access;
 use Illuminate\Auth\Middleware\RequirePassword;
 use Illuminate\Support\Facades\Route;
+use Inertia\Inertia;
 
 Route::middleware(['auth', 'tenant'])->group(function () {
-    Route::get('settings', function () {
-        $user = auth()->user();
-
-        if ($user instanceof User && $user->can(Access::MANAGE_STORE)) {
-            return redirect()->route('business.edit');
-        }
-
-        return redirect()->route('security.edit');
-    })->name('settings');
+    Route::get('settings', fn () => Inertia::render('settings/Index'))->name('settings');
 
     Route::redirect('settings/profile', '/settings');
     Route::redirect('settings/appearance', '/settings')->name('appearance.edit');
 
     Route::get('settings/printer', [PrinterController::class, 'edit'])->name('printer.edit');
+    Route::get('settings/subscription', [SubscriptionController::class, 'edit'])
+        ->middleware('can:'.Access::MANAGE_STORE)
+        ->name('subscription.edit');
+    Route::get('settings/subscription/quote', [SubscriptionController::class, 'quote'])
+        ->middleware('can:'.Access::MANAGE_STORE)
+        ->name('subscription.quote');
+    Route::post('settings/subscription', [SubscriptionController::class, 'checkout'])
+        ->middleware('can:'.Access::MANAGE_STORE)
+        ->name('subscription.checkout');
+    Route::get('settings/subscription/purchase/{transactionNumber}', [SubscriptionController::class, 'purchase'])
+        ->middleware('can:'.Access::MANAGE_STORE)
+        ->name('subscription.purchase');
+    Route::post('settings/subscription/purchase/{transactionNumber}/pay', [SubscriptionController::class, 'pay'])
+        ->middleware('can:'.Access::MANAGE_STORE)
+        ->name('subscription.purchase.pay');
     Route::get('settings/business', [BusinessSettingsController::class, 'edit'])
         ->middleware('can:'.Access::MANAGE_STORE)
         ->name('business.edit');
+    Route::redirect('settings/business/lokasi', '/settings/business/locations');
+    Route::get('settings/business/locations', [BusinessSettingsController::class, 'locations'])
+        ->middleware('can:'.Access::MANAGE_STORE)
+        ->name('business.locations');
     Route::patch('settings/business', [BusinessSettingsController::class, 'update'])
         ->middleware('can:'.Access::MANAGE_STORE)
         ->name('business.update');

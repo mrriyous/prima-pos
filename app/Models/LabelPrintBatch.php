@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\Catalog\LabelPrintingService;
 use App\Traits\AppActivityLog;
 use App\Traits\BelongsToBusiness;
 use App\Traits\BelongsToLocation;
@@ -37,6 +38,21 @@ class LabelPrintBatch extends Model
     public const TYPE_SHELF_PRICE = 'shelf_price';
 
     public const TYPE_PRODUCT_INFO = 'product_info';
+
+    public function getLabelTypeLabelAttribute(): string
+    {
+        return match ($this->label_type) {
+            self::TYPE_PRODUCT_BARCODE => 'Barcode produk',
+            self::TYPE_SHELF_PRICE => 'Harga rak',
+            self::TYPE_PRODUCT_INFO => 'Informasi produk',
+            default => $this->label_type,
+        };
+    }
+
+    public function getTemplateLabelAttribute(): string
+    {
+        return LabelPrintingService::TEMPLATES[$this->template]['label'] ?? $this->template;
+    }
 
     protected function casts(): array
     {

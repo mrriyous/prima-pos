@@ -2,7 +2,7 @@
 import { Head, router } from "@inertiajs/vue3";
 import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import { toast } from "vue-sonner";
-import InputError from "@/components/InputError.vue";
+import InputError from "@/components/form/InputError.vue";
 import { Button } from "@/components/ui/button";
 import { CurrencyInput } from "@/components/ui/currency-input";
 import { Input } from "@/components/ui/input";

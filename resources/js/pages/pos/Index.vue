@@ -6,7 +6,7 @@ import PosCart from '@/components/pos/PosCart.vue';
 import PosCheckout from '@/components/pos/PosCheckout.vue';
 import PosProductAlert from '@/components/pos/PosProductAlert.vue';
 import PosProductSearch from '@/components/pos/PosProductSearch.vue';
-import PosRecallDialog from '@/components/pos/PosRecallDialog.vue';
+import PosRecallDialog from '@/components/modal/Pos/PosRecallDialog.vue';
 import { Button } from '@/components/ui/button';
 import { usePosTransaction } from '@/composables/usePosTransaction';
 import type { Product } from '@/lib/pos';

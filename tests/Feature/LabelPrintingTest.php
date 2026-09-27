@@ -189,6 +189,7 @@ class LabelPrintingTest extends TestCase
         $this->actingAs($manager)->post(route('products.store'), [
             'name' => 'Kopi Susu',
             'sku' => 'KOPI-001',
+            'cost_price' => 3500,
             'minimum_stock' => 5,
             'is_active' => true,
             'units' => [

@@ -5,6 +5,7 @@ export type User = {
     email: string | null;
     role: 'cashier' | 'manager' | 'admin';
     role_label?: string;
+    initials?: string;
     is_active: boolean;
     phone?: string | null;
     avatar?: string | null;

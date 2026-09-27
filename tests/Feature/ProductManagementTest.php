@@ -151,6 +151,13 @@ class ProductManagementTest extends TestCase
             ->assertRedirect();
 
         $product = Product::query()->where('sku', 'KOPI-001')->firstOrFail();
+        $this->actingAs($user)->get(route('products.edit', $product))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('products/Form')
+                ->where('product.cost_price', 3500));
+        $this->assertSame(3500.0, (float) $product->cost_price);
+        $this->assertSame(0.0, (float) $product->average_cost_price);
         $this->assertSame(2, $product->units()->count());
         $this->assertDatabaseHas('product_units', ['product_id' => $product->id, 'name' => 'Dus', 'conversion_quantity' => 12]);
         $this->assertDatabaseHas('product_barcodes', ['product_id' => $product->id, 'barcode' => '8990000000012']);
@@ -170,7 +177,7 @@ class ProductManagementTest extends TestCase
 
         $this->actingAs($user)->put(route('products.update', $product), $payload)->assertSessionHasNoErrors()->assertRedirect();
 
-        $this->assertDatabaseHas('products', ['id' => $product->id, 'name' => 'Kopi Susu Premium', 'selling_price' => 6000]);
+        $this->assertDatabaseHas('products', ['id' => $product->id, 'name' => 'Kopi Susu Premium', 'selling_price' => 6000, 'cost_price' => 3500]);
         $this->assertSoftDeleted('product_units', ['id' => $units[1]->id]);
         $this->assertDatabaseHas('product_prices', ['product_unit_id' => $units[0]->id, 'amount' => 6000]);
     }
@@ -211,6 +218,7 @@ class ProductManagementTest extends TestCase
     {
         return [
             'name' => 'Kopi Susu', 'sku' => 'KOPI-001',
+            'cost_price' => 3500,
             'minimum_stock' => 5, 'is_active' => true,
             'units' => [
                 ['name' => 'Pcs', 'abbreviation' => 'pcs', 'conversion_quantity' => 1, 'price' => 5000, 'barcode' => '8990000000005', 'is_base_unit' => true, 'is_default_sale_unit' => true, 'is_default_purchase_unit' => false],

@@ -17,7 +17,7 @@ class SaleResource extends JsonResource
         return [
             'id' => $this->id,
             'invoice_number' => $this->invoice_number,
-            'completed_at' => $this->formatLocalTime('completed_at', 'd F Y, H:i'),
+            'completed_at' => $this->presentedLocalTime('d F Y, H:i'),
             'cashier' => $this->cashier->name,
             'pos_machine' => $this->shift->posMachine->name,
             'subtotal' => (float) $this->subtotal,

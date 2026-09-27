@@ -3,7 +3,7 @@ import { Head, usePage } from "@inertiajs/vue3";
 import { Bluetooth, Plug, Printer, Unplug } from "@lucide/vue";
 import { computed } from "vue";
 import { toast } from "vue-sonner";
-import CustomSelect from "@/components/CustomSelect.vue";
+import CustomSelect from "@/components/form/CustomSelect.vue";
 import { notifySuccess } from "@/lib/notify";
 import { printerErrorMessage } from "@/lib/printer/connection";
 import { useReceiptPrinter } from "@/composables/useReceiptPrinter";
@@ -27,7 +27,10 @@ const statusLabel = computed(() => {
 
 defineOptions({
     layout: {
-        breadcrumbs: [{ title: "Printer struk", href: edit() }],
+        breadcrumbs: [
+            { title: "Pengaturan", href: "/settings" },
+            { title: "Printer", href: edit() },
+        ],
     },
 });
 

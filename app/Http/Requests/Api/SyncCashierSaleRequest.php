@@ -63,6 +63,8 @@ class SyncCashierSaleRequest extends FormRequest
             'shift_id' => ['required', 'integer'],
             'cashier_id' => ['required', 'integer'],
             'occurred_at' => ['required', 'date', 'before_or_equal:+5 minutes', 'after:-30 days'],
+            'local_date' => ['nullable', 'date_format:Y-m-d'],
+            'local_time' => ['nullable', 'date_format:H:i:s'],
             'items' => ['required', 'array', 'min:1'],
             'items.*.product_id' => ['required', 'integer'],
             'items.*.product_unit_id' => ['required', 'integer'],
@@ -139,6 +141,8 @@ class SyncCashierSaleRequest extends FormRequest
             'shift_id' => (int) $validated['shift_id'],
             'cashier_id' => (int) $validated['cashier_id'],
             'occurred_at' => (string) $validated['occurred_at'],
+            'local_date' => isset($validated['local_date']) ? (string) $validated['local_date'] : null,
+            'local_time' => isset($validated['local_time']) ? (string) $validated['local_time'] : null,
             'items' => $items,
             'discount' => [
                 'mode' => (string) $discount['mode'],

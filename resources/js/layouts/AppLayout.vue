@@ -2,7 +2,6 @@
 import { usePage } from '@inertiajs/vue3';
 import { computed } from 'vue';
 import AppLayout from '@/layouts/app/AppSidebarLayout.vue';
-import CashierLayout from '@/layouts/cashier/CashierLayout.vue';
 import type { BreadcrumbItem } from '@/types';
 
 const { breadcrumbs = [] } = defineProps<{
@@ -11,7 +10,7 @@ const { breadcrumbs = [] } = defineProps<{
 
 const page = usePage();
 const layout = computed(() =>
-    page.props.auth.user.role === 'cashier' ? CashierLayout : AppLayout,
+    AppLayout
 );
 </script>
 

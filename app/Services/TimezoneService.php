@@ -2,6 +2,8 @@
 
 namespace App\Services;
 
+use App\Models\Location;
+use App\Support\TenantContext;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\Session;
 
@@ -48,6 +50,11 @@ class TimezoneService
 
         if ($sessionOffset !== null) {
             return (int) $sessionOffset;
+        }
+
+        $location = app(TenantContext::class)->location();
+        if ($location instanceof Location) {
+            return (int) $location->timezone_offset;
         }
 
         return (int) config('pos.display_timezone_offset', 420);

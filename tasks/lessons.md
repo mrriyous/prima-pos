@@ -15,7 +15,7 @@
 - Snapshot `sale_items` menyimpan `discount_percentage` nullable dan `discount_amount` khusus diskon item untuk kedua mode diskon; simpan gabungan diskon item dan alokasi diskon struk pada `total_discount_amount` agar makna kolom tidak ambigu. Snapshot `sales` menyimpan `receipt_discount_percentage` nullable bersama `receipt_discount_amount`.
 - Semua input tanggal harus memakai keluarga date picker bersama seperti Aturya (`DatePicker`, `DateRangePicker`, `MonthPicker`, `WeekPicker`), dengan locale Indonesia, tema emerald, dan nilai model `yyyy-MM-dd`; hindari input tanggal native atau kalender ad hoc di halaman fitur.
 - Pengaturan akun tidak memakai halaman profil self-service. `settings/profile` diarahkan ke hub `/settings`; Admin masuk ke `settings/business`, staf lain ke `settings/security`. Data nama/email/telepon staf diubah lewat manajemen Tim, bukan dari menu Pengaturan.
-- Teks footer struk diatur di `/settings/receipt` dengan pratinjau thermal; identitas toko (nama/alamat/telepon/kode lokasi) hanya di `/settings/business`. Jangan menduplikasi field identitas di halaman Struk, dan jangan taruh tautan "Atur struk" di dalam form Bisnis—nav Struk sudah cukup.
+- Teks footer struk diatur di `/settings/receipt` dengan pratinjau thermal; identitas toko (nama/alamat/telepon) diubah di informasi bisnis. Kode lokasi hanya di dialog lokasi, karena itu awalan struk kasir per outlet. Jangan menduplikasi field identitas di halaman Struk, dan jangan taruh tautan "Atur struk" di dalam form Bisnis—nav Struk sudah cukup.
 - Tema aplikasi hanya terang. Jangan menghidupkan class `dark`, jangan mengikuti `prefers-color-scheme`, dan jangan menampilkan pengaturan tampilan.
 - Layar kasir harus memprioritaskan transaksi aktif, bukan katalog produk: tampilkan sebanyak mungkin baris keranjang, gunakan header ringkas, dan pertahankan ringkasan pembayaran di kanan. Barcode scanner diperlakukan sebagai input keyboard yang mengirim barcode lalu Enter; jangan bergantung pada shortcut fokus seperti F2 atau tile produk besar.
 - Integrasi barcode kasir harus memakai buffer global dari setiap event `keyup`: simpan karakter printable, proses buffer saat tombol Enter/newline diterima, cari barcode/SKU produk, lalu kosongkan buffer. Jangan menggantungkan pembacaan scanner pada fokus field pencarian.
@@ -33,7 +33,7 @@
 - Pesan validasi tidak boleh memperlihatkan key internal seperti `validation.regex`. Sediakan terjemahan Indonesia dan pesan domain yang spesifik. Username staf boleh memakai huruf besar/kecil dan angka, tetapi tidak boleh memakai spasi atau simbol; pertahankan kapitalisasi yang dimasukkan dan buat login tidak peka huruf besar/kecil. Field wajib memakai `<Label required>` agar `*` merah muncul dari primitive; jangan mengulang markup asterisk per halaman. Jarak error ke input seragam lewat `InputError` / `.app-form-field`, dan error diletakkan di bawah field yang salah (bukan ditumpuk di luar grid).
 - Halaman daftar operasional (staf, penjualan, mesin POS, dan sejenisnya) memakai tabel, pencarian, dan pagination. Jangan menaruh kartu ringkasan peran atau copy pemasaran di atas daftar yang tugasnya mencari dan mengubah data.
 - Confirmation dialogs that only ask yes/no use the shared `confirmDialog()` helper and `ConfirmDialogHost` mounted in app layouts. Do not duplicate per-page archive/delete Dialog markup or `window.confirm` for those cases. Keep dedicated dialogs only when the flow needs extra fields (reason, notes, forms).
-- Mesin POS tidak memakai toggle aktif/nonaktif: baris yang masih ada di daftar = aktif; arsip (soft delete) mengeluarkannya dari login. Uniqueness nomor mesin hanya di antara baris yang belum `deleted_at`, supaya kode mesin yang diarsip bisa dipakai ulang.
+- Mesin POS tidak memakai toggle aktif/nonaktif: baris yang masih ada di daftar = aktif; Hapus (soft delete) mengeluarkannya dari login. Uniqueness nomor mesin hanya di antara baris yang belum `deleted_at`, supaya kode mesin yang sudah dihapus bisa dipakai ulang.
 - Saat batas kursi Mesin POS penuh, sembunyikan tombol Tambah dan tampilkan peringatan di atas daftar; jangan buka dialog create.
 - CustomSelect options teleported to `body` must use `pointer-events-auto` and DialogContent must `preventDefault` on outside pointer/interact events targeting `[data-custom-select-dropdown]`. Modal dialogs set `body { pointer-events: none }`, which otherwise makes dropdown options unclickable and can close the dialog on option click.
 - Pisahkan tegas akses operasional dari pengelolaan: hanya peran Kasir yang boleh membuka/menutup Shift, mencatat pergerakan kas, membuka POS, dan menyelesaikan penjualan. Manager menangani pengawasan serta retur/pembatalan; Admin mengelola data master, staf, mesin, cabang, dan laporan tanpa menjadi operator kasir. Terapkan batas ini pada gate/server, bukan hanya menyembunyikan menu.
@@ -46,6 +46,7 @@
 - Gunakan domain generik `label_printing`, bukan `barcode_printing`, untuk fitur cetak label. Barcode hanyalah salah satu tipe label; desain model, route, riwayat batch, dan UI harus mendukung beberapa tipe label tanpa mengganti fondasi fitur.
 - Jangan menaruh Blade `@if` di dalam tag `<style>`. Cabang layout (A4 vs thermal) membungkus seluruh blok `<style>` supaya CSS tetap valid untuk editor, linter, dan browser. Interpolasi nilai seperti lebar/tinggi mm boleh tetap di dalam CSS.
 - Preview label jangan memakai `width: 100%` plus aspect-ratio. Label A4 yang lebih lebar jadi lebih pendek di layar, lalu harga besar menindih SKU. Skala preview dari milimeter fisik, dan sesuaikan ukuran huruf per template (A4 vs thermal).
+
 ## 2026-09-21 — Match cross-platform UI against the real reference before polishing
 
 - When recreating an existing web cashier in Flutter, treat the current web page and supplied screenshot as the component specification, not just loose inspiration.
@@ -56,7 +57,7 @@
 
 - `confirmDialog()` / `ConfirmDialogHost` can open while another Dialog is already open (e.g. Token perangkat → Ganti token). Both used `z-50`, so the confirm overlay darkened the screen under the feature modal and looked like a no-op.
 - Keep feature dialogs at `z-50`. Give ConfirmDialogHost overlay and content `z-[100]` via `DialogContent` `overlayClass` / `class` so yes/no confirms always appear above in-page modals.
-- Token perangkat modal copy has only two pre-reveal cases: belum ada token vs sudah ada token. The existing-token case always mentions that replacing closes an open Shift.
+- Device token generation lives in the Pengaturan tab of `ManagePosMachineModal`, not in a separate Device Token dialog. The row "Buat/Ganti token" button opens that modal on Pengaturan. Copy has only two cases: belum ada token vs sudah ada token; the existing-token case always mentions that replacing closes an open Shift, and the new token is revealed once inline with a Salin button.
 - Cabut akses perangkat must not reuse the Hapus mesin `Trash` icon; use `Unplug` (or similar) so owners do not confuse revoke-token with delete-machine.
 - Completed Penerimaan Stok documents are immutable: no edit, delete, or cancel. Stock mistakes after complete use Inventory issue/adjust or a new receiving with reason Koreksi stok—never reverse the original document.
 - Inbound stock has one UX path only: Penerimaan Stok. Do not revive Inventory “Stok masuk” dialogs or `POST /inventory/receipts`. Inventory (Saldo & mutasi) keeps keluar/opname/ledger; sidebar nests both under Stok.
@@ -65,3 +66,41 @@
 
 - The Laravel web portal is management-only. Never expose POS checkout, Hold/Recall, cash movement, or Shift open/close routes, permissions, redirects, or navigation from `routes/web.php` and Inertia pages.
 - All cashier operations belong to the installed POS app and must use the device-token and cashier-session protected endpoints in `routes/api.php`. The web portal may show management reporting for sales and Shifts, but cannot act as a cashier terminal.
+
+## 2026-09-26 — Treat Aturya references as structural specifications
+
+- When the user asks for a PrimaPOS screen to be like Aturya, inspect the corresponding Aturya component and mirror its information hierarchy and interaction flow, not only its colors and card styling.
+- Subscription purchase uses a large capacity-card selector with a billing-cycle toggle, followed by a separate payment-summary step. Do not present a small generic quantity dialog when this reference is in scope.
+- Sidebar navigation uses one clear hierarchy without category subtitles. Group related workflows under concise collapsible parents and preserve the user's open sections.
+- When all subscription capacities include the same features, do not repeat the feature list in several near-identical plan cards. Explain the included value once, then make capacity selection a compact control (`1`, `2`, or `Custom`) and keep payment confirmation as a separate vertically stacked step.
+- Aturya-style interaction treatment belongs in shared primitives: `.app-card` strengthens its emerald border and shadow on hover, primary buttons use an emerald-tinted shadow, and destructive text buttons retain red text, border, and surface states on hover instead of inheriting the primary/accent foreground.
+- Sidebar submenu entries follow Aturya's icon-and-label pattern. Define the icon in the navigation configuration and render it through `NavMain`, preserving muted inactive and white active states instead of adding icons ad hoc in the template.
+- Product forms only select existing categories. Category creation and hierarchy management belong exclusively on the dedicated Kategori page; do not add a quick-create category footer or modal back into product create/edit.
+- The location dialog follows Aturya's large modal (`sm:max-w-6xl`). The section nav is `h-fit self-start`; it must not stretch to the form height. Opening-hour day cards only go to 7 columns when the panel is wide enough to show the full `08:00 – 21:00` range. The active switch says "Lokasi bisa digunakan" or "Lokasi tidak bisa digunakan".
+- Dialogs live in `resources/js/components/modal/{Domain}/`, matching Aturya. The location editor is `modal/Locations/ManageLocationModal.vue`. Do not leave new dialogs in the components root. Layout chrome, shared inputs, and UI primitives stay where Aturya keeps them.
+- Routes, file names, columns, and identifiers are English. The locations settings path is `/settings/business/locations`. Indonesian belongs only in copy the user reads.
+- Shared Vue files are grouped: `components/form/` (PhoneInput, PasswordInput, PasswordStrength, CustomSelect, InputError), `components/auth/` (ManageTwoFactor and the two-factor widgets), `components/layout/` (app shell and navigation). Do not add new shared components directly under `components/`.
+
+## 2026-09-26 — Onboarding must collect real location identity
+
+- Never silently assign a generic location name or code such as `UTAMA` during onboarding. The owner must explicitly provide the first location's name and receipt-prefix code.
+- Collect the first location's complete address as structured location data: street address, city/regency, postal code, country, and timezone. Use the formatted full address for the initial business/receipt identity.
+- Keep mandatory onboarding focused on data required to create a valid business and first location. Put optional operational setup in a post-onboarding checklist instead of making registration a long wizard.
+- Payment-method removal is presented as **Hapus**, not **Arsip**, even though records remain soft-deleted for sale history. Use the Button `destructive` variant and destructive confirmation treatment consistently; explain that historical sales remain available.
+## 2026-09-26 — Removal is always "Hapus", never "Arsipkan"
+
+- Every removal a user sees is **Hapus** / **dihapus**: buttons, confirm titles and labels, aria-labels, toasts, error messages, danger-zone cards, and activity log descriptions. This applies to every domain (staf, produk, mesin POS, metode pembayaran, lokasi, and anything new).
+- Soft delete (`deleted_at`) is an implementation detail. Users do not know about it and must not be told. Reassure with the outcome instead, e.g. "Riwayat transaksi tetap tersimpan", never with the word arsip.
+- Use the `Trash2` icon for Hapus, not `Archive`. Before finishing any delete flow, grep `app`, `resources`, `lang`, and `tests` for `arsip` (case-insensitive) and expect zero hits.
+
+- `products.cost_price` is the catalog default per base unit, edited on the product form and used to prefill Penerimaan Stok (scaled by the selected unit). Do not overwrite it from inventory. Moving average for valuation and margin lives on `inventory_balances.average_cost` and is copied to `products.average_cost_price`.
+
+## 2026-09-27 — Display strings are built on the server, not in Vue
+
+- Never compose display text from data in the frontend (joining names, `Token ••••${hint}`, `Terhubung ${time}`, `${name} · ${code}`, status sentences picked by ternaries over raw fields). Add a model accessor (`getXxxLabelAttribute`, like `status_label`, `role_label`, `address_line`) and send the finished string in the page props; Vue only renders it.
+- The frontend may still choose static UI copy from state (e.g. button text "Buat token" vs "Ganti token", an empty-state hint when a label is null), but anything derived from record data comes from the backend. Before finishing, grep new Vue code for template literals and `.join(` over props.
+
+## 2026-09-27 — Modal reset watchers must not fire on partial reloads
+
+- A modal that resets its form when opened must watch a source array, `watch([() => props.open, () => props.item?.id], …)`, never a getter that returns a new array, `watch(() => [props.open, props.item?.id], …)`. The getter form re-fires whenever a partial reload (`router.reload({ only: [...] })`) replaces the item object, even with the same id, which silently wipes one-time data such as a freshly generated device token and any unsaved edits.
+- Before claiming state "survives a reload", prove it: simulate the prop replacement with Vue reactivity (or in the browser) instead of reasoning about it.

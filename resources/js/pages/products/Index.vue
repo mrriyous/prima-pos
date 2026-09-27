@@ -11,7 +11,7 @@ import {
     Trash2,
 } from '@lucide/vue';
 import { computed, reactive } from 'vue';
-import CustomSelect from '@/components/CustomSelect.vue';
+import CustomSelect from '@/components/form/CustomSelect.vue';
 import { confirmDialog } from '@/composables/useConfirmDialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -21,18 +21,20 @@ type Product = {
     id: number;
     name: string;
     sku: string;
-    barcode: string | null;
-    category: string | null;
+    barcode_display: string;
+    category_display: string;
     category_code: string | null;
     sale_unit: string | null;
-    sale_price: number;
+    sale_price_formatted: string;
     minimum_stock: number;
     is_active: boolean;
+    status_label: string;
     stock: number;
-    average_cost: number;
-    stock_value: number;
+    cost_price_formatted: string;
+    average_cost_formatted: string;
+    stock_value_formatted: string;
 };
-type Category = { id: number; name: string; code: string };
+type Category = { id: number; name: string; code: string; option_label: string };
 type LinkItem = { url: string | null; label: string; active: boolean };
 
 const props = defineProps<{
@@ -55,20 +57,13 @@ const categoryOptions = computed(() => [
     { value: 'none', label: 'Tanpa kategori' },
     ...props.categories.map((category) => ({
         value: String(category.id),
-        label: `${category.code} · ${category.name}`,
+        label: category.option_label,
     })),
 ]);
 
 defineOptions({
     layout: { breadcrumbs: [{ title: 'Produk', href: '/products' }] },
 });
-
-const format = (v: number) =>
-    new Intl.NumberFormat('id-ID', {
-        style: 'currency',
-        currency: 'IDR',
-        maximumFractionDigits: 0,
-    }).format(v);
 
 function isPrevLink(label: string): boolean {
     return /previous|sebelumnya|«/i.test(label);
@@ -83,7 +78,7 @@ function applyFilters(): void {
             search: filters.search || undefined,
             category: filters.category === 'all' ? undefined : filters.category,
         },
-        { preserveState: true, replace: true },
+        { preserveState: true, preserveScroll: true, replace: true },
     );
 }
 function resetFilters(): void {
@@ -91,11 +86,11 @@ function resetFilters(): void {
     filters.category = 'all';
     applyFilters();
 }
-async function archiveProduct(product: Product): Promise<void> {
+async function deleteProduct(product: Product): Promise<void> {
     const confirmed = await confirmDialog({
-        title: `Arsipkan ${product.name}?`,
+        title: `Hapus ${product.name}?`,
         description: 'Riwayat transaksi tetap tersimpan.',
-        confirmLabel: 'Arsipkan',
+        confirmLabel: 'Hapus',
         cancelLabel: 'Batal',
         variant: 'destructive',
     });
@@ -187,7 +182,7 @@ async function archiveProduct(product: Product): Promise<void> {
                             <th class="px-5 py-3 text-left">Kategori</th>
                             <th class="px-5 py-3 text-left">Barcode</th>
                             <th class="px-5 py-3 text-right">Stok dasar</th>
-                            <th class="px-5 py-3 text-right">Harga modal</th>
+                            <th class="px-5 py-3 text-right">Harga rata-rata</th>
                             <th class="px-5 py-3 text-right">Nilai stok</th>
                             <th class="w-24 px-5 py-3 text-right">Aksi</th>
                         </tr>
@@ -203,13 +198,13 @@ async function archiveProduct(product: Product): Promise<void> {
                                 <span
                                     v-if="!product.is_active"
                                     class="mt-1 inline-flex rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600"
-                                    >Nonaktif</span
+                                    >{{ product.status_label }}</span
                                 >
                                 <p class="text-muted-foreground text-xs">
                                     {{ product.sku }}
                                     <template v-if="product.sale_unit">
                                         · {{ product.sale_unit }}
-                                        {{ format(product.sale_price) }}
+                                        {{ product.sale_price_formatted }}
                                     </template>
                                 </p>
                             </td>
@@ -221,20 +216,23 @@ async function archiveProduct(product: Product): Promise<void> {
                                     {{ product.category_code }}
                                 </p>
                                 <p class="text-muted-foreground text-xs">
-                                    {{ product.category || 'Tanpa kategori' }}
+                                    {{ product.category_display }}
                                 </p>
                             </td>
                             <td class="px-5 py-4 font-medium">
-                                {{ product.barcode || '—' }}
+                                {{ product.barcode_display }}
                             </td>
                             <td class="px-5 py-4 text-right">
                                 {{ product.stock }}
                             </td>
                             <td class="px-5 py-4 text-right">
-                                {{ format(product.average_cost) }}
+                                <p>{{ product.average_cost_formatted }}</p>
+                                <p class="text-muted-foreground text-xs">
+                                    Harga modal {{ product.cost_price_formatted }}
+                                </p>
                             </td>
                             <td class="px-5 py-4 text-right font-semibold">
-                                {{ format(product.stock_value) }}
+                                {{ product.stock_value_formatted }}
                             </td>
                             <td class="px-5 py-3">
                                 <div class="flex justify-end gap-1">
@@ -248,8 +246,8 @@ async function archiveProduct(product: Product): Promise<void> {
                                         variant="ghost"
                                         size="icon"
                                         class="text-destructive"
-                                        :aria-label="`Arsipkan ${product.name}`"
-                                        @click="archiveProduct(product)"
+                                        :aria-label="`Hapus ${product.name}`"
+                                        @click="deleteProduct(product)"
                                         ><Trash2 class="size-4"
                                     /></Button>
                                 </div>

@@ -2,7 +2,9 @@
 
 namespace Tests\Feature;
 
+use App\Models\Business;
 use App\Models\CashierShift;
+use App\Models\Location;
 use App\Models\PosMachine;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -127,7 +129,7 @@ class PosMachineManagementTest extends TestCase
 
         $this->assertSoftDeleted('pos_machines', ['id' => $machine->id]);
         $this->assertDatabaseHas('cashier_shifts', ['id' => $shift->id, 'pos_machine_id' => $machine->id]);
-        $this->assertDatabaseHas('activity_log', ['description' => 'Mesin POS diarsipkan']);
+        $this->assertDatabaseHas('activity_log', ['description' => 'Mesin POS dihapus']);
     }
 
     public function test_admin_cannot_create_beyond_active_machine_limit(): void
@@ -179,7 +181,124 @@ class PosMachineManagementTest extends TestCase
                 ->where('filters.search', 'belakang')
                 ->where('machines.total', 1)
                 ->where('machines.data.0.code', 'POS-02')
-                ->where('seat_limit_message', 'Paket Anda mencakup 2 mesin POS aktif. Tambah kursi seharga Rp99.000 per bulan untuk menambah mesin.'));
+                ->where('seat_limit_message', 'Paket Anda mencakup 2 Mesin POS aktif. Tambah kapasitas paket untuk mendaftarkan mesin baru.'));
+    }
+
+    public function test_pos_machines_index_filters_by_location(): void
+    {
+        [$front, $branch] = $this->twoLocations();
+        $admin = User::factory()->admin()->create();
+        PosMachine::create(['location_id' => $front->id, 'name' => 'Kasir depan', 'code' => 'POS-01', 'is_active' => true]);
+        PosMachine::create(['location_id' => $branch->id, 'name' => 'Kasir cabang', 'code' => 'POS-02', 'is_active' => true]);
+
+        $this->actingAs($admin)
+            ->get(route('pos-machines.index', ['location_id' => $branch->id]))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('filters.location_id', $branch->id)
+                ->where('machines.total', 1)
+                ->where('machines.data.0.code', 'POS-02')
+                ->where('machines.data.0.assigned_users_only', false)
+                ->where('machines.data.0.access_summary', 'Semua kasir di lokasi')
+                ->where('machines.data.0.device_token_label', 'Belum ada token')
+                ->where('machines.data.0.device_connection_label', null)
+                ->where('locations.0.option_label', 'Cabang · CBG')
+                ->has('cashiers'));
+    }
+
+    public function test_admin_can_restrict_a_machine_to_selected_cashiers(): void
+    {
+        [$front] = $this->twoLocations();
+        $admin = User::factory()->admin()->create();
+        $siti = User::factory()->create(['location_id' => $front->id]);
+        User::factory()->create(['location_id' => $front->id]);
+
+        $this->actingAs($admin)->post(route('pos-machines.store'), [
+            ...$this->newMachinePayload(),
+            'location_id' => $front->id,
+            'assigned_users_only' => true,
+            'user_ids' => [$siti->id],
+        ])->assertRedirect(route('pos-machines.index'))->assertSessionHasNoErrors();
+
+        $machine = PosMachine::query()->where('code', 'POS-02')->firstOrFail();
+        $this->assertTrue($machine->assigned_users_only);
+        $this->assertSame([$siti->id], $machine->users()->pluck('users.id')->all());
+
+        $this->actingAs($admin)->get(route('pos-machines.index'))
+            ->assertInertia(fn (Assert $page) => $page->where('machines.data.0.access_summary', $siti->name));
+    }
+
+    public function test_restricted_machine_requires_cashiers_from_its_location(): void
+    {
+        [$front, $branch] = $this->twoLocations();
+        $admin = User::factory()->admin()->create();
+        $branchCashier = User::factory()->create(['location_id' => $branch->id]);
+
+        $this->actingAs($admin)->from(route('pos-machines.index'))->post(route('pos-machines.store'), [
+            ...$this->newMachinePayload(),
+            'location_id' => $front->id,
+            'assigned_users_only' => true,
+            'user_ids' => [],
+        ])->assertSessionHasErrors(['user_ids' => 'Pilih minimal satu kasir yang boleh memakai mesin ini.']);
+
+        $this->actingAs($admin)->from(route('pos-machines.index'))->post(route('pos-machines.store'), [
+            ...$this->newMachinePayload(),
+            'location_id' => $front->id,
+            'assigned_users_only' => true,
+            'user_ids' => [$branchCashier->id],
+        ])->assertSessionHasErrors(['user_ids' => 'Kasir yang dipilih harus bertugas di lokasi mesin ini.']);
+
+        $this->assertDatabaseMissing('pos_machines', ['code' => 'POS-02']);
+    }
+
+    public function test_switching_back_to_all_cashiers_clears_assignments(): void
+    {
+        [$front] = $this->twoLocations();
+        $admin = User::factory()->admin()->create();
+        $siti = User::factory()->create(['location_id' => $front->id]);
+        $machine = PosMachine::create(['location_id' => $front->id, 'name' => 'Kasir depan', 'code' => 'POS-01', 'is_active' => true, 'assigned_users_only' => true]);
+        $machine->users()->sync([$siti->id]);
+
+        $this->actingAs($admin)->put(route('pos-machines.update', $machine), [
+            'name' => 'Kasir depan',
+            'code' => 'POS-01',
+            'location_id' => $front->id,
+            'assigned_users_only' => false,
+            'user_ids' => [$siti->id],
+        ])->assertRedirect(route('pos-machines.index'))->assertSessionHasNoErrors();
+
+        $this->assertFalse($machine->refresh()->assigned_users_only);
+        $this->assertSame(0, $machine->users()->count());
+    }
+
+    public function test_moving_a_cashier_to_another_location_drops_their_machine_assignments(): void
+    {
+        [$front, $branch] = $this->twoLocations();
+        $admin = User::factory()->admin()->create();
+        $cashier = User::factory()->create(['location_id' => $front->id, 'username' => 'Kasir01']);
+        $machine = PosMachine::create(['location_id' => $front->id, 'name' => 'Kasir depan', 'code' => 'POS-01', 'is_active' => true, 'assigned_users_only' => true]);
+        $machine->users()->sync([$cashier->id]);
+
+        $this->actingAs($admin)->put(route('team.update', $cashier), [
+            'name' => $cashier->name,
+            'username' => 'Kasir01',
+            'role' => User::ROLE_CASHIER,
+            'location_ids' => [$branch->id],
+            'is_active' => true,
+        ])->assertSessionHasNoErrors();
+
+        $this->assertSame(0, $machine->users()->count());
+    }
+
+    /** @return array{Location, Location} */
+    private function twoLocations(): array
+    {
+        $business = Business::query()->orderBy('id')->firstOrFail();
+
+        return [
+            Location::withoutGlobalScopes()->create(['business_id' => $business->id, 'name' => 'Toko Depan', 'code' => 'DPN', 'is_active' => true]),
+            Location::withoutGlobalScopes()->create(['business_id' => $business->id, 'name' => 'Cabang', 'code' => 'CBG', 'is_active' => true]),
+        ];
     }
 
     /** @return array<string, string> */

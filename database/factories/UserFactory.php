@@ -39,6 +39,15 @@ class UserFactory extends Factory
         ];
     }
 
+    public function configure(): static
+    {
+        return $this->afterCreating(function (User $user): void {
+            if ($user->role !== User::ROLE_ADMIN && $user->location_id !== null) {
+                $user->locations()->syncWithoutDetaching([$user->location_id]);
+            }
+        });
+    }
+
     /**
      * Indicate that the model's email address should be unverified.
      */
@@ -60,6 +69,7 @@ class UserFactory extends Factory
     {
         return $this->state(fn (array $attributes) => [
             'role' => User::ROLE_ADMIN,
+            'assigned_to_all_locations' => true,
         ]);
     }
 

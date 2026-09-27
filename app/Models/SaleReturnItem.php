@@ -35,6 +35,35 @@ class SaleReturnItem extends Model
 
     public const DISPOSITION_QUARANTINE = 'quarantine';
 
+    /** @return list<array{value: string, label: string}> */
+    public static function dispositionOptions(): array
+    {
+        return [
+            ['value' => self::DISPOSITION_SELLABLE, 'label' => 'Layak dijual'],
+            ['value' => self::DISPOSITION_DAMAGED, 'label' => 'Rusak'],
+            ['value' => self::DISPOSITION_EXPIRED, 'label' => 'Kedaluwarsa'],
+            ['value' => self::DISPOSITION_QUARANTINE, 'label' => 'Karantina'],
+        ];
+    }
+
+    public function getDispositionLabelAttribute(): string
+    {
+        foreach (self::dispositionOptions() as $option) {
+            if ($option['value'] === $this->disposition) {
+                return $option['label'];
+            }
+        }
+
+        return $this->disposition;
+    }
+
+    public function getSummaryAttribute(): string
+    {
+        $unit = trim((string) ($this->saleItem->unit_name ?? ''));
+
+        return ((float) $this->quantity).' '.($unit !== '' ? $unit : 'pcs').' '.$this->saleItem->product_name.' · '.$this->disposition_label;
+    }
+
     protected function casts(): array
     {
         return [

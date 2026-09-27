@@ -2,7 +2,11 @@
 
 namespace Tests\Unit;
 
+use App\Models\Business;
+use App\Models\Location;
 use App\Services\TimezoneService;
+use App\Support\StoreTimezone;
+use App\Support\TenantContext;
 use Illuminate\Support\Facades\Session;
 use Tests\TestCase;
 
@@ -41,5 +45,23 @@ class TimezoneConversionTest extends TestCase
             '2026-09-19 17:30:00',
             $service->convertToLocalTime('2026-09-19 17:30:00', $service->getCurrentBusinessTimeoffset()),
         );
+    }
+
+    public function test_makassar_timezone_is_eight_hours_ahead_of_utc(): void
+    {
+        $this->assertSame(480, StoreTimezone::offsetMinutes(StoreTimezone::MAKASSAR));
+        $this->assertSame(StoreTimezone::MAKASSAR, StoreTimezone::matchClient('Asia/Makassar'));
+        $this->assertSame(StoreTimezone::JAKARTA, StoreTimezone::matchClient('Asia/Pontianak'));
+        $this->assertSame(StoreTimezone::JAYAPURA, StoreTimezone::matchClient('Asia/Jayapura'));
+        $this->assertNull(StoreTimezone::matchClient('UTC'));
+        $this->assertNull(StoreTimezone::matchClient(null));
+    }
+
+    public function test_current_location_offset_is_used_for_display_conversion(): void
+    {
+        $location = new Location(['timezone_offset' => 540]);
+        app(TenantContext::class)->set(new Business, $location, false);
+
+        $this->assertSame(540, (new TimezoneService)->getCurrentBusinessTimeoffset());
     }
 }

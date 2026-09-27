@@ -11,7 +11,7 @@ use App\Models\Product;
 use App\Models\ProductUnit;
 use App\Models\StockReceiving;
 use App\Models\StockReceivingItem;
-use App\Services\StockReceivingService;
+use App\Services\Inventory\StockReceivingService;
 use App\Support\Access;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -259,10 +259,10 @@ class StockReceivingController extends Controller
             'received_at_raw' => Timezone::convertToLocalTime($receiving->received_at, $offset, 'Y-m-d'),
             'branch' => $location?->name ?? 'Toko utama',
             'reason' => $receiving->reason,
-            'reason_label' => StockReceiving::reasonLabel($receiving->reason),
+            'reason_label' => $receiving->reason_label,
             'items_count' => (int) $receiving->items_count,
             'status' => $receiving->status,
-            'status_label' => StockReceiving::statusLabel($receiving->status),
+            'status_label' => $receiving->status_label,
             'created_by' => $receiving->creator?->name ?? '—',
         ];
     }
@@ -280,10 +280,10 @@ class StockReceivingController extends Controller
             'received_at_display' => Timezone::convertToLocalTime($receiving->received_at, $offset, 'd/m/Y'),
             'branch' => $location?->name ?? 'Toko utama',
             'reason' => $receiving->reason,
-            'reason_label' => StockReceiving::reasonLabel($receiving->reason),
+            'reason_label' => $receiving->reason_label,
             'notes' => $receiving->notes,
             'status' => $receiving->status,
-            'status_label' => StockReceiving::statusLabel($receiving->status),
+            'status_label' => $receiving->status_label,
             'created_by' => $receiving->creator?->name ?? '—',
             'completed_by' => $receiving->completedBy?->name,
             'completed_at' => $receiving->completed_at
@@ -348,7 +348,8 @@ class StockReceivingController extends Controller
             'sku' => $product->sku,
             'unit' => $product->unit,
             'stock' => $stock,
-            'average_cost' => (float) ($balance?->average_cost ?? $product->cost_price),
+            'cost_price' => (float) $product->cost_price,
+            'average_cost' => (float) ($balance?->average_cost ?? $product->average_cost_price),
             'minimum_stock' => (float) $product->minimum_stock,
             'is_low_stock' => $stock <= (float) $product->minimum_stock,
             'units' => $product->units->map(fn (ProductUnit $unit): array => [

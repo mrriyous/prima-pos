@@ -18,6 +18,7 @@ class SaveProductRequest extends FormRequest
             'name' => ['required', 'string', 'max:255'],
             'sku' => ['required', 'string', 'max:100', Rule::unique('products', 'sku')->ignore($productId)],
             'product_category_id' => ['nullable', 'integer', 'exists:product_categories,id'],
+            'cost_price' => ['required', 'numeric', 'min:0'],
             'minimum_stock' => ['required', 'numeric', 'min:0'],
             'is_active' => ['required', 'boolean'],
             'units' => ['required', 'array', 'min:1'],
@@ -57,14 +58,14 @@ class SaveProductRequest extends FormRequest
     {
         return [
             'name' => 'nama produk', 'sku' => 'SKU', 'product_category_id' => 'kategori',
-            'minimum_stock' => 'stok minimum', 'units' => 'satuan',
+            'cost_price' => 'harga modal', 'minimum_stock' => 'stok minimum', 'units' => 'satuan',
             'units.*.name' => 'nama satuan', 'units.*.abbreviation' => 'singkatan satuan',
             'units.*.conversion_quantity' => 'konversi satuan', 'units.*.price' => 'harga jual',
             'units.*.barcode' => 'barcode',
         ];
     }
 
-    /** @return array{name: string, sku: string, product_category_id?: int|null, minimum_stock: float, is_active: bool, units: array<int, array{id?: int, name: string, abbreviation: string, conversion_quantity: float, price: float, barcode?: string|null, is_base_unit: bool, is_default_sale_unit: bool, is_default_purchase_unit: bool}>} */
+    /** @return array{name: string, sku: string, cost_price: float, product_category_id?: int|null, minimum_stock: float, is_active: bool, units: array<int, array{id?: int, name: string, abbreviation: string, conversion_quantity: float, price: float, barcode?: string|null, is_base_unit: bool, is_default_sale_unit: bool, is_default_purchase_unit: bool}>} */
     public function productData(): array
     {
         $validated = $this->validated();
@@ -88,6 +89,7 @@ class SaveProductRequest extends FormRequest
 
         return [
             'name' => (string) $validated['name'], 'sku' => (string) $validated['sku'],
+            'cost_price' => (float) $validated['cost_price'],
             'product_category_id' => isset($validated['product_category_id']) ? (int) $validated['product_category_id'] : null,
             'minimum_stock' => (float) $validated['minimum_stock'], 'is_active' => (bool) $validated['is_active'],
             'units' => $units,

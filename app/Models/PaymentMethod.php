@@ -122,6 +122,29 @@ class PaymentMethod extends Model
             'sort_order' => $this->sort_order,
             'fields' => $this->normalizedFields(),
             'field_count' => count($this->normalizedFields()),
+            'field_summary' => $this->field_summary,
+            'status_label' => $this->status_label,
         ];
+    }
+
+    public function getStatusLabelAttribute(): string
+    {
+        return $this->is_active ? 'Aktif' : 'Nonaktif';
+    }
+
+    public function getFieldSummaryAttribute(): string
+    {
+        if ($this->affects_cash_drawer) {
+            return 'Uang diterima + kembalian';
+        }
+
+        $fields = $this->normalizedFields();
+        if ($fields === []) {
+            return 'Tanpa field tambahan';
+        }
+
+        return collect($fields)
+            ->map(fn (array $field): string => $field['label'].' ('.($field['required'] ? 'wajib' : 'opsional').')')
+            ->implode(', ');
     }
 }

@@ -34,6 +34,18 @@ class SaleReturn extends Model
 
     public const TYPE_VOID = 'void';
 
+    public function getTypeLabelAttribute(): string
+    {
+        return $this->type === self::TYPE_VOID ? 'Pembatalan' : 'Pengembalian';
+    }
+
+    public function getItemsSummaryAttribute(): string
+    {
+        return $this->items
+            ->map(fn (SaleReturnItem $item): string => $item->summary)
+            ->implode(', ');
+    }
+
     protected function casts(): array
     {
         return ['total_amount' => 'decimal:2', 'processed_at' => 'datetime'];

@@ -116,12 +116,15 @@ class CheckoutSaleTest extends TestCase
             ->assertJsonPath('sale.items.0.name', 'Biskuit Kelapa')
             ->assertJsonPath('sale.items.0.quantity', 2);
 
-        $this->assertDatabaseHas('sales', [
-            'status' => Sale::STATUS_COMPLETED,
-            'subtotal' => 25000,
-            'total' => 25000,
-            'payment_method' => Sale::PAYMENT_CASH,
-        ]);
+        $sale = Sale::query()->latest('id')->first();
+        $this->assertNotNull($sale);
+        $this->assertSame(Sale::STATUS_COMPLETED, $sale->status);
+        $this->assertSame(25000.0, (float) $sale->subtotal);
+        $this->assertSame(25000.0, (float) $sale->total);
+        $this->assertSame(Sale::PAYMENT_CASH, $sale->payment_method);
+        $local = now()->utc()->addMinutes(420);
+        $this->assertSame($local->toDateString(), $sale->local_date?->toDateString());
+        $this->assertSame($local->format('H:i:s'), $sale->local_time);
         $this->assertDatabaseHas('sale_items', [
             'product_id' => $product->id,
             'product_sku' => 'BSK-001',

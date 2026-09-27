@@ -1,7 +1,10 @@
 <?php
 
 use App\Http\Controllers\Api\CashierDeviceController;
+use App\Http\Controllers\Webhooks\MayarWebhookController;
 use Illuminate\Support\Facades\Route;
+
+Route::post('webhook/mayar', MayarWebhookController::class)->name('webhooks.mayar');
 
 Route::post('device/assign', [CashierDeviceController::class, 'assignDevice'])->middleware('throttle:10,1');
 

@@ -16,6 +16,7 @@ export type InventoryProductOption = {
     sku: string;
     unit: string;
     stock: number;
+    cost_price: number;
     average_cost: number;
     minimum_stock: number;
     is_low_stock: boolean;
