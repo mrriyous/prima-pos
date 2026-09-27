@@ -12,8 +12,8 @@ import {
     isPrinterPaired,
     loadPrinterPreferences,
 } from '@/lib/printer/preferences';
-import { printSaleReceipt } from '@/lib/printer/print';
-import { saleReceiptLines } from '@/lib/printer/receipt';
+import { printReceiptLines } from '@/lib/printer/print';
+import { saleReceiptLines, textReceiptLines } from '@/lib/printer/receipt';
 import type { ReceiptLayout, ReceiptSale } from '@/lib/printer/types';
 import CustomSelect from '@/components/form/CustomSelect.vue';
 import InputError from '@/components/form/InputError.vue';
@@ -69,6 +69,7 @@ type Sale = {
     id: number;
     invoice_number: string;
     completed_at: string;
+    stored_receipt: string | null;
     receipt_date: string;
     receipt_time: string;
     cashier: string;
@@ -161,8 +162,23 @@ const receiptSale = computed((): ReceiptSale => ({
         returned_quantity: item.returned_quantity,
     })),
 }));
-const receiptLines = computed(() =>
+const generatedReceiptLines = computed(() =>
     saleReceiptLines(receiptSale.value, props.receipt, paperWidth),
+);
+const storedReceiptLines = computed(() => {
+    if (props.sale.stored_receipt === null) return null;
+    const lines = textReceiptLines(props.sale.stored_receipt);
+    const status = receiptSale.value.status_label;
+
+    return status
+        ? [{ text: status.toUpperCase(), center: true, bold: true }, ...lines]
+        : lines;
+});
+const storedReceiptChars = computed(() =>
+    Math.max(
+        1,
+        ...(storedReceiptLines.value ?? []).map((line) => line.text.length),
+    ),
 );
 
 function itemDiscountPercentage(item: Item): number {
@@ -185,13 +201,18 @@ defineOptions({
 });
 
 async function printReceipt(): Promise<void> {
+    if (!storedReceiptLines.value) return;
     if (!isPrinterPaired()) {
         window.print();
         return;
     }
 
     try {
-        await printSaleReceipt(receiptSale.value, props.receipt);
+        await printReceiptLines(
+            storedReceiptChars.value <= printerChars(paperWidth)
+                ? storedReceiptLines.value
+                : generatedReceiptLines.value,
+        );
         notifySuccess('Struk dikirim ke printer.');
     } catch (error) {
         toast.error(
@@ -299,7 +320,7 @@ function submitVoid(): void {
                 >
                     <Ban class="size-4" />Batalkan transaksi
                 </Button>
-                <Button @click="printReceipt"
+                <Button v-if="storedReceiptLines" @click="printReceipt"
                     ><Printer class="size-4" />Cetak struk</Button
                 >
             </div>
@@ -312,19 +333,21 @@ function submitVoid(): void {
                         <h2 class="font-semibold">Barang terjual</h2>
                     </div>
                     <div class="overflow-x-auto">
-                        <table class="w-full min-w-[960px] text-sm">
+                        <table class="w-full min-w-180 text-sm">
                             <thead class="bg-muted/50 text-muted-foreground">
                                 <tr>
-                                    <th class="px-5 py-3 text-left">Produk</th>
-                                    <th class="px-5 py-3 text-right">Harga</th>
-                                    <th class="px-5 py-3 text-right">Jumlah</th>
-                                    <th class="px-5 py-3 text-right">
+                                    <th class="py-2 pr-3 pl-5 text-left">
+                                        Produk
+                                    </th>
+                                    <th class="px-3 py-2 text-right">Harga</th>
+                                    <th class="px-3 py-2 text-right">Jumlah</th>
+                                    <th class="px-3 py-2 text-right">
                                         Diskon %
                                     </th>
-                                    <th class="px-5 py-3 text-right">
+                                    <th class="px-3 py-2 text-right">
                                         Diskon (Rp)
                                     </th>
-                                    <th class="px-5 py-3 text-right">
+                                    <th class="py-2 pr-5 pl-3 text-right">
                                         Subtotal (Rp)
                                     </th>
                                 </tr>
@@ -335,7 +358,7 @@ function submitVoid(): void {
                                     :key="item.id"
                                     class="border-t"
                                 >
-                                    <td class="px-5 py-4">
+                                    <td class="py-2 pr-3 pl-5">
                                         <p class="font-semibold">
                                             {{ item.name }}
                                         </p>
@@ -355,10 +378,10 @@ function submitVoid(): void {
                                             {{ item.discount_reason }}
                                         </p>
                                     </td>
-                                    <td class="px-5 py-4 text-right">
+                                    <td class="px-3 py-2 text-right">
                                         {{ item.unit_price_formatted }}
                                     </td>
-                                    <td class="px-5 py-4 text-right">
+                                    <td class="px-3 py-2 text-right">
                                         <p>
                                             {{ item.quantity }}
                                             {{ item.unit || 'pcs' }}
@@ -370,7 +393,7 @@ function submitVoid(): void {
                                             Retur {{ item.returned_quantity }}
                                         </p>
                                     </td>
-                                    <td class="px-5 py-4 text-right">
+                                    <td class="px-3 py-2 text-right">
                                         <template v-if="item.discount">
                                             {{
                                                 formatPercentage(
@@ -386,7 +409,7 @@ function submitVoid(): void {
                                             >—</span
                                         >
                                     </td>
-                                    <td class="px-5 py-4 text-right">
+                                    <td class="px-3 py-2 text-right">
                                         <template v-if="item.discount">
                                             -{{ item.discount_formatted }}
                                         </template>
@@ -396,7 +419,7 @@ function submitVoid(): void {
                                             >—</span
                                         >
                                     </td>
-                                    <td class="px-5 py-4 text-right">
+                                    <td class="py-2 pr-5 pl-3 text-right">
                                         <p class="font-semibold">
                                             {{ item.total_formatted }}
                                         </p>
@@ -495,7 +518,7 @@ function submitVoid(): void {
                                 class="relative pb-6 last:pb-0"
                             >
                                 <span
-                                    class="bg-background absolute top-1 -left-[1.9rem] flex size-4 items-center justify-center rounded-full border-2 border-amber-500"
+                                    class="bg-background absolute top-1 left-[-1.9rem] flex size-4 items-center justify-center rounded-full border-2 border-amber-500"
                                     ><span
                                         class="size-1.5 rounded-full bg-amber-500"
                                 /></span>
@@ -526,7 +549,7 @@ function submitVoid(): void {
                             </li>
                             <li class="relative">
                                 <span
-                                    class="bg-background absolute top-1 -left-[1.9rem] flex size-4 items-center justify-center rounded-full border-2 border-emerald-500"
+                                    class="bg-background absolute top-1 left-[-1.9rem] flex size-4 items-center justify-center rounded-full border-2 border-emerald-500"
                                     ><span
                                         class="size-1.5 rounded-full bg-emerald-500"
                                 /></span>
@@ -544,12 +567,13 @@ function submitVoid(): void {
             </div>
 
             <aside
+                v-if="storedReceiptLines"
                 class="receipt-print overflow-x-auto rounded-xl border bg-slate-200/70 p-4"
             >
                 <h2 class="sr-only">Struk</h2>
                 <ReceiptPaper
-                    :lines="receiptLines"
-                    :chars="printerChars(paperWidth)"
+                    :lines="storedReceiptLines"
+                    :chars="storedReceiptChars"
                 />
             </aside>
         </div>

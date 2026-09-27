@@ -10,9 +10,11 @@ return new class extends Migration
     {
         Schema::create('sale_receipts', function (Blueprint $table): void {
             $table->id();
-            $table->foreignId('sale_id')->unique()->constrained()->cascadeOnDelete();
+            $table->unsignedBigInteger('sale_id')->nullable()->index();
+            $table->string('invoice_number')->index();
             $table->longText('receipt_text');
             $table->timestamps();
+            $table->softDeletes()->index();
         });
     }
 

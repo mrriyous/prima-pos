@@ -274,7 +274,7 @@ defineOptions({
                     <Link
                         v-for="sale in liveSales"
                         :key="sale.id"
-                        :href="`/sales/${sale.id}`"
+                        :href="`/sales/${sale.invoice_number}`"
                         class="hover:bg-muted/40 flex items-center gap-4 px-5 py-4 focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset"
                     >
                         <div

@@ -42,6 +42,7 @@ return Application::configure(basePath: dirname(__DIR__))
             return route('dashboard');
         });
         $middleware->encryptCookies(except: ['appearance', 'sidebar_state']);
+        $middleware->trimStrings(except: ['receipt_text']);
         $middleware->prependToPriorityList(SubstituteBindings::class, ResolveTenantContext::class);
         $middleware->prependToPriorityList(SubstituteBindings::class, AuthenticatePosDevice::class);
 

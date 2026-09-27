@@ -213,7 +213,7 @@ defineOptions({
                         >
                             <td class="px-5 py-4">
                                 <Link
-                                    :href="`/sales/${sale.id}`"
+                                    :href="`/sales/${sale.invoice_number}`"
                                     class="text-primary font-semibold hover:underline"
                                     >{{ sale.invoice_number }}</Link
                                 >

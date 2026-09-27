@@ -107,7 +107,6 @@ export function saleReceiptLines(
             `-${sale.receipt_discount_formatted}`,
         );
     }
-    separator('=');
     columns('Total', sale.total_formatted, true);
     if (sale.refunded_amount && sale.refunded_amount_formatted) {
         columns('Dikembalikan', `-${sale.refunded_amount_formatted}`);
@@ -131,13 +130,22 @@ export function saleReceiptLines(
     return lines;
 }
 
-export function encodeSaleReceipt(
-    sale: ReceiptSale,
-    layout: ReceiptLayout,
-    paperWidth: PaperWidth,
-): Uint8Array {
+/** A receipt stored as printed text (e.g. by the cashier app); spacing is kept as-is. */
+export function textReceiptLines(text: string): ReceiptPrintLine[] {
+    return text
+        .replace(/\r\n?/g, '\n')
+        .replace(/\n+$/, '')
+        .split('\n')
+        .map((line) => ({
+            text: toPrinterText(line).trimEnd(),
+            center: false,
+            bold: false,
+        }));
+}
+
+export function encodeReceiptLines(lines: ReceiptPrintLine[]): Uint8Array {
     const encoder = new EscPosEncoder().initialize();
-    for (const line of saleReceiptLines(sale, layout, paperWidth)) {
+    for (const line of lines) {
         encoder
             .align(line.center ? 'center' : 'left')
             .bold(line.bold)

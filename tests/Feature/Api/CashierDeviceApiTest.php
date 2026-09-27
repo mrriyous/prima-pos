@@ -15,6 +15,7 @@ use App\Models\ProductCategory;
 use App\Models\ProductPrice;
 use App\Models\ProductUnit;
 use App\Models\Sale;
+use App\Models\SaleReceipt;
 use App\Models\SaleReturnItem;
 use App\Models\User;
 use App\Services\Sales\SaleReturnService;
@@ -590,6 +591,7 @@ class CashierDeviceApiTest extends TestCase
                 'change' => 3000,
             ]],
             'total' => 22000,
+            'receipt_text' => "          Prima Mart\nNo. UTAMAPOS012609220088\nTOTAL Rp22.000",
         ];
 
         $first = $this->withHeaders($this->deviceHeaders($machine, $deviceToken))
@@ -608,6 +610,23 @@ class CashierDeviceApiTest extends TestCase
             'discount' => 3000,
             'total' => 22000,
         ]);
+        $this->assertDatabaseHas('sale_receipts', [
+            'sale_id' => $saleId,
+            'invoice_number' => 'UTAMAPOS012609220088',
+            'receipt_text' => "          Prima Mart\nNo. UTAMAPOS012609220088\nTOTAL Rp22.000",
+        ]);
+        $this->assertDatabaseCount('sale_receipts', 1);
+        SaleReceipt::create([
+            'sale_id' => $saleId,
+            'invoice_number' => 'UTAMAPOS012609220088',
+            'receipt_text' => 'Cetak ulang',
+        ]);
+        SaleReceipt::create([
+            'sale_id' => null,
+            'invoice_number' => 'OFFLINE-RECEIPT-001',
+            'receipt_text' => 'Belum terhubung ke penjualan',
+        ]);
+        $this->assertDatabaseCount('sale_receipts', 3);
         $this->assertDatabaseHas('cashier_shifts', [
             'id' => $shiftId,
             'expected_closing_balance' => 122000,
@@ -835,6 +854,13 @@ class CashierDeviceApiTest extends TestCase
             ->assertJsonPath('sales.0.id', $saleId)
             ->assertJsonPath('sales.0.invoice_number', 'UTAMAPOS012609220002')
             ->assertJsonPath('sales.0.can_refund', true)
+            ->assertJsonPath('sales.0.subtotal', 25000)
+            ->assertJsonPath('sales.0.item_discount', 0)
+            ->assertJsonPath('sales.0.receipt_discount', 0)
+            ->assertJsonPath('sales.0.amount_paid', 30000)
+            ->assertJsonPath('sales.0.change', 5000)
+            ->assertJsonPath('sales.0.items.0.subtotal', 25000)
+            ->assertJsonPath('sales.0.items.0.discount', 0)
             ->assertJsonPath('sales.0.items.0.returnable_quantity', 2);
         $saleItemId = $history->json('sales.0.items.0.id');
 

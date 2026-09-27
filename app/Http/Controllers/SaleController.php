@@ -103,6 +103,7 @@ class SaleController extends Controller
             'sale' => [
                 'id' => $sale->id, 'invoice_number' => $sale->invoice_number,
                 'completed_at' => $sale->presentedLocalTime('d F Y, H:i'),
+                'stored_receipt' => $sale->receipts()->oldest('id')->value('receipt_text'),
                 'receipt_date' => $sale->presentedLocalTime('d/m/y'),
                 'receipt_time' => $sale->presentedLocalTime('H:i'),
                 'cashier' => $sale->cashier->name,

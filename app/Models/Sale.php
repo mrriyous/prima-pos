@@ -11,7 +11,6 @@ use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
-use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Carbon;
 
@@ -91,10 +90,10 @@ class Sale extends Model
         return $this->hasMany(SaleItem::class);
     }
 
-    /** @return HasOne<SaleReceipt, $this> */
-    public function receipt(): HasOne
+    /** @return HasMany<SaleReceipt, $this> */
+    public function receipts(): HasMany
     {
-        return $this->hasOne(SaleReceipt::class);
+        return $this->hasMany(SaleReceipt::class);
     }
 
     /** @return BelongsTo<User, $this> */

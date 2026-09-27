@@ -104,7 +104,9 @@ class OfflineSaleSyncService
                     'net_subtotal' => $item['net_subtotal'],
                     'stock_processed' => false,
                 ], $items));
-                $sale->receipt()->create([
+
+                $sale->receipts()->create([
+                    'invoice_number' => $sale->invoice_number,
                     'receipt_text' => $data['receipt_text'],
                 ]);
 

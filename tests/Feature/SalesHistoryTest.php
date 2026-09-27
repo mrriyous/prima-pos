@@ -66,7 +66,7 @@ class SalesHistoryTest extends TestCase
         [$user, $sale] = $this->sale();
         $sale->items()->firstOrFail()->product()->update(['name' => 'Nama Baru']);
 
-        $this->actingAs($user)->get(route('sales.show', $sale))
+        $this->actingAs($user)->get("/sales/{$sale->invoice_number}")
             ->assertOk()->assertInertia(fn (Assert $page) => $page
             ->component('sales/Show')->where('sale.invoice_number', $sale->invoice_number)
             ->where('sale.items.0.name', 'Biskuit Kelapa')
@@ -78,7 +78,19 @@ class SalesHistoryTest extends TestCase
             ->where('sale.items.0.total_formatted', 'Rp 25.000')
             ->where('sale.subtotal_formatted', 'Rp 25.000')
             ->where('sale.discount_formatted', 'Rp 0')
-            ->where('sale.total_formatted', 'Rp 25.000'));
+            ->where('sale.total_formatted', 'Rp 25.000')
+            ->where('sale.stored_receipt', null));
+    }
+
+    public function test_sale_detail_shows_the_original_cashier_receipt(): void
+    {
+        [$user, $sale] = $this->sale();
+        $sale->receipts()->create(['invoice_number' => $sale->invoice_number, 'receipt_text' => "Prima Mart\nTOTAL Rp25.000"]);
+        $sale->receipts()->create(['invoice_number' => $sale->invoice_number, 'receipt_text' => 'Cetak ulang']);
+
+        $this->actingAs($user)->get(route('sales.show', $sale))
+            ->assertOk()->assertInertia(fn (Assert $page) => $page
+            ->where('sale.stored_receipt', "Prima Mart\nTOTAL Rp25.000"));
     }
 
     /** @return array{User, Sale} */

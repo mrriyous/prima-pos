@@ -136,7 +136,7 @@ Route::middleware(['auth', 'verified', 'active', 'tenant', 'store.ready'])->grou
 
         Route::middleware('can:'.Access::VIEW_SALES)->group(function () {
             Route::get('sales', [SaleController::class, 'index'])->name('sales.index');
-            Route::get('sales/{sale}', [SaleController::class, 'show'])->name('sales.show');
+            Route::get('sales/{sale:invoice_number}', [SaleController::class, 'show'])->name('sales.show');
         });
         Route::middleware('can:'.Access::MANAGE_RETURNS)->group(function () {
             Route::post('sales/{sale}/returns', [SaleReturnController::class, 'store'])->name('sales.returns.store');

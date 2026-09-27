@@ -3,7 +3,12 @@ import {
     isPrinterPaired,
     loadPrinterPreferences,
 } from '@/lib/printer/preferences';
-import { encodeSaleReceipt, encodeTestReceipt } from '@/lib/printer/receipt';
+import {
+    encodeReceiptLines,
+    encodeTestReceipt,
+    saleReceiptLines,
+    type ReceiptPrintLine,
+} from '@/lib/printer/receipt';
 import type { ReceiptLayout, ReceiptSale } from '@/lib/printer/types';
 
 export async function printSaleReceipt(
@@ -11,9 +16,13 @@ export async function printSaleReceipt(
     layout: ReceiptLayout,
 ): Promise<void> {
     const prefs = loadPrinterPreferences();
-    await receiptPrinter.print(
-        encodeSaleReceipt(sale, layout, prefs.paperWidth),
-    );
+    await printReceiptLines(saleReceiptLines(sale, layout, prefs.paperWidth));
+}
+
+export async function printReceiptLines(
+    lines: ReceiptPrintLine[],
+): Promise<void> {
+    await receiptPrinter.print(encodeReceiptLines(lines));
 }
 
 export async function printTestReceipt(input: {
