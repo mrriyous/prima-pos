@@ -22,6 +22,4 @@ return [
     */
     'max_active_pos_machines' => max(1, (int) env('POS_MAX_ACTIVE_MACHINES', 2)),
 
-    'device_token_lifetime_days' => max(1, (int) env('POS_DEVICE_TOKEN_LIFETIME_DAYS', 90)),
-
 ];

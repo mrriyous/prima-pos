@@ -21,6 +21,23 @@ class TenantContext
         $this->locationScoped = $scopeLocation;
     }
 
+    /**
+     * @template T
+     *
+     * @param  callable(): T  $callback
+     * @return T
+     */
+    public function runAs(Business $business, ?Location $location, callable $callback): mixed
+    {
+        $previous = [$this->business, $this->location, $this->locationScoped];
+        $this->set($business, $location);
+        try {
+            return $callback();
+        } finally {
+            [$this->business, $this->location, $this->locationScoped] = $previous;
+        }
+    }
+
     public function setFromUser(User $user): void
     {
         $business = $user->business;

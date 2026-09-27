@@ -30,7 +30,7 @@ class ShiftReportService
     {
         $openShifts = $this->openShifts();
         $sales = Sale::query()
-            ->with('cashier')
+            ->with(['cashier', 'payments'])
             ->whereIn('cashier_shift_id', $openShifts->pluck('id'))
             ->where('status', '!=', Sale::STATUS_VOIDED)
             ->latest('completed_at')
@@ -72,7 +72,7 @@ class ShiftReportService
         $sales = [];
         if ($selected instanceof CashierShift) {
             $sales = $selected->sales()
-                ->with('cashier')
+                ->with(['cashier', 'payments'])
                 ->where('status', '!=', Sale::STATUS_VOIDED)
                 ->latest('completed_at')
                 ->limit(50)
@@ -145,24 +145,30 @@ class ShiftReportService
     private function paymentTotalsForShift(CashierShift $shift): array
     {
         $sales = Sale::query()
+            ->with('payments')
             ->where('cashier_shift_id', $shift->id)
             ->where('status', '!=', Sale::STATUS_VOIDED)
-            ->get(['payment_method', 'payment_method_name', 'total', 'refunded_amount']);
+            ->get(['id', 'total', 'refunded_amount']);
 
         $grouped = [];
         foreach ($sales as $sale) {
-            $code = (string) $sale->payment_method;
-            if (! isset($grouped[$code])) {
-                $grouped[$code] = [
-                    'code' => $code,
-                    'name' => $sale->payment_label,
-                    'sale_count' => 0,
-                    'total' => 0.0,
-                    'affects_cash_drawer' => $code === Sale::PAYMENT_CASH,
-                ];
+            $total = (float) $sale->total;
+            foreach ($sale->payments as $payment) {
+                $code = $payment->method_code;
+                if (! isset($grouped[$code])) {
+                    $grouped[$code] = [
+                        'code' => $code,
+                        'name' => $payment->method_name,
+                        'sale_count' => 0,
+                        'total' => 0.0,
+                        'affects_cash_drawer' => $code === Sale::PAYMENT_CASH,
+                    ];
+                }
+                $amount = (float) $payment->amount;
+                $refundShare = $total > 0 ? (float) $sale->refunded_amount * $amount / $total : 0.0;
+                $grouped[$code]['sale_count']++;
+                $grouped[$code]['total'] += max(0, $amount - $refundShare);
             }
-            $grouped[$code]['sale_count']++;
-            $grouped[$code]['total'] += max(0, (float) $sale->total - (float) $sale->refunded_amount);
         }
 
         return array_values(collect($grouped)

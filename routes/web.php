@@ -124,7 +124,9 @@ Route::middleware(['auth', 'verified', 'active', 'tenant', 'store.ready'])->grou
         });
 
         $modules = [
-            'customers' => ['customers.index', Access::MANAGE_CUSTOMERS, 'Pelanggan', 'Simpan profil pelanggan, riwayat belanja, dan catatan.', 'Buat profil pelanggan dan hubungkan dengan transaksi.'],
+            'customers' => ['customers.index', Access::MANAGE_CUSTOMERS, 'Pelanggan', 'Segera hadir. Profil pelanggan, riwayat belanja, dan catatan akan ada di sini.', 'Sementara itu, transaksi tetap tercatat tanpa data pelanggan.'],
+            'returns' => ['returns.index', Access::MANAGE_RETURNS, 'Retur & Refund', 'Daftar retur dan refund segera hadir.', 'Untuk sekarang, buka transaksi di Riwayat Transaksi, lalu proses retur dari detail penjualan.'],
+            'cash-movements' => ['cash-movements.index', Access::SUPERVISE_SHIFTS, 'Kas Masuk & Keluar', 'Riwayat kas masuk dan kas keluar segera hadir.', 'Kas dicatat di aplikasi kasir saat Shift berjalan. Jumlahnya bisa dicek di Riwayat Shift.'],
             'suppliers' => ['suppliers.index', Access::MANAGE_SUPPLIERS, 'Pemasok', 'Ruang yang disiapkan untuk pemasok, pesanan pembelian, dan penerimaan barang.', 'Tambahkan pemasok setelah alur pergerakan stok tersedia.'],
         ];
 

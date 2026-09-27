@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Head, Link, router, useForm } from '@inertiajs/vue3';
+import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3';
 import {
     AlertTriangle,
     Boxes,
@@ -70,6 +70,7 @@ const stockOptions = [
     { value: 'out', label: 'Stok habis' },
 ];
 
+const page = usePage();
 const issueOpen = ref(false);
 const adjustOpen = ref(false);
 const issueProduct = ref<InventoryProductOption | null>(null);
@@ -105,17 +106,28 @@ watch(adjustProduct, (product) => {
     adjustForm.counted_quantity = product ? product.stock : undefined;
 });
 watch(issueOpen, (open) => {
-    if (!open) resetIssue();
+    if (!open) {
+        resetIssue();
+        clearPanel('issue');
+    }
 });
 watch(adjustOpen, (open) => {
-    if (!open) resetAdjust();
+    if (!open) {
+        resetAdjust();
+        clearPanel('opname');
+    }
 });
+watch(
+    () => page.url,
+    () => syncPanel(),
+    { immediate: true },
+);
 
 defineOptions({
     layout: {
         breadcrumbs: [
             { title: 'Stok', href: '/inventory' },
-            { title: 'Saldo stok', href: '/inventory' },
+            { title: 'Saldo Stok', href: '/inventory' },
         ],
     },
 });
@@ -158,20 +170,75 @@ function isPrevLink(label: string): boolean {
 function isNextLink(label: string): boolean {
     return /next|selanjutnya|»/i.test(label);
 }
-function applyFilters(): void {
+function currentPanel(): string | undefined {
+    return new URL(page.url, 'http://localhost').searchParams.get('panel') ?? undefined;
+}
+
+function inventoryQuery(includePanel: boolean): Record<string, string | undefined> {
+    return {
+        search: filters.search || undefined,
+        stock: filters.stock === 'all' ? undefined : filters.stock,
+        panel: includePanel ? currentPanel() : undefined,
+    };
+}
+
+function clearPanel(panel: string): void {
+    if (currentPanel() !== panel) {
+        return;
+    }
+
+    router.get('/inventory', inventoryQuery(false), {
+        preserveState: true,
+        preserveScroll: true,
+        replace: true,
+    });
+}
+
+function rememberPanel(panel: 'issue' | 'opname'): void {
+    if (currentPanel() === panel) {
+        return;
+    }
+
     router.get(
         '/inventory',
-        {
-            search: filters.search || undefined,
-            stock: filters.stock === 'all' ? undefined : filters.stock,
-        },
+        { ...inventoryQuery(false), panel },
         { preserveState: true, preserveScroll: true, replace: true },
     );
+}
+function syncPanel(): void {
+    const panel = currentPanel();
+
+    if (panel === 'issue') {
+        if (adjustOpen.value) adjustOpen.value = false;
+        if (!issueOpen.value) openIssue();
+        return;
+    }
+
+    if (panel === 'opname') {
+        if (issueOpen.value) issueOpen.value = false;
+        if (!adjustOpen.value) openAdjust();
+        return;
+    }
+
+    if (issueOpen.value) issueOpen.value = false;
+    if (adjustOpen.value) adjustOpen.value = false;
+}
+
+function applyFilters(): void {
+    router.get('/inventory', inventoryQuery(true), {
+        preserveState: true,
+        preserveScroll: true,
+        replace: true,
+    });
 }
 function resetFilters(): void {
     filters.search = '';
     filters.stock = 'all';
-    applyFilters();
+    router.get('/inventory', inventoryQuery(false), {
+        preserveState: true,
+        preserveScroll: true,
+        replace: true,
+    });
 }
 function filterLowStock(): void {
     filters.stock = 'low';
@@ -192,6 +259,7 @@ function openIssue(product?: InventoryProductOption): void {
     resetIssue();
     issueProduct.value = product ?? null;
     issueOpen.value = true;
+    rememberPanel('issue');
 }
 function openAdjust(product?: InventoryProductOption): void {
     resetAdjust();
@@ -200,6 +268,7 @@ function openAdjust(product?: InventoryProductOption): void {
         adjustForm.counted_quantity = product.stock;
     }
     adjustOpen.value = true;
+    rememberPanel('opname');
 }
 function submitIssue(): void {
     issueForm.product_unit_id = Number(issueUnitId.value);
@@ -222,13 +291,13 @@ function submitAdjust(): void {
 </script>
 
 <template>
-    <Head title="Saldo stok" />
+    <Head title="Saldo Stok" />
     <main class="app-page">
         <header
             class="app-page-header sm:flex-row sm:items-center sm:justify-between"
         >
             <div class="min-w-0">
-                <h1 class="app-page-title">Saldo stok</h1>
+                <h1 class="app-page-title">Saldo Stok</h1>
                 <p class="text-muted-foreground mt-2 max-w-2xl">
                     Pantau saldo produk. Penerimaan dan riwayat ada di menu Stok.
                 </p>

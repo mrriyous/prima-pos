@@ -2,18 +2,22 @@
 import { Link, usePage } from "@inertiajs/vue3";
 import {
     ArrowLeftRight,
-    Boxes,
+    Banknote,
+    BarChart3,
     CalendarClock,
+    ClipboardCheck,
     FolderTree,
     LayoutDashboard,
     MonitorSmartphone,
     Package,
+    PackageMinus,
     PackagePlus,
     ReceiptText,
+    RotateCcw,
     Settings,
-    ShoppingCart,
     Tags,
     UserRound,
+    Users,
     UsersRound,
     Warehouse,
 } from "@lucide/vue";
@@ -46,6 +50,7 @@ function visible(items: GuardedNavItem[]): NavItem[] {
                     title: item.title,
                     href: item.href,
                     icon: item.icon,
+                    badge: item.badge,
                     children,
                 },
             ];
@@ -60,6 +65,7 @@ function visible(items: GuardedNavItem[]): NavItem[] {
                 title: item.title,
                 href: item.href,
                 icon: item.icon,
+                badge: item.badge,
             },
         ];
     });
@@ -74,22 +80,23 @@ const mainNavigation = computed(() =>
             icon: ReceiptText,
             children: [
                 {
-                    title: "Penjualan",
+                    title: "Riwayat Transaksi",
                     href: "/sales",
-                    icon: ShoppingCart,
+                    icon: ReceiptText,
                     ability: "sales.view",
                 },
                 {
-                    title: "Laporan Shift",
-                    href: "/shifts",
-                    icon: CalendarClock,
-                    ability: "shifts.supervise",
+                    title: "Retur & Refund",
+                    href: "/returns",
+                    icon: RotateCcw,
+                    ability: "returns.manage",
+                    badge: "Segera",
                 },
             ],
         },
         {
-            title: "Produk & Stok",
-            icon: Boxes,
+            title: "Produk",
+            icon: Package,
             children: [
                 {
                     title: "Produk",
@@ -104,7 +111,19 @@ const mainNavigation = computed(() =>
                     ability: "catalog.manage",
                 },
                 {
-                    title: "Saldo & mutasi",
+                    title: "Cetak Label",
+                    href: "/label-printing",
+                    icon: Tags,
+                    ability: "labels.print",
+                },
+            ],
+        },
+        {
+            title: "Stok",
+            icon: Warehouse,
+            children: [
+                {
+                    title: "Saldo Stok",
                     href: "/inventory",
                     icon: Warehouse,
                     ability: "inventory.manage",
@@ -116,18 +135,57 @@ const mainNavigation = computed(() =>
                     ability: "stock-receiving.view",
                 },
                 {
-                    title: "Riwayat mutasi",
+                    title: "Penyesuaian Stok",
+                    href: "/inventory?panel=issue",
+                    icon: PackageMinus,
+                    ability: "inventory.manage",
+                },
+                {
+                    title: "Stok Opname",
+                    href: "/inventory?panel=opname",
+                    icon: ClipboardCheck,
+                    ability: "inventory.manage",
+                },
+                {
+                    title: "Riwayat Mutasi Stok",
                     href: "/inventory/movements",
                     icon: ArrowLeftRight,
                     ability: "inventory.manage",
                 },
+            ],
+        },
+        {
+            title: "Shift & Kas",
+            href: "/shifts",
+            icon: CalendarClock,
+            children: [
                 {
-                    title: "Cetak label",
-                    href: "/label-printing",
-                    icon: Tags,
-                    ability: "labels.print",
+                    title: "Riwayat Shift",
+                    href: "/shifts",
+                    icon: CalendarClock,
+                    ability: "shifts.supervise",
+                },
+                {
+                    title: "Kas Masuk & Keluar",
+                    href: "/cash-movements",
+                    icon: Banknote,
+                    ability: "shifts.supervise",
+                    badge: "Segera",
                 },
             ],
+        },
+        {
+            title: "Laporan",
+            href: "/reports",
+            icon: BarChart3,
+            ability: "reports.view",
+        },
+        {
+            title: "Pelanggan",
+            href: "/customers",
+            icon: Users,
+            ability: "customers.manage",
+            badge: "Segera",
         },
         {
             title: "Tim & Perangkat",

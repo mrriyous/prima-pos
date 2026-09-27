@@ -20,7 +20,6 @@ use Illuminate\Database\Eloquent\SoftDeletes;
  * @property string|null $country
  * @property string|null $phone
  * @property string|null $email
- * @property string|null $receipt_footer
  * @property string $timezone
  * @property int $timezone_offset
  * @property array<int, array{day: int, is_open: bool, segments: list<array{start: string, end: string}>}>|null $opening_hours
@@ -33,7 +32,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
  * @property-read string $option_label
  */
 #[Fillable([
-    'business_id', 'name', 'code', 'address', 'city', 'zip_code', 'country', 'phone', 'email', 'receipt_footer',
+    'business_id', 'name', 'code', 'address', 'city', 'zip_code', 'country', 'phone', 'email',
     'timezone', 'timezone_offset', 'opening_hours', 'is_active',
 ])]
 class Location extends Model

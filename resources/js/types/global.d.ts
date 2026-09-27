@@ -22,7 +22,6 @@ declare module "@inertiajs/core" {
                 address: string | null;
                 phone: string | null;
                 location_code: string;
-                receipt_footer: string | null;
             };
             saas: {
                 business: { id: number; name: string; slug: string };

@@ -89,6 +89,15 @@ class CashierShift extends Model
         return $this->hasMany(Sale::class, 'cashier_shift_id');
     }
 
+    /** @return Builder<SalePayment> */
+    private static function cashSalePayments(): Builder
+    {
+        return SalePayment::query()
+            ->join('sales', 'sales.id', '=', 'sale_payments.sale_id')
+            ->whereNull('sales.deleted_at')
+            ->where('sale_payments.method_code', Sale::PAYMENT_CASH);
+    }
+
     /** @return HasMany<SaleReturn, $this> */
     public function saleReturns(): HasMany
     {
@@ -104,11 +113,13 @@ class CashierShift extends Model
         return $query
             ->withSum(['movements as cash_in_total' => fn ($movements) => $movements->where('type', CashMovement::TYPE_CASH_IN)], 'amount')
             ->withSum(['movements as cash_out_total' => fn ($movements) => $movements->where('type', CashMovement::TYPE_CASH_OUT)], 'amount')
-            ->withSum(['sales as cash_sales_total' => fn ($sales) => $sales->where('payment_method', Sale::PAYMENT_CASH)], 'total')
             ->withSum(['saleReturns as cash_returns_total' => fn ($returns) => $returns->where('refund_method', Sale::PAYMENT_CASH)], 'total_amount')
             ->withSum(['sales as sales_total' => fn ($sales) => $sales->where('status', '!=', Sale::STATUS_VOIDED)], 'total')
             ->withSum(['sales as refunded_total' => fn ($sales) => $sales->where('status', '!=', Sale::STATUS_VOIDED)], 'refunded_amount')
-            ->withCount(['sales as sale_count' => fn ($sales) => $sales->where('status', '!=', Sale::STATUS_VOIDED)]);
+            ->withCount(['sales as sale_count' => fn ($sales) => $sales->where('status', '!=', Sale::STATUS_VOIDED)])
+            ->addSelect(['cash_sales_total' => self::cashSalePayments()
+                ->selectRaw('SUM(sale_payments.amount)')
+                ->whereColumn('sales.cashier_shift_id', 'cashier_shifts.id')]);
     }
 
     public function getExpectedBalanceAttribute(): float
@@ -121,7 +132,7 @@ class CashierShift extends Model
             : (float) $this->movements()->where('type', CashMovement::TYPE_CASH_OUT)->sum('amount');
         $cashSales = isset($this->cash_sales_total)
             ? (float) $this->cash_sales_total
-            : (float) $this->sales()->where('payment_method', Sale::PAYMENT_CASH)->sum('total');
+            : (float) self::cashSalePayments()->where('sales.cashier_shift_id', $this->id)->sum('sale_payments.amount');
         $cashReturns = isset($this->cash_returns_total)
             ? (float) $this->cash_returns_total
             : (float) $this->saleReturns()

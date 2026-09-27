@@ -3,6 +3,7 @@
 namespace Tests\Feature\Api;
 
 use App\Models\Business;
+use App\Models\BusinessSetting;
 use App\Models\CashierApiSession;
 use App\Models\CashierShift;
 use App\Models\Location;
@@ -14,7 +15,9 @@ use App\Models\ProductCategory;
 use App\Models\ProductPrice;
 use App\Models\ProductUnit;
 use App\Models\Sale;
+use App\Models\SaleReturnItem;
 use App\Models\User;
+use App\Services\Sales\SaleReturnService;
 use App\Services\Subscription\SubscriptionService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -37,6 +40,7 @@ class CashierDeviceApiTest extends TestCase
         $this->assertStringStartsWith('ppd_', $token);
         $this->assertNotSame($token, $machine->refresh()->device_token_hash);
         $this->assertSame(hash('sha256', $token), $machine->device_token_hash);
+        $this->assertNull($machine->device_token_expires_at);
         $this->assertDatabaseHas('activity_log', ['description' => 'Token perangkat Mesin POS diganti']);
     }
 
@@ -58,6 +62,49 @@ class CashierDeviceApiTest extends TestCase
             'token' => $token,
             'installation_id' => 'second-installation-id-00000000002',
         ])->assertStatus(409)->assertJsonPath('code', 'device_already_assigned');
+    }
+
+    public function test_health_can_validate_an_unassigned_rotated_token(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $machine = $this->machine();
+        $token = (string) $this->actingAs($admin)
+            ->postJson(route('pos-machines.device-token.rotate', $machine))
+            ->assertOk()
+            ->json('token');
+
+        $this->withHeaders([
+            'X-POS-Machine' => $machine->code,
+            'X-Device-Token' => $token,
+            'X-Device-ID' => 'validation-installation-id-000000001',
+        ])->getJson('/api/health')
+            ->assertOk()
+            ->assertJsonPath('pos_machine.code', 'POS-01');
+
+        $this->assertNull($machine->refresh()->device_installation_hash);
+        $this->assertNull($machine->device_last_used_at);
+
+        $machine->update(['is_active' => false]);
+        $this->withHeaders([
+            'X-POS-Machine' => $machine->code,
+            'X-Device-Token' => $token,
+            'X-Device-ID' => 'validation-installation-id-000000001',
+        ])->getJson('/api/health')
+            ->assertUnauthorized()
+            ->assertJsonPath('code', 'device_assignment_invalid');
+    }
+
+    public function test_health_rejects_a_deleted_machine_even_if_its_token_hash_remains(): void
+    {
+        [$machine, $token] = $this->configuredMachine();
+        $headers = $this->deviceHeaders($machine, $token);
+
+        $machine->delete();
+
+        $this->withHeaders($headers)
+            ->getJson('/api/health')
+            ->assertUnauthorized()
+            ->assertJsonPath('code', 'device_assignment_invalid');
     }
 
     public function test_revoking_device_access_closes_shift_and_cashier_session(): void
@@ -146,6 +193,17 @@ class CashierDeviceApiTest extends TestCase
             ->getJson('/api/health')
             ->assertOk()
             ->assertJsonPath('pos_machine.code', 'POS-01');
+    }
+
+    public function test_legacy_device_expiry_no_longer_invalidates_the_token(): void
+    {
+        [$machine, $token] = $this->configuredMachine();
+        $machine->update(['device_token_expires_at' => now()->subMinute()]);
+
+        $this->withHeaders($this->deviceHeaders($machine, $token))
+            ->getJson('/api/health')
+            ->assertOk()
+            ->assertJsonMissingPath('expires_at');
     }
 
     public function test_cashier_login_is_bound_to_the_authenticated_device(): void
@@ -313,7 +371,9 @@ class CashierDeviceApiTest extends TestCase
             ->assertOk()
             ->assertJsonCount(2, 'products')
             ->assertJsonPath('products.0.product_unit_id', $unit->id)
-            ->assertJsonPath('products.1.product_unit_id', $carton->id);
+            ->assertJsonPath('products.0.unit_conversion', 1)
+            ->assertJsonPath('products.1.product_unit_id', $carton->id)
+            ->assertJsonPath('products.1.unit_conversion', 5);
         $this->withHeaders($headers)
             ->getJson('/api/cashier/products/search?query=123')
             ->assertOk()
@@ -322,6 +382,19 @@ class CashierDeviceApiTest extends TestCase
             ->assertJsonPath('products.0.price', 12500)
             ->assertJsonPath('products.1.barcode', '12300203020')
             ->assertJsonPath('products.1.price', 60000);
+        $this->withHeaders($headers)
+            ->getJson('/api/cashier/products/search?query='.urlencode('kelapa  biskuit'))
+            ->assertOk()
+            ->assertJsonCount(2, 'products')
+            ->assertJsonPath('products.0.product_unit_id', $unit->id);
+        $this->withHeaders($headers)
+            ->getJson('/api/cashier/products/search?query='.urlencode('biskuit coklat'))
+            ->assertOk()
+            ->assertJsonCount(0, 'products');
+        $this->withHeaders($headers)
+            ->getJson('/api/cashier/products/lookup?query='.urlencode('kelapa biskuit'))
+            ->assertOk()
+            ->assertJsonPath('product.product_unit_id', $unit->id);
 
         $shiftId = $this->withHeaders($headers)
             ->postJson('/api/cashier/shifts/open', ['opening_balance' => 100000])
@@ -353,25 +426,265 @@ class CashierDeviceApiTest extends TestCase
             ->assertOk()
             ->assertJsonPath('sale_id', $first->json('sale_id'));
 
+        $saleId = $first->json('sale_id');
         $this->assertDatabaseCount('sales', 1);
         $this->assertDatabaseHas('sales', [
-            'id' => $first->json('sale_id'),
+            'id' => $saleId,
             'invoice_number' => 'UTAMAPOS012609220001',
-            'payment_method' => Sale::PAYMENT_CASH,
+            'cashier_username' => 'Kasir01',
+            'location_code' => 'UTAMA',
             'subtotal' => 137500,
             'item_discount_amount' => 13750,
             'receipt_discount_amount' => 1000,
             'total' => 122750,
         ]);
+        $this->assertDatabaseCount('sale_payments', 1);
+        $this->assertDatabaseHas('sale_payments', [
+            'sale_id' => $saleId,
+            'method_code' => Sale::PAYMENT_CASH,
+            'affects_cash_drawer' => true,
+            'amount' => 122750,
+            'amount_received' => 140000,
+            'change_amount' => 17250,
+        ]);
+        $this->assertDatabaseHas('sale_items', [
+            'sale_id' => $saleId,
+            'unit_conversion' => 1,
+            'quantity_in_base_unit' => 11,
+            'stock_processed' => false,
+            'unit_cost' => 0,
+        ]);
+        $this->assertSame(10, $product->refresh()->stock_quantity);
+
+        $this->artisan('sales:process-stock')->assertSuccessful();
+
         $this->assertSame(-1, $product->refresh()->stock_quantity);
+        $this->assertDatabaseHas('sale_items', [
+            'sale_id' => $saleId,
+            'stock_processed' => true,
+            'unit_cost' => 9000,
+            'cost_total' => 99000,
+        ]);
+        $this->assertNotNull(Sale::query()->findOrFail($saleId)->items()->value('stock_processed_at'));
+
+        $this->artisan('sales:process-stock')->assertSuccessful();
+        $this->assertSame(-1, $product->refresh()->stock_quantity);
+    }
+
+    public function test_sale_sync_accepts_split_payments_and_converts_units_to_base_quantity(): void
+    {
+        [$machine, $deviceToken] = $this->configuredMachine();
+        $cashier = User::factory()->create(['username' => 'Kasir01']);
+        $product = $this->product();
+        $carton = ProductUnit::create([
+            'product_id' => $product->id,
+            'name' => 'Karton',
+            'abbreviation' => 'ctn',
+            'conversion_quantity' => 5,
+            'is_base_unit' => false,
+            'is_default_sale_unit' => false,
+            'is_default_purchase_unit' => true,
+            'is_active' => true,
+        ]);
+        ProductPrice::create(['product_unit_id' => $carton->id, 'price_type' => 'retail', 'amount' => 60000, 'is_active' => true]);
+        $headers = [...$this->deviceHeaders($machine, $deviceToken), 'Authorization' => 'Bearer '.$this->login($machine, $deviceToken)];
+        $shiftId = $this->withHeaders($headers)
+            ->postJson('/api/cashier/shifts/open', ['opening_balance' => 100000])
+            ->assertOk()
+            ->json('shift.id');
+
+        $saleId = $this->withHeaders($headers)->postJson('/api/cashier/sales/sync', [
+            'client_receipt_id' => 'UTAMAPOS012609220002',
+            'invoice_number' => 'UTAMAPOS012609220002',
+            'shift_id' => $shiftId,
+            'cashier_id' => $cashier->id,
+            'occurred_at' => now()->subMinute()->toIso8601String(),
+            'items' => [['product_id' => $product->id, 'product_unit_id' => $carton->id, 'quantity' => 2]],
+            'payments' => [
+                ['method' => 'qris', 'reference' => 'QR-1', 'fields' => ['referensi' => 'QR-1'], 'amount_received' => 100000],
+                ['method' => 'cash', 'amount_received' => 50000],
+            ],
+        ])->assertOk()->json('sale_id');
+
+        $this->assertDatabaseHas('sale_items', [
+            'sale_id' => $saleId,
+            'product_unit_id' => $carton->id,
+            'unit_conversion' => 5,
+            'quantity_in_base_unit' => 10,
+            'stock_processed' => false,
+        ]);
+        $this->assertDatabaseHas('sale_payments', ['sale_id' => $saleId, 'method_code' => 'qris', 'amount' => 100000, 'reference' => 'QR-1']);
+        $this->assertDatabaseHas('sale_payments', ['sale_id' => $saleId, 'method_code' => 'cash', 'amount' => 20000, 'amount_received' => 50000, 'change_amount' => 30000]);
+        $this->assertSame('QRIS + Tunai', Sale::query()->findOrFail($saleId)->payment_label);
+
+        $this->artisan('sales:process-stock')->assertSuccessful();
+        $this->assertSame(0, $product->refresh()->stock_quantity);
+    }
+
+    public function test_offline_sale_sync_after_shift_close_preserves_the_device_snapshot(): void
+    {
+        [$machine, $deviceToken] = $this->configuredMachine();
+        $cashier = User::factory()->create(['username' => 'Kasir01']);
+        $product = $this->product();
+        $unit = $product->units()->firstOrFail();
+        $authenticatedHeaders = [
+            ...$this->deviceHeaders($machine, $deviceToken),
+            'Authorization' => 'Bearer '.$this->login($machine, $deviceToken),
+        ];
+        $shiftId = $this->withHeaders($authenticatedHeaders)
+            ->postJson('/api/cashier/shifts/open', ['opening_balance' => 100000])
+            ->assertOk()
+            ->json('shift.id');
+        $this->withHeaders($authenticatedHeaders)
+            ->postJson("/api/cashier/shifts/{$shiftId}/close", ['counted_cash' => 100000])
+            ->assertOk();
+
+        $unit->prices()->where('price_type', 'retail')->update(['is_active' => false]);
+        ProductPrice::create([
+            'product_unit_id' => $unit->id,
+            'price_type' => 'retail',
+            'amount' => 99999,
+            'is_active' => true,
+        ]);
+
+        $payload = [
+            'snapshot_version' => 1,
+            'client_receipt_id' => 'UTAMAPOS012609220088',
+            'invoice_number' => 'UTAMAPOS012609220088',
+            'shift_id' => $shiftId,
+            'cashier_id' => $cashier->id,
+            'occurred_at' => now()->subHour()->toIso8601String(),
+            'local_date' => now()->toDateString(),
+            'local_time' => now()->format('H:i:s'),
+            'items' => [[
+                'product_id' => $product->id,
+                'product_unit_id' => $unit->id,
+                'product_name' => 'Biskuit Kelapa lama',
+                'sku' => 'BSK-001-LAMA',
+                'barcode' => '8991001001',
+                'unit' => 'pcs',
+                'unit_price' => 12500,
+                'quantity' => 2,
+                'unit_conversion' => 1,
+                'quantity_in_base_unit' => 2,
+                'gross_subtotal' => 25000,
+                'discount_mode' => 'amount',
+                'discount_value' => 1000,
+                'discount_amount' => 1000,
+                'discount_reason' => 'Promo offline',
+                'receipt_discount_amount' => 2000,
+                'total_discount_amount' => 3000,
+                'net_subtotal' => 22000,
+            ]],
+            'subtotal' => 25000,
+            'item_discount' => 1000,
+            'discount' => ['mode' => 'amount', 'value' => 2000, 'amount' => 2000, 'reason' => 'Voucher offline'],
+            'payments' => [[
+                'method' => 'cash',
+                'name' => 'Tunai',
+                'affects_cash_drawer' => true,
+                'fields' => [],
+                'field_snapshot' => [],
+                'amount' => 22000,
+                'amount_received' => 25000,
+                'change' => 3000,
+            ]],
+            'total' => 22000,
+        ];
+
+        $first = $this->withHeaders($this->deviceHeaders($machine, $deviceToken))
+            ->postJson('/api/cashier/sales/sync', $payload)
+            ->assertOk();
+        $this->withHeaders($this->deviceHeaders($machine, $deviceToken))
+            ->postJson('/api/cashier/sales/sync', $payload)
+            ->assertOk()
+            ->assertJsonPath('sale_id', $first->json('sale_id'));
+
+        $saleId = $first->json('sale_id');
+        $this->assertDatabaseHas('sales', [
+            'id' => $saleId,
+            'cashier_shift_id' => $shiftId,
+            'subtotal' => 25000,
+            'discount' => 3000,
+            'total' => 22000,
+        ]);
+        $this->assertDatabaseHas('cashier_shifts', [
+            'id' => $shiftId,
+            'expected_closing_balance' => 122000,
+            'difference' => -22000,
+        ]);
+        $this->assertDatabaseHas('sale_items', [
+            'sale_id' => $saleId,
+            'product_name' => 'Biskuit Kelapa lama',
+            'product_sku' => 'BSK-001-LAMA',
+            'unit_price' => 12500,
+            'net_subtotal' => 22000,
+        ]);
+
+        $this->artisan('sales:process-stock')->assertSuccessful();
+        $this->assertSame(8, $product->refresh()->stock_quantity);
+
+        $invalid = $payload;
+        $invalid['client_receipt_id'] = 'UTAMAPOS012609220089';
+        $invalid['invoice_number'] = 'UTAMAPOS012609220089';
+        $invalid['total'] = 21000;
+        $this->withHeaders($this->deviceHeaders($machine, $deviceToken))
+            ->postJson('/api/cashier/sales/sync', $invalid)
+            ->assertUnprocessable()
+            ->assertJsonValidationErrorFor('total');
+    }
+
+    public function test_returning_a_synced_sale_before_the_stock_job_runs_keeps_stock_and_cost_correct(): void
+    {
+        [$machine, $deviceToken] = $this->configuredMachine();
+        $cashier = User::factory()->create(['username' => 'Kasir01']);
+        $manager = User::factory()->manager()->create();
+        $product = $this->product();
+        $unit = $product->units()->firstOrFail();
+        $headers = [...$this->deviceHeaders($machine, $deviceToken), 'Authorization' => 'Bearer '.$this->login($machine, $deviceToken)];
+        $shiftId = $this->withHeaders($headers)
+            ->postJson('/api/cashier/shifts/open', ['opening_balance' => 100000])
+            ->assertOk()
+            ->json('shift.id');
+        $saleId = $this->withHeaders($headers)->postJson('/api/cashier/sales/sync', [
+            'client_receipt_id' => 'UTAMAPOS012609220003',
+            'invoice_number' => 'UTAMAPOS012609220003',
+            'shift_id' => $shiftId,
+            'cashier_id' => $cashier->id,
+            'occurred_at' => now()->subMinute()->toIso8601String(),
+            'items' => [['product_id' => $product->id, 'product_unit_id' => $unit->id, 'quantity' => 2]],
+            'payments' => [['method' => 'cash', 'amount_received' => 25000]],
+        ])->assertOk()->json('sale_id');
+        $sale = Sale::query()->findOrFail($saleId);
+        $item = $sale->items()->firstOrFail();
+
+        app(SaleReturnService::class)->refund($manager, $sale, [
+            ['sale_item_id' => $item->id, 'quantity' => 1, 'disposition' => SaleReturnItem::DISPOSITION_SELLABLE],
+        ], 'Kemasan rusak');
+
+        $this->assertTrue($item->refresh()->stock_processed);
+        $this->assertDatabaseHas('sale_return_items', ['sale_item_id' => $item->id, 'unit_cost' => 9000]);
+        $this->assertSame(9, $product->refresh()->stock_quantity);
+
+        $this->artisan('sales:process-stock')->assertSuccessful();
+        $this->assertSame(9, $product->refresh()->stock_quantity);
     }
 
     public function test_sale_sync_keeps_the_store_local_clock_and_bootstrap_exposes_the_location_timezone(): void
     {
         [$machine, $deviceToken] = $this->configuredMachine();
         Location::withoutGlobalScopes()->whereKey($machine->location_id)->update([
+            'name' => 'Cabang Jayapura',
             'timezone' => 'Asia/Jayapura',
             'timezone_offset' => 540,
+        ]);
+        BusinessSetting::withoutGlobalScopes()->updateOrCreate(['business_id' => $machine->business_id], [
+            'name' => 'Toko Utama',
+            'location_code' => 'UTAMA',
+            'receipt_template' => [
+                'header' => [['text' => '{nama_lokasi}', 'center' => true], ['text' => 'Telp {telepon}', 'center' => true]],
+                'footer' => [['text' => 'Sampai jumpa', 'center' => false]],
+            ],
         ]);
         $cashier = User::factory()->create(['username' => 'Kasir01']);
         $device = $this->deviceHeaders($machine, $deviceToken);
@@ -379,7 +692,10 @@ class CashierDeviceApiTest extends TestCase
         $this->withHeaders($device)->getJson('/api/bootstrap')
             ->assertOk()
             ->assertJsonPath('location.timezone', 'Asia/Jayapura')
-            ->assertJsonPath('location.timezone_offset', 540);
+            ->assertJsonPath('location.timezone_offset', 540)
+            ->assertJsonPath('location.receipt_footer', 'Sampai jumpa')
+            ->assertJsonPath('receipt.header', [['text' => 'Cabang Jayapura', 'center' => true]])
+            ->assertJsonPath('receipt.footer', [['text' => 'Sampai jumpa', 'center' => false]]);
 
         $headers = [...$device, 'Authorization' => 'Bearer '.$this->login($machine, $deviceToken)];
         $product = $this->product();
@@ -742,11 +1058,11 @@ class CashierDeviceApiTest extends TestCase
         );
         $qrisSaleId = $this->withHeaders($headers)->postJson('/api/cashier/sales/sync', $qrisPayload)
             ->assertOk()->json('sale_id');
-        $this->assertDatabaseHas('sales', [
-            'id' => $qrisSaleId,
-            'payment_method' => 'qris',
-            'payment_method_name' => 'QRIS',
-            'payment_reference' => 'QR-7788',
+        $this->assertDatabaseHas('sale_payments', [
+            'sale_id' => $qrisSaleId,
+            'method_code' => 'qris',
+            'method_name' => 'QRIS',
+            'reference' => 'QR-7788',
         ]);
 
         $qris = PaymentMethod::query()->where('code', 'qris')->firstOrFail();
@@ -771,11 +1087,11 @@ class CashierDeviceApiTest extends TestCase
             ['method' => 'transfer', 'fields' => []],
             $offlineAt,
         ))->assertOk()->json('sale_id');
-        $this->assertDatabaseHas('sales', [
-            'id' => $transferSaleId,
-            'payment_method' => 'transfer',
-            'payment_method_name' => 'Transfer',
-            'payment_fields' => null,
+        $this->assertDatabaseHas('sale_payments', [
+            'sale_id' => $transferSaleId,
+            'method_code' => 'transfer',
+            'method_name' => 'Transfer',
+            'fields' => null,
         ]);
 
         $this->withHeaders($headers)

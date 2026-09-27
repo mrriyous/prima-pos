@@ -14,31 +14,51 @@ export type PrinterPreferences = {
 
 export type ReceiptItem = {
     name: string;
-    barcode: string | null;
     quantity: number;
     unit: string | null;
-    unit_price_formatted: string;
+    /** Quantity × price, before the item discount. */
     subtotal_formatted: string;
+    /** Item-level discount only; the receipt discount is printed once in the totals. */
     discount: number;
     discount_formatted: string;
-    total_formatted: string;
+    discount_percentage: number | null;
+    returned_quantity?: number;
 };
 
 export type ReceiptSale = {
     invoice_number: string;
-    completed_at: string;
+    /** Store-local DD/MM/YY. */
+    completed_date: string;
+    /** Store-local HH:mm. */
+    completed_time: string;
     cashier: string;
-    pos_machine: string;
+    status_label?: string | null;
     payment_method_label: string;
     payment_reference: string | null;
     payment_fields?: Array<{ key: string; label: string; value: string }>;
+    /** Before any discount. */
     subtotal_formatted: string;
-    discount: number;
-    discount_formatted: string;
+    item_discount: number;
+    item_discount_formatted: string;
+    receipt_discount: number;
+    receipt_discount_formatted: string;
+    receipt_discount_percentage: number | null;
     total_formatted: string;
+    refunded_amount?: number;
+    refunded_amount_formatted?: string;
     amount_paid_formatted: string;
     change_amount_formatted: string;
     items: ReceiptItem[];
+};
+
+export type ReceiptLine = {
+    text: string;
+    center: boolean;
+};
+
+export type ReceiptLayout = {
+    header: ReceiptLine[];
+    footer: ReceiptLine[];
 };
 
 export type PrinterConnectionState = {

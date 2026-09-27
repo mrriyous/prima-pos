@@ -14,16 +14,23 @@ use Illuminate\Database\Eloquent\SoftDeletes;
  * @property string|null $address
  * @property string|null $phone
  * @property string $location_code
- * @property string|null $receipt_footer
+ * @property array{header?: mixed, footer?: mixed}|null $receipt_template
  * @property-read string $name_display
  * @property-read string $address_display
  * @property-read string $phone_display
  * @property-read string $location_code_display
  */
-#[Fillable(['business_id', 'name', 'address', 'phone', 'location_code', 'receipt_footer'])]
+#[Fillable(['business_id', 'name', 'address', 'phone', 'location_code', 'receipt_template'])]
 class BusinessSetting extends Model
 {
     use AppActivityLog, BelongsToBusiness, SoftDeletes;
+
+    protected function casts(): array
+    {
+        return [
+            'receipt_template' => 'array',
+        ];
+    }
 
     public static function current(): self
     {
@@ -58,7 +65,7 @@ class BusinessSetting extends Model
         return $this->displayText($this->location_code);
     }
 
-    /** @return array{name: string, address: string|null, phone: string|null, location_code: string, receipt_footer: string|null, name_display: string, address_display: string, phone_display: string, location_code_display: string} */
+    /** @return array{name: string, address: string|null, phone: string|null, location_code: string, name_display: string, address_display: string, phone_display: string, location_code_display: string} */
     public function toSharedArray(): array
     {
         return [
@@ -66,7 +73,6 @@ class BusinessSetting extends Model
             'address' => $this->address,
             'phone' => $this->phone,
             'location_code' => $this->location_code,
-            'receipt_footer' => $this->receipt_footer,
             'name_display' => $this->name_display,
             'address_display' => $this->address_display,
             'phone_display' => $this->phone_display,

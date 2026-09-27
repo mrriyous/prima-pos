@@ -1,19 +1,18 @@
 <script setup lang="ts">
 import { computed } from 'vue';
-import { padColumns } from '@/lib/printer/escpos';
-import {
-    wrapMultilinePrinterText,
-    type ReceiptStoreIdentity,
-} from '@/lib/printer/receipt';
+import ReceiptPaper from '@/components/receipt/ReceiptPaper.vue';
+import { Button } from '@/components/ui/button';
 import {
     PAPER_WIDTH_OPTIONS,
+    parsePaperWidth,
     printerChars,
     type PaperWidth,
 } from '@/lib/printer/paper';
-import { Button } from '@/components/ui/button';
+import { saleReceiptLines } from '@/lib/printer/receipt';
+import type { ReceiptLayout, ReceiptSale } from '@/lib/printer/types';
 
 const props = defineProps<{
-    store: ReceiptStoreIdentity;
+    layout: ReceiptLayout;
     paperWidth: PaperWidth;
 }>();
 
@@ -21,65 +20,51 @@ const emit = defineEmits<{
     'update:paperWidth': [value: PaperWidth];
 }>();
 
-type PreviewLine = {
-    text: string;
-    align: 'left' | 'center';
-    emphasis?: boolean;
+const SAMPLE_SALE: ReceiptSale = {
+    invoice_number: 'INV-CONTOH',
+    completed_date: '22/09/26',
+    completed_time: '19:30',
+    cashier: 'Kasir',
+    payment_method_label: 'Tunai',
+    payment_reference: null,
+    subtotal_formatted: 'Rp 30.000',
+    item_discount: 1000,
+    item_discount_formatted: 'Rp 1.000',
+    receipt_discount: 2900,
+    receipt_discount_formatted: 'Rp 2.900',
+    receipt_discount_percentage: 10,
+    total_formatted: 'Rp 26.100',
+    amount_paid_formatted: 'Rp 30.000',
+    change_amount_formatted: 'Rp 3.900',
+    items: [
+        {
+            name: 'Contoh Produk dengan Nama Panjang 500 ml',
+            quantity: 2,
+            unit: 'pcs',
+            subtotal_formatted: 'Rp 20.000',
+            discount: 1000,
+            discount_formatted: 'Rp 1.000',
+            discount_percentage: 5,
+        },
+        {
+            name: 'Produk Tanpa Diskon',
+            quantity: 1,
+            unit: 'pcs',
+            subtotal_formatted: 'Rp 10.000',
+            discount: 0,
+            discount_formatted: 'Rp 0',
+            discount_percentage: null,
+        },
+    ],
 };
 
-const width = computed(() => printerChars(props.paperWidth));
-
-const lines = computed((): PreviewLine[] => {
-    const chars = width.value;
-    const result: PreviewLine[] = [];
-    const pushCenter = (value: string, emphasis = false) => {
-        for (const text of wrapMultilinePrinterText(value, chars)) {
-            result.push({ text, align: 'center', emphasis });
-        }
-    };
-    const pushLeft = (value: string) => {
-        result.push({ text: value.slice(0, chars), align: 'left' });
-    };
-    const pushColumns = (left: string, right: string) => {
-        pushLeft(padColumns(left, right, chars));
-    };
-
-    pushCenter(props.store.name || 'Nama bisnis', true);
-    if (props.store.address?.trim()) {
-        pushCenter(props.store.address);
-    }
-    if (props.store.phone?.trim()) {
-        pushCenter(props.store.phone);
-    }
-    pushCenter('Mesin 1');
-    pushLeft('-'.repeat(chars));
-    pushColumns('Invoice', 'INV-CONTOH');
-    pushColumns('Waktu', '22 Sep 2026 19:30');
-    pushColumns('Kasir', 'Kasir');
-    pushLeft('-'.repeat(chars));
-    pushLeft('Contoh Produk');
-    pushColumns('1 pcs x 10.000', '10.000');
-    pushLeft('-'.repeat(chars));
-    pushColumns('Subtotal', '10.000');
-    pushColumns('Diskon', '0');
-    pushLeft('='.repeat(chars));
-    pushLeft(padColumns('Total', '10.000', chars));
-    pushColumns('Tunai', '10.000');
-    pushColumns('Kembalian', '0');
-    result.push({ text: '', align: 'center' });
-    pushCenter(
-        props.store.receiptFooter?.trim() ||
-            'Terima kasih sudah berbelanja.',
-    );
-
-    return result;
-});
+const lines = computed(() =>
+    saleReceiptLines(SAMPLE_SALE, props.layout, props.paperWidth),
+);
 
 function selectWidth(value: string): void {
-    const mm = Number(value);
-    if (mm === 58 || mm === 60 || mm === 80) {
-        emit('update:paperWidth', mm);
-    }
+    const width = parsePaperWidth(value);
+    if (width !== null) emit('update:paperWidth', width);
 }
 </script>
 
@@ -91,37 +76,16 @@ function selectWidth(value: string): void {
                 :key="option.value"
                 type="button"
                 size="sm"
-                :variant="String(paperWidth) === option.value ? 'default' : 'outline'"
+                :variant="
+                    String(paperWidth) === option.value ? 'default' : 'outline'
+                "
                 @click="selectWidth(option.value)"
             >
                 {{ option.label }}
             </Button>
         </div>
-        <div
-            class="overflow-x-auto rounded-xl border bg-slate-200/70 p-4 dark:bg-slate-800/40"
-        >
-            <div
-                class="mx-auto rounded-sm bg-white px-3 py-4 text-slate-950 shadow-sm"
-                :style="{ width: `${Math.max(width * 7.2, 220)}px` }"
-            >
-                <pre
-                    class="font-mono text-[11px] leading-4 whitespace-pre"
-                    >{{
-                        lines
-                            .map((line) => {
-                                if (line.align === 'center' && line.text) {
-                                    const pad = Math.max(
-                                        0,
-                                        Math.floor((width - line.text.length) / 2),
-                                    );
-                                    return ' '.repeat(pad) + line.text;
-                                }
-                                return line.text;
-                            })
-                            .join('\n')
-                    }}</pre
-                >
-            </div>
+        <div class="overflow-x-auto rounded-xl border bg-slate-200/70 p-4">
+            <ReceiptPaper :lines="lines" :chars="printerChars(paperWidth)" />
         </div>
         <p class="text-muted-foreground text-xs leading-5">
             Pratinjau mengikuti lebar karakter printer thermal. Transaksi contoh

@@ -1,75 +1,149 @@
-import { EscPosEncoder, wrapPrinterText } from "@/lib/printer/escpos";
-import { paperWidthLabel, printerChars, type PaperWidth } from "@/lib/printer/paper";
-import type { ReceiptSale } from "@/lib/printer/types";
+import { formatPercentage } from '@/lib/money';
+import {
+    EscPosEncoder,
+    padColumns,
+    toPrinterText,
+    wrapPrinterText,
+} from '@/lib/printer/escpos';
+import {
+    paperWidthLabel,
+    printerChars,
+    type PaperWidth,
+} from '@/lib/printer/paper';
+import type {
+    ReceiptLayout,
+    ReceiptLine,
+    ReceiptSale,
+} from '@/lib/printer/types';
 
-export type ReceiptStoreIdentity = {
-    name: string;
-    address?: string | null;
-    phone?: string | null;
-    receiptFooter?: string | null;
+export type ReceiptPrintLine = {
+    text: string;
+    center: boolean;
+    bold: boolean;
 };
+
+/**
+ * The single source for the sale receipt layout. The thermal printer, the receipt
+ * builder preview, and the sale detail page all render these lines, so what staff
+ * see on screen is exactly what the printer produces.
+ */
+export function saleReceiptLines(
+    sale: ReceiptSale,
+    layout: ReceiptLayout,
+    paperWidth: PaperWidth,
+): ReceiptPrintLine[] {
+    const width = printerChars(paperWidth);
+    const lines: ReceiptPrintLine[] = [];
+    const text = (value: string, center = false, bold = false) => {
+        for (const line of wrapPrinterText(value, width)) {
+            lines.push({ text: line, center, bold });
+        }
+    };
+    const columns = (left: string, right: string, bold = false) => {
+        lines.push({
+            text: padColumns(left, right, width),
+            center: false,
+            bold,
+        });
+    };
+    const separator = (character = '-') => {
+        lines.push({
+            text: character.repeat(width),
+            center: false,
+            bold: false,
+        });
+    };
+    const layoutLines = (section: ReceiptLine[]) => {
+        for (const line of section) {
+            const wrapped = wrapPrinterText(line.text, width);
+            if (!wrapped.length) {
+                lines.push({ text: '', center: line.center, bold: false });
+            }
+            for (const value of wrapped) {
+                lines.push({ text: value, center: line.center, bold: false });
+            }
+        }
+    };
+
+    layoutLines(layout.header);
+    if (sale.status_label) text(sale.status_label.toUpperCase(), true, true);
+    separator();
+    columns(sale.cashier, sale.completed_date);
+    columns(sale.invoice_number, sale.completed_time);
+    separator();
+
+    for (const item of sale.items) {
+        const amount = toPrinterText(item.subtotal_formatted);
+        const [firstLine = '', ...overflow] = wrapPrinterText(
+            `${formatQuantity(item.quantity)}x ${item.name}`,
+            Math.max(1, width - amount.length - 1),
+        );
+        columns(firstLine, amount);
+        for (const line of wrapPrinterText(overflow.join(' '), width - 2)) {
+            columns(`  ${line}`, '');
+        }
+        if (item.discount > 0) {
+            columns(
+                `  ${discountLabel('Disk', item.discount_percentage)}`,
+                `-${item.discount_formatted}`,
+            );
+        }
+        if (item.returned_quantity) {
+            columns(
+                `  Retur ${formatQuantity(item.returned_quantity)} ${item.unit || 'pcs'}`,
+                '',
+            );
+        }
+    }
+
+    separator();
+    columns('Subtotal', sale.subtotal_formatted);
+    if (sale.item_discount > 0) {
+        columns('Diskon item', `-${sale.item_discount_formatted}`);
+    }
+    if (sale.receipt_discount > 0) {
+        columns(
+            discountLabel('Diskon struk', sale.receipt_discount_percentage),
+            `-${sale.receipt_discount_formatted}`,
+        );
+    }
+    separator('=');
+    columns('Total', sale.total_formatted, true);
+    if (sale.refunded_amount && sale.refunded_amount_formatted) {
+        columns('Dikembalikan', `-${sale.refunded_amount_formatted}`);
+    }
+    columns(sale.payment_method_label, sale.amount_paid_formatted);
+    const paymentFields =
+        sale.payment_fields?.filter((field) => field.value) ?? [];
+    if (paymentFields.length) {
+        for (const field of paymentFields) {
+            columns(field.label, field.value);
+        }
+    } else if (sale.payment_reference) {
+        columns('Referensi', sale.payment_reference);
+    }
+    columns('Kembalian', sale.change_amount_formatted);
+    if (layout.footer.length) {
+        lines.push({ text: '', center: false, bold: false });
+        layoutLines(layout.footer);
+    }
+
+    return lines;
+}
 
 export function encodeSaleReceipt(
     sale: ReceiptSale,
-    store: ReceiptStoreIdentity,
+    layout: ReceiptLayout,
     paperWidth: PaperWidth,
 ): Uint8Array {
-    const width = printerChars(paperWidth);
     const encoder = new EscPosEncoder().initialize();
-
-    encoder.align("center").bold(true).doubleSize(true).line(store.name);
-    encoder.doubleSize(false).bold(false);
-    appendWrappedLines(encoder, store.address, width);
-    appendWrappedLines(encoder, store.phone, width);
-    if (sale.pos_machine) encoder.line(sale.pos_machine);
-    encoder.separator(width).align("left");
-    encoder.columns("Invoice", sale.invoice_number, width);
-    encoder.columns("Waktu", sale.completed_at, width);
-    encoder.columns("Kasir", sale.cashier, width);
-    encoder.separator(width);
-
-    for (const item of sale.items) {
-        for (const nameLine of wrapPrinterText(item.name, width)) {
-            encoder.bold(true).line(nameLine).bold(false);
-        }
-        if (item.barcode) encoder.line(item.barcode);
-        encoder.columns(
-            `${formatQuantity(item.quantity)} ${item.unit || "pcs"} x ${item.unit_price_formatted}`,
-            item.subtotal_formatted,
-            width,
-        );
-        if (item.discount > 0) {
-            encoder.columns("Diskon", `-${item.discount_formatted}`, width);
-            encoder.columns("Total", item.total_formatted, width);
-        }
+    for (const line of saleReceiptLines(sale, layout, paperWidth)) {
+        encoder
+            .align(line.center ? 'center' : 'left')
+            .bold(line.bold)
+            .line(line.text);
     }
-
-    encoder.separator(width);
-    encoder.columns("Subtotal", sale.subtotal_formatted, width);
-    encoder.columns(
-        "Diskon",
-        sale.discount > 0 ? `-${sale.discount_formatted}` : sale.discount_formatted,
-        width,
-    );
-    encoder.separator(width, "=");
-    encoder.bold(true).columns("Total", sale.total_formatted, width).bold(false);
-    encoder.columns(sale.payment_method_label, sale.amount_paid_formatted, width);
-    const paymentFields = sale.payment_fields?.filter((field) => field.value) ?? [];
-    if (paymentFields.length) {
-        for (const field of paymentFields) {
-            encoder.columns(field.label, field.value, width);
-        }
-    } else if (sale.payment_reference) {
-        encoder.columns("Referensi", sale.payment_reference, width);
-    }
-    encoder.columns("Kembalian", sale.change_amount_formatted, width);
-    const footer =
-        store.receiptFooter?.trim() || "Terima kasih sudah berbelanja.";
-    encoder.feed(1).align("center");
-    for (const line of wrapMultilinePrinterText(footer, width)) {
-        encoder.line(line);
-    }
-    encoder.feed(3).cut();
+    encoder.bold(false).align('left').feed(3).cut();
 
     return encoder.encode();
 }
@@ -84,19 +158,19 @@ export function encodeTestReceipt(input: {
     const width = printerChars(input.paperWidth);
     const encoder = new EscPosEncoder().initialize();
 
-    encoder.align("center").bold(true).doubleSize(true).line(input.storeName);
-    encoder.doubleSize(false).line("Tes koneksi printer").bold(false);
-    encoder.separator(width).align("left");
-    encoder.columns("Printer", input.printerName, width);
-    encoder.columns("Kertas", paperWidthLabel(input.paperWidth), width);
-    encoder.columns("Waktu", input.printedAt, width);
+    encoder.align('center').bold(true).doubleSize(true).line(input.storeName);
+    encoder.doubleSize(false).line('Tes koneksi printer').bold(false);
+    encoder.separator(width).align('left');
+    encoder.columns('Printer', input.printerName, width);
+    encoder.columns('Kertas', paperWidthLabel(input.paperWidth), width);
+    encoder.columns('Waktu', input.printedAt, width);
     if (input.machineName) {
-        encoder.columns("Mesin", input.machineName, width);
+        encoder.columns('Mesin', input.machineName, width);
     }
     encoder.separator(width);
-    encoder.align("center");
+    encoder.align('center');
     for (const line of wrapPrinterText(
-        "Jika struk ini tercetak, koneksi printer siap dipakai di kasir.",
+        'Jika struk ini tercetak, koneksi printer siap dipakai di kasir.',
         width,
     )) {
         encoder.line(line);
@@ -106,26 +180,21 @@ export function encodeTestReceipt(input: {
     return encoder.encode();
 }
 
-export function wrapMultilinePrinterText(value: string, width: number): string[] {
-    return value
-        .split(/\r?\n/)
-        .flatMap((line) => wrapPrinterText(line, width));
+export function wrapMultilinePrinterText(
+    value: string,
+    width: number,
+): string[] {
+    return value.split(/\r?\n/).flatMap((line) => wrapPrinterText(line, width));
 }
 
-function appendWrappedLines(
-    encoder: EscPosEncoder,
-    value: string | null | undefined,
-    width: number,
-): void {
-    if (!value?.trim()) {
-        return;
-    }
-
-    for (const line of wrapMultilinePrinterText(value, width)) {
-        encoder.line(line);
-    }
+function discountLabel(label: string, percentage: number | null): string {
+    return percentage === null
+        ? label
+        : `${label} ${formatPercentage(percentage)}%`;
 }
 
 function formatQuantity(quantity: number): string {
-    return Number.isInteger(quantity) ? String(quantity) : String(quantity).replace(".", ",");
+    return Number.isInteger(quantity)
+        ? String(quantity)
+        : String(quantity).replace('.', ',');
 }

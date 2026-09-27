@@ -89,6 +89,18 @@
         border: 0 !important;
         border-radius: 0 !important;
         box-shadow: none !important;
+        padding: 0 !important;
+    }
+
+    /* Monospace glyphs are ~0.6em wide, so this fits the printer's character width into 72mm. */
+    .receipt-print [data-receipt-paper] {
+        padding: 0 !important;
+        box-shadow: none !important;
+    }
+
+    .receipt-print [data-receipt-paper] > div {
+        font-size: calc(72mm / var(--receipt-chars) / 0.6) !important;
+        line-height: 1.35 !important;
     }
 }
 

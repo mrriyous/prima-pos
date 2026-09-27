@@ -19,6 +19,7 @@ type Sale = {
     invoice_number: string;
     completed_at: string;
     cashier: string;
+    location: string | null;
     items_count: number;
     payment_method: string;
     payment_label: string;
@@ -43,7 +44,9 @@ const props = defineProps<{
         from?: string;
         to?: string;
         payment_method?: string;
+        location_id?: number | null;
     };
+    locations: Array<{ id: number; name: string; code: string }>;
     payment_method_options?: Array<{ value: string; label: string }>;
 }>();
 
@@ -57,11 +60,22 @@ const paymentMethodOptions = computed(
         ],
 );
 
+const locationFilterOptions = computed(() => [
+    { value: 'all', label: 'Semua lokasi' },
+    ...props.locations.map((location) => ({
+        value: String(location.id),
+        label: location.name,
+    })),
+]);
+
 const filters = reactive({
     search: props.filters.search ?? '',
     from: props.filters.from ?? '',
     to: props.filters.to ?? '',
     payment_method: props.filters.payment_method ?? 'all',
+    location: props.filters.location_id
+        ? String(props.filters.location_id)
+        : 'all',
 });
 
 function applyFilters() {
@@ -75,6 +89,8 @@ function applyFilters() {
                 filters.payment_method === 'all'
                     ? undefined
                     : filters.payment_method,
+            location_id:
+                filters.location === 'all' ? undefined : filters.location,
         },
         { preserveState: true, preserveScroll: true, replace: true },
     );
@@ -85,6 +101,7 @@ function resetFilters() {
     filters.from = '';
     filters.to = '';
     filters.payment_method = 'all';
+    filters.location = 'all';
     applyFilters();
 }
 
@@ -97,22 +114,22 @@ function isNextLink(label: string): boolean {
 }
 
 defineOptions({
-    layout: { breadcrumbs: [{ title: 'Penjualan', href: '/sales' }] },
+    layout: { breadcrumbs: [{ title: 'Riwayat Transaksi', href: '/sales' }] },
 });
 </script>
 
 <template>
-    <Head title="Penjualan" />
+    <Head title="Riwayat Transaksi" />
     <main class="app-page">
         <header class="app-page-header">
-            <h1 class="app-page-title">Penjualan</h1>
+            <h1 class="app-page-title">Riwayat Transaksi</h1>
             <p class="text-muted-foreground">
                 Cari transaksi selesai dan buka kembali bukti pembayarannya.
             </p>
         </header>
         <section class="app-card p-5">
             <form
-                class="grid gap-4 lg:grid-cols-[minmax(240px,1fr)_180px_180px_180px_auto] lg:items-end"
+                class="grid gap-4 lg:grid-cols-2 xl:grid-cols-[minmax(220px,1fr)_160px_160px_170px_180px_auto] xl:items-end"
                 @submit.prevent="applyFilters"
             >
                 <div class="app-form-field">
@@ -144,6 +161,14 @@ defineOptions({
                         :options="paymentMethodOptions"
                     />
                 </div>
+                <div class="app-form-field">
+                    <Label for="sale-location-filter">Lokasi</Label>
+                    <CustomSelect
+                        id="sale-location-filter"
+                        v-model="filters.location"
+                        :options="locationFilterOptions"
+                    />
+                </div>
                 <div class="app-filter-actions">
                     <Button type="submit" size="field">Terapkan</Button
                     ><Button
@@ -168,11 +193,12 @@ defineOptions({
                 <CalendarDays class="text-primary size-5" />
             </div>
             <div class="overflow-x-auto">
-                <table class="w-full min-w-[760px] text-sm">
+                <table class="w-full min-w-[860px] text-sm">
                     <thead class="bg-muted/50 text-muted-foreground">
                         <tr>
                             <th class="px-5 py-3 text-left">Invoice</th>
                             <th class="px-5 py-3 text-left">Waktu</th>
+                            <th class="px-5 py-3 text-left">Lokasi</th>
                             <th class="px-5 py-3 text-left">Kasir</th>
                             <th class="px-5 py-3 text-left">Pembayaran</th>
                             <th class="px-5 py-3 text-left">Status</th>
@@ -196,6 +222,7 @@ defineOptions({
                                 </p>
                             </td>
                             <td class="px-5 py-4">{{ sale.completed_at }}</td>
+                            <td class="px-5 py-4">{{ sale.location ?? '—' }}</td>
                             <td class="px-5 py-4">{{ sale.cashier }}</td>
                             <td class="px-5 py-4">
                                 <span
@@ -225,7 +252,7 @@ defineOptions({
                             </td>
                         </tr>
                         <tr v-if="!sales.data.length">
-                            <td colspan="6" class="px-5 py-16 text-center">
+                            <td colspan="7" class="px-5 py-16 text-center">
                                 <ReceiptText
                                     class="text-muted-foreground mx-auto size-8"
                                 />

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Link } from "@inertiajs/vue3";
+import { Link, usePage } from "@inertiajs/vue3";
 import { ChevronRight } from "@lucide/vue";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import {
@@ -12,9 +12,9 @@ import {
     SidebarMenuSubItem,
     useSidebar,
 } from "@/components/ui/sidebar";
-import { useCurrentUrl } from "@/composables/useCurrentUrl";
+import { toUrl } from "@/lib/utils";
 import type { NavItem } from "@/types";
-import { onMounted, reactive } from "vue";
+import { onMounted, reactive, watch } from "vue";
 
 const props = defineProps<{
     items: NavItem[];
@@ -22,18 +22,101 @@ const props = defineProps<{
 
 const storageKey = "primapos-sidebar-sections";
 
-const { isCurrentUrl, isCurrentOrParentUrl } = useCurrentUrl();
+const page = usePage();
 const { state } = useSidebar();
+
+type NavTarget = {
+    path: string;
+    panel: string | null;
+};
+
+function normalizePath(path: string): string {
+    if (path.length > 1 && path.endsWith("/")) {
+        return path.slice(0, -1);
+    }
+
+    return path;
+}
+
+function navTarget(href: NavItem["href"]): NavTarget | null {
+    if (!href) {
+        return null;
+    }
+
+    const url = toUrl(href);
+    if (!url) {
+        return null;
+    }
+
+    const parsed = url.startsWith("http")
+        ? new URL(url)
+        : new URL(url, "http://localhost");
+
+    return {
+        path: normalizePath(parsed.pathname),
+        panel: parsed.searchParams.get("panel"),
+    };
+}
+
+function currentTarget(): NavTarget {
+    const parsed = new URL(page.url, "http://localhost");
+
+    return {
+        path: normalizePath(parsed.pathname),
+        panel: parsed.searchParams.get("panel"),
+    };
+}
+
+function targetMatches(target: NavTarget, current: NavTarget): boolean {
+    if (target.panel) {
+        return current.path === target.path && current.panel === target.panel;
+    }
+
+    if (current.path === target.path) {
+        return current.panel === null;
+    }
+
+    return current.path.startsWith(`${target.path}/`);
+}
+
+function activeChild(item: NavItem): NavItem | null {
+    const current = currentTarget();
+    let match: NavItem | null = null;
+    let matchLength = -1;
+
+    for (const child of item.children ?? []) {
+        const target = navTarget(child.href);
+        if (!target || !targetMatches(target, current) || target.path.length <= matchLength) {
+            continue;
+        }
+
+        match = child;
+        matchLength = target.path.length;
+    }
+
+    return match;
+}
+
+function sameTarget(left: NavTarget | null, right: NavTarget | null): boolean {
+    return (
+        left !== null &&
+        right !== null &&
+        left.path === right.path &&
+        left.panel === right.panel
+    );
+}
 
 function itemActive(item: NavItem): boolean {
     if (item.children?.length) {
-        return item.children.some((child) => child.href && isCurrentOrParentUrl(child.href));
+        return activeChild(item) !== null;
     }
-    return item.href ? isCurrentUrl(item.href) : false;
+
+    const target = navTarget(item.href);
+    return target ? targetMatches(target, currentTarget()) : false;
 }
 
-function childActive(href: NonNullable<NavItem["href"]>): boolean {
-    return isCurrentOrParentUrl(href);
+function childActive(item: NavItem, child: NavItem): boolean {
+    return sameTarget(navTarget(activeChild(item)?.href), navTarget(child.href));
 }
 
 function firstChildHref(item: NavItem): string | null {
@@ -56,7 +139,36 @@ onMounted(() => {
             sectionOpen[item.title] = itemActive(item);
         }
     }
+
+    revealActiveSection();
 });
+
+function persistSections(): void {
+    try {
+        localStorage.setItem(storageKey, JSON.stringify(sectionOpen));
+    } catch {
+        // Navigation still works when browser storage is unavailable.
+    }
+}
+
+function revealActiveSection(): void {
+    let changed = false;
+
+    for (const item of props.items) {
+        if (
+            item.children?.length &&
+            itemActive(item) &&
+            sectionOpen[item.title] !== true
+        ) {
+            sectionOpen[item.title] = true;
+            changed = true;
+        }
+    }
+
+    if (changed) {
+        persistSections();
+    }
+}
 
 function isGroupOpen(item: NavItem): boolean {
     return sectionOpen[item.title] ?? itemActive(item);
@@ -64,12 +176,15 @@ function isGroupOpen(item: NavItem): boolean {
 
 function setGroupOpen(item: NavItem, open: boolean): void {
     sectionOpen[item.title] = open;
-    try {
-        localStorage.setItem(storageKey, JSON.stringify(sectionOpen));
-    } catch {
-        // Navigation still works when browser storage is unavailable.
-    }
+    persistSections();
 }
+
+watch(
+    () => page.url,
+    () => {
+        revealActiveSection();
+    },
+);
 </script>
 
 <template>
@@ -113,6 +228,11 @@ function setGroupOpen(item: NavItem, open: boolean): void {
                                 class="flex-1 text-sm font-medium text-white/80 transition-colors group-hover/link:text-white group-data-[collapsible=icon]:hidden"
                                 :class="itemActive(item) && 'font-semibold text-white'"
                                 >{{ item.title }}</span
+                            >
+                            <span
+                                v-if="item.badge"
+                                class="shrink-0 rounded-md bg-white/10 px-1.5 py-0.5 text-xs leading-none font-medium text-white/70 group-data-[collapsible=icon]:hidden"
+                                >{{ item.badge }}</span
                             >
                         </Link>
                     </SidebarMenuButton>
@@ -205,14 +325,12 @@ function setGroupOpen(item: NavItem, open: boolean): void {
                                         class="relative"
                                     >
                                         <span
-                                            v-if="child.href && childActive(child.href)"
+                                            v-if="childActive(item, child)"
                                             class="absolute top-1/2 -left-1.5 h-5 w-0.5 -translate-y-1/2 rounded-full bg-white"
                                         />
                                         <SidebarMenuSubButton
                                             as-child
-                                            :is-active="
-                                                child.href ? childActive(child.href) : false
-                                            "
+                                            :is-active="childActive(item, child)"
                                             class="h-8 pl-3 text-white/65 hover:bg-white/5 hover:text-white data-[active=true]:bg-white/10 data-[active=true]:font-semibold data-[active=true]:text-white"
                                         >
                                             <Link
@@ -224,7 +342,7 @@ function setGroupOpen(item: NavItem, open: boolean): void {
                                                     :is="child.icon"
                                                     class="size-4 shrink-0 transition-colors"
                                                     :class="
-                                                        child.href && childActive(child.href)
+                                                        childActive(item, child)
                                                             ? 'text-white'
                                                             : 'text-white/55 group-hover/link:text-white'
                                                     "
@@ -232,6 +350,11 @@ function setGroupOpen(item: NavItem, open: boolean): void {
                                                 <span class="min-w-0 flex-1 truncate">
                                                     {{ child.title }}
                                                 </span>
+                                                <span
+                                                    v-if="child.badge"
+                                                    class="shrink-0 rounded-md bg-white/10 px-1.5 py-0.5 text-xs leading-none font-medium text-white/70"
+                                                    >{{ child.badge }}</span
+                                                >
                                             </Link>
                                         </SidebarMenuSubButton>
                                     </SidebarMenuSubItem>

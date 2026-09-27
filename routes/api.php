@@ -13,6 +13,7 @@ Route::middleware(['pos.device'])->group(function () {
     Route::get('bootstrap', [CashierDeviceController::class, 'bootstrap']);
     Route::get('payment-methods', [CashierDeviceController::class, 'paymentMethods']);
     Route::post('cashier/login', [CashierDeviceController::class, 'login'])->middleware('throttle:10,1');
+    Route::post('cashier/sales/sync', [CashierDeviceController::class, 'syncSale']);
 
     Route::middleware('cashier.api')->prefix('cashier')->group(function () {
         Route::get('products/export', [CashierDeviceController::class, 'exportProducts']);
@@ -20,7 +21,6 @@ Route::middleware(['pos.device'])->group(function () {
         Route::get('products/lookup', [CashierDeviceController::class, 'lookupProduct']);
         Route::get('sales', [CashierDeviceController::class, 'sales']);
         Route::get('invoice-sequence', [CashierDeviceController::class, 'invoiceSequence']);
-        Route::post('sales/sync', [CashierDeviceController::class, 'syncSale']);
         Route::post('sales/{sale}/refund', [CashierDeviceController::class, 'refundSale']);
         Route::post('shifts/open', [CashierDeviceController::class, 'openShift']);
         Route::post('shifts/{shift}/close', [CashierDeviceController::class, 'closeShift']);

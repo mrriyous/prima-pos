@@ -33,7 +33,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 
-export type StaffRole = 'cashier' | 'manager' | 'admin';
+export type StaffRole = 'admin' | 'manager' | 'cashier';
 
 export type StaffFormValue = {
     id: number;
@@ -88,8 +88,8 @@ const tabFields: Partial<Record<TabId, string[]>> = {
     settings: ['is_active', 'username', 'password'],
 };
 
-const roleOrder: StaffRole[] = ['cashier', 'manager', 'admin'];
-const roleLabels: Record<StaffRole, string> = { cashier: 'Kasir', manager: 'Manager', admin: 'Admin' };
+const roleOrder: StaffRole[] = ['admin', 'manager', 'cashier'];
+const roleLabels: Record<StaffRole, string> = { admin: 'Admin', manager: 'Manager', cashier: 'Kasir' };
 const genderOptions = [
     { value: 'male', label: 'Laki-laki' },
     { value: 'female', label: 'Perempuan' },

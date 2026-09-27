@@ -1,6 +1,5 @@
 export const PAPER_WIDTHS = {
     58: { mm: 58, chars: 32, label: "58 mm" },
-    60: { mm: 60, chars: 36, label: "60 mm" },
     80: { mm: 80, chars: 48, label: "80 mm" },
 } as const;
 

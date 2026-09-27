@@ -78,7 +78,6 @@ class HandleInertiaRequests extends Middleware
                         'address' => null,
                         'phone' => null,
                         'location_code' => '',
-                        'receipt_footer' => null,
                         'name_display' => (string) config('app.name'),
                         'address_display' => '—',
                         'phone_display' => '—',

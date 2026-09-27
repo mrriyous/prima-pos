@@ -9,6 +9,7 @@ use App\Models\Product;
 use App\Models\ProductUnit;
 use App\Models\User;
 use App\Support\TenantContext;
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -51,20 +52,38 @@ class InventoryService
     /** @return array{transaction: InventoryTransaction, unit_cost: float, total_cost: float, base_quantity: float} */
     public function issue(User $user, Product $product, ProductUnit $unit, float $quantity, string $type = 'sale', ?string $notes = null, ?Model $reference = null, string $quantityErrorKey = 'items', bool $allowNegative = false): array
     {
-        return DB::transaction(function () use ($user, $product, $unit, $quantity, $type, $notes, $reference, $quantityErrorKey, $allowNegative) {
+        $baseQuantity = round($quantity * (float) $unit->conversion_quantity, 4);
+
+        return $this->issueBaseQuantity($user, $product, $unit->id, $quantity, $baseQuantity, $type, $notes, $reference, $allowNegative ? null : $quantityErrorKey, null);
+    }
+
+    /**
+     * Deducts stock for a recorded sale line. Uses the base quantity stored on the
+     * sale so later unit conversion changes cannot alter what was sold.
+     *
+     * @return array{transaction: InventoryTransaction, unit_cost: float, total_cost: float, base_quantity: float}
+     */
+    public function issueSold(User $user, Product $product, ?int $productUnitId, float $quantity, float $baseQuantity, ?string $notes, Model $reference, CarbonInterface $occurredAt): array
+    {
+        return $this->issueBaseQuantity($user, $product, $productUnitId, $quantity, $baseQuantity, 'sale', $notes, $reference, null, $occurredAt);
+    }
+
+    /** @return array{transaction: InventoryTransaction, unit_cost: float, total_cost: float, base_quantity: float} */
+    private function issueBaseQuantity(User $user, Product $product, ?int $productUnitId, float $quantity, float $baseQuantity, string $type, ?string $notes, ?Model $reference, ?string $insufficientStockKey, ?CarbonInterface $occurredAt): array
+    {
+        return DB::transaction(function () use ($user, $product, $productUnitId, $quantity, $baseQuantity, $type, $notes, $reference, $insufficientStockKey, $occurredAt) {
             $location = $this->defaultLocation();
             $balance = $this->lockedBalance($product, $location);
-            $baseQuantity = round($quantity * (float) $unit->conversion_quantity, 4);
-            if (! $allowNegative && (float) $balance->quantity < $baseQuantity) {
-                throw ValidationException::withMessages([$quantityErrorKey => "Stok {$product->name} tidak mencukupi."]);
+            if ($insufficientStockKey !== null && (float) $balance->quantity < $baseQuantity) {
+                throw ValidationException::withMessages([$insufficientStockKey => "Stok {$product->name} tidak mencukupi."]);
             }
             $unitCost = (float) $balance->average_cost;
             $totalCost = round($baseQuantity * $unitCost, 2);
             $newQuantity = round((float) $balance->quantity - $baseQuantity, 4);
             $newValue = round($newQuantity * $unitCost, 2);
             $balance->update(['quantity' => $newQuantity, 'stock_value' => $newValue]);
-            $transaction = $this->transaction($user, $type, $location->id, null, $notes, $reference);
-            $transaction->lines()->create(['product_id' => $product->id, 'product_unit_id' => $unit->id, 'quantity' => -$quantity, 'base_quantity' => -$baseQuantity, 'unit_cost' => $unitCost, 'total_cost' => -$totalCost, 'balance_quantity_after' => $newQuantity, 'average_cost_after' => $unitCost]);
+            $transaction = $this->transaction($user, $type, $location->id, null, $notes, $reference, $occurredAt);
+            $transaction->lines()->create(['product_id' => $product->id, 'product_unit_id' => $productUnitId, 'quantity' => -$quantity, 'base_quantity' => -$baseQuantity, 'unit_cost' => $unitCost, 'total_cost' => -$totalCost, 'balance_quantity_after' => $newQuantity, 'average_cost_after' => $unitCost]);
             $this->syncLegacy($product, $balance);
 
             return ['transaction' => $transaction, 'unit_cost' => $unitCost, 'total_cost' => $totalCost, 'base_quantity' => $baseQuantity];
@@ -166,9 +185,9 @@ class InventoryService
         return InventoryBalance::query()->where('product_id', $product->id)->where('inventory_location_id', $location->id)->lockForUpdate()->firstOrFail();
     }
 
-    private function transaction(User $user, string $type, ?int $source, ?int $destination, ?string $notes, ?Model $reference): InventoryTransaction
+    private function transaction(User $user, string $type, ?int $source, ?int $destination, ?string $notes, ?Model $reference, ?CarbonInterface $occurredAt = null): InventoryTransaction
     {
-        return InventoryTransaction::create(['business_id' => $user->business_id, 'transaction_number' => 'STK-'.now()->format('ymdHis').'-'.str()->upper(str()->random(5)), 'type' => $type, 'source_location_id' => $source, 'destination_location_id' => $destination, 'reference_type' => $reference?->getMorphClass(), 'reference_id' => $reference?->getKey(), 'user_id' => $user->id, 'occurred_at' => now(), 'notes' => $notes]);
+        return InventoryTransaction::create(['business_id' => $user->business_id, 'transaction_number' => 'STK-'.now()->format('ymdHis').'-'.str()->upper(str()->random(5)), 'type' => $type, 'source_location_id' => $source, 'destination_location_id' => $destination, 'reference_type' => $reference?->getMorphClass(), 'reference_id' => $reference?->getKey(), 'user_id' => $user->id, 'occurred_at' => $occurredAt === null ? now() : $occurredAt, 'notes' => $notes]);
     }
 
     private function syncLegacy(Product $product, InventoryBalance $balance): void

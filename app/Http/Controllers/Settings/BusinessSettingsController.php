@@ -7,15 +7,20 @@ use App\Http\Requests\Settings\UpdateBusinessSettingsRequest;
 use App\Http\Requests\Settings\UpdateReceiptSettingsRequest;
 use App\Models\Location;
 use App\Services\Business\BusinessSettingsService;
+use App\Services\Business\ReceiptTemplateService;
 use App\Support\LocationOpeningHours;
 use App\Support\StoreTimezone;
+use App\Support\TenantContext;
 use Illuminate\Http\RedirectResponse;
 use Inertia\Inertia;
 use Inertia\Response;
 
 class BusinessSettingsController extends Controller
 {
-    public function __construct(private readonly BusinessSettingsService $businessSettings) {}
+    public function __construct(
+        private readonly BusinessSettingsService $businessSettings,
+        private readonly ReceiptTemplateService $receiptTemplates,
+    ) {}
 
     public function edit(): Response
     {
@@ -29,10 +34,17 @@ class BusinessSettingsController extends Controller
 
     public function receipt(): Response
     {
-        $business = $this->businessSettings->current();
+        $location = app(TenantContext::class)->location();
 
         return Inertia::render('settings/Receipt', [
-            'business' => $business->toSharedArray(),
+            'template' => $this->receiptTemplates->template(),
+            'defaultTemplate' => ReceiptTemplateService::defaultTemplate(),
+            'variables' => $this->receiptTemplates->variableOptions($location),
+            'previewLocation' => $location?->name,
+            'limits' => [
+                'lines' => ReceiptTemplateService::MAX_LINES,
+                'lineLength' => ReceiptTemplateService::MAX_LINE_LENGTH,
+            ],
         ]);
     }
 
@@ -48,9 +60,7 @@ class BusinessSettingsController extends Controller
 
     public function updateReceipt(UpdateReceiptSettingsRequest $request): RedirectResponse
     {
-        /** @var array{receipt_footer: string|null} $data */
-        $data = $request->validated();
-        $this->businessSettings->update($request->user(), $data);
+        $this->receiptTemplates->update($request->user(), $request->template());
         Inertia::flash('toast', ['type' => 'success', 'message' => 'Pengaturan struk berhasil disimpan.']);
 
         return to_route('receipt.edit');

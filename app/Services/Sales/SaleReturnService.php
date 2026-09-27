@@ -15,7 +15,10 @@ use Illuminate\Validation\ValidationException;
 
 class SaleReturnService
 {
-    public function __construct(private readonly InventoryService $inventory) {}
+    public function __construct(
+        private readonly InventoryService $inventory,
+        private readonly SaleStockProcessor $stock,
+    ) {}
 
     /**
      * @param  array<int, array{sale_item_id: int, quantity: int|float|string, disposition: string}>  $requestedItems
@@ -62,7 +65,7 @@ class SaleReturnService
             $lockedSale = Sale::query()->lockForUpdate()->findOrFail($sale->id);
             $shift = $processingShiftId !== null
                 ? $this->lockedOpenShift($processingShiftId)
-                : ($lockedSale->payment_method === Sale::PAYMENT_CASH
+                : ($lockedSale->paymentMethodCode() === Sale::PAYMENT_CASH
                     ? $this->lockedOpenShift()
                     : CashierShift::query()->where('status', CashierShift::STATUS_OPEN)->lockForUpdate()->first());
 
@@ -79,7 +82,9 @@ class SaleReturnService
             throw ValidationException::withMessages(['sale' => 'Seluruh transaksi ini sudah dikembalikan.']);
         }
 
-        $sale->load(['items.returnItems']);
+        // Returned stock must first have been deducted, or the return would inflate stock.
+        $this->stock->process($sale);
+        $sale->load(['items.returnItems', 'payments']);
         $itemsById = $sale->items->keyBy('id');
         $lines = collect($requestedItems)->map(function (array $requested) use ($itemsById): array {
             $item = $itemsById->get((int) $requested['sale_item_id']);
@@ -101,7 +106,7 @@ class SaleReturnService
             $refundAmount = abs($quantity - $remainingQuantity) < 0.0001
                 ? $remainingRefund
                 : round(((float) $item->net_subtotal / (float) $item->quantity) * $quantity, 2);
-            $baseQuantity = round((float) $item->conversion_quantity * $quantity, 4);
+            $baseQuantity = round((float) $item->unit_conversion * $quantity, 4);
 
             return [
                 'item' => $item,
@@ -120,7 +125,7 @@ class SaleReturnService
             'cashier_shift_id' => $shift?->id,
             'user_id' => $user->id,
             'type' => $type,
-            'refund_method' => $sale->payment_method,
+            'refund_method' => $sale->paymentMethodCode(),
             'total_amount' => round((float) $lines->sum('refund_amount'), 2),
             'reason' => $reason,
             'processed_at' => now(),

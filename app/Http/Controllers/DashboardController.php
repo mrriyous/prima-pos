@@ -20,7 +20,7 @@ class DashboardController extends Controller
         $today = Timezone::convertToLocalTime(now(), Timezone::getCurrentBusinessTimeoffset(), 'Y-m-d');
         [$start, $end] = Timezone::localDayToUtcRange($today);
         $sales = Sale::query()
-            ->with('cashier')
+            ->with(['cashier', 'payments'])
             ->whereBetween('completed_at', [$start, $end])
             ->where('status', '!=', Sale::STATUS_VOIDED)
             ->latest('completed_at')
@@ -60,7 +60,7 @@ class DashboardController extends Controller
                 'id' => $sale->id,
                 'invoice_number' => $sale->invoice_number,
                 'cashier' => $sale->cashier->name,
-                'payment_method' => $this->paymentLabel($sale->payment_method),
+                'payment_method' => $sale->payment_label,
                 'total' => CashierShift::formatRupiah((float) $sale->total - (float) $sale->refunded_amount),
                 'completed_at' => $sale->presentedLocalTime('H:i'),
                 'status_label' => $sale->status_label,
@@ -68,14 +68,5 @@ class DashboardController extends Controller
             'lowStock' => $lowStock,
             ...$this->shiftReports->dashboardSnapshot(),
         ]);
-    }
-
-    private function paymentLabel(string $method): string
-    {
-        return match ($method) {
-            Sale::PAYMENT_CASH => 'Tunai',
-            Sale::PAYMENT_QRIS => 'QRIS',
-            default => 'Transfer',
-        };
     }
 }

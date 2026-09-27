@@ -1,40 +1,51 @@
 <script setup lang="ts">
 import { Head, useForm } from '@inertiajs/vue3';
-import { Save } from '@lucide/vue';
-import { computed, ref } from 'vue';
+import { RotateCcw, Save } from '@lucide/vue';
+import { computed, nextTick, ref } from 'vue';
 import Heading from '@/components/layout/Heading.vue';
-import InputError from '@/components/form/InputError.vue';
 import ReceiptPreview from '@/components/settings/ReceiptPreview.vue';
+import ReceiptSectionEditor from '@/components/settings/ReceiptSectionEditor.vue';
 import { Button } from '@/components/ui/button';
-import { Label } from '@/components/ui/label';
-import { Textarea } from '@/components/ui/textarea';
+import { confirmDialog } from '@/composables/useConfirmDialog';
 import type { PaperWidth } from '@/lib/printer/paper';
 import { DEFAULT_PAPER_WIDTH } from '@/lib/printer/paper';
+import {
+    resolveReceiptLayout,
+    type ReceiptVariable,
+} from '@/lib/printer/receiptTemplate';
+import type { ReceiptLayout } from '@/lib/printer/types';
 
-type BusinessSettings = {
-    name: string;
-    address: string | null;
-    phone: string | null;
-    location_code: string;
-    receipt_footer: string | null;
-};
+type Section = keyof ReceiptLayout;
 
 const props = defineProps<{
-    business: BusinessSettings;
+    template: ReceiptLayout;
+    defaultTemplate: ReceiptLayout;
+    variables: ReceiptVariable[];
+    previewLocation: string | null;
+    limits: { lines: number; lineLength: number };
 }>();
 
 const paperWidth = ref<PaperWidth>(DEFAULT_PAPER_WIDTH);
-
-const form = useForm({
-    receipt_footer: props.business.receipt_footer ?? '',
+const activeLine = ref<{ section: Section; index: number; caret: number }>({
+    section: 'header',
+    index: -1,
+    caret: 0,
 });
 
-const previewStore = computed(() => ({
-    name: props.business.name,
-    address: props.business.address,
-    phone: props.business.phone,
-    receiptFooter: form.receipt_footer,
-}));
+const form = useForm<ReceiptLayout>({
+    header: props.template.header.map((line) => ({ ...line })),
+    footer: props.template.footer.map((line) => ({ ...line })),
+});
+
+const errors = computed(
+    () => form.errors as Record<string, string | undefined>,
+);
+const previewLayout = computed(() =>
+    resolveReceiptLayout(
+        { header: form.header, footer: form.footer },
+        props.variables,
+    ),
+);
 
 defineOptions({
     layout: {
@@ -44,6 +55,59 @@ defineOptions({
         ],
     },
 });
+
+function focusLine(
+    section: Section,
+    target: { index: number; caret: number },
+): void {
+    activeLine.value = { section, ...target };
+}
+
+async function insertVariable(token: string): Promise<void> {
+    const { section, index, caret } = activeLine.value;
+    const lines = form[section];
+    let lineIndex = index;
+    let position = caret;
+
+    if (lineIndex < 0 || lineIndex >= lines.length) {
+        if (lines.length >= props.limits.lines) return;
+        form[section] = [...lines, { text: '', center: true }];
+        lineIndex = lines.length;
+        position = 0;
+    }
+
+    const current = form[section][lineIndex].text;
+    const at = Math.min(position, current.length);
+    const text = current.slice(0, at) + token + current.slice(at);
+    if (text.length > props.limits.lineLength) return;
+
+    form[section] = form[section].map((line, lineNumber) =>
+        lineNumber === lineIndex ? { ...line, text } : line,
+    );
+    activeLine.value = { section, index: lineIndex, caret: at + token.length };
+
+    await nextTick();
+    const input = document.getElementById(
+        `receipt-${section}-${lineIndex}`,
+    ) as HTMLInputElement | null;
+    input?.focus();
+    input?.setSelectionRange(at + token.length, at + token.length);
+}
+
+async function restoreDefault(): Promise<void> {
+    const confirmed = await confirmDialog({
+        title: 'Pakai format bawaan?',
+        description:
+            'Header dan footer diganti dengan format bawaan. Perubahan baru tersimpan setelah Anda menekan Simpan.',
+        confirmLabel: 'Pakai format bawaan',
+        variant: 'default',
+    });
+    if (!confirmed) return;
+
+    form.header = props.defaultTemplate.header.map((line) => ({ ...line }));
+    form.footer = props.defaultTemplate.footer.map((line) => ({ ...line }));
+    activeLine.value = { section: 'header', index: -1, caret: 0 };
+}
 
 function submit(): void {
     form.patch('/settings/receipt', {
@@ -61,38 +125,100 @@ function submit(): void {
         <Heading
             variant="small"
             title="Struk"
-            description="Atur footer struk. Nama, alamat, dan telepon diambil dari pengaturan Bisnis."
+            description="Susun header dan footer struk. Variabel diisi otomatis sesuai lokasi yang mencetak."
         />
 
-        <div class="grid gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(240px,280px)] lg:items-start">
-            <form class="app-form-stack" @submit.prevent="submit">
-                <div class="app-form-field">
-                    <Label for="receipt-footer">Footer struk</Label>
-                    <Textarea
-                        id="receipt-footer"
-                        v-model="form.receipt_footer"
-                        rows="4"
-                        placeholder="contoh: Terima kasih sudah belanja"
-                    />
-                    <p class="text-muted-foreground text-xs leading-5">
-                        Tampil di bawah pembayaran. Kosongkan untuk memakai
-                        pesan default.
-                    </p>
-                    <InputError :message="form.errors.receipt_footer" />
-                </div>
+        <div
+            class="grid gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(240px,300px)] lg:items-start"
+        >
+            <form class="space-y-6" @submit.prevent="submit">
+                <section class="app-card">
+                    <div class="app-card-header">
+                        <h2 class="font-semibold">Variabel</h2>
+                        <p class="text-muted-foreground mt-1 text-sm">
+                            Klik untuk menyisipkan ke baris yang sedang dipilih.
+                            Baris dengan variabel kosong tidak dicetak.
+                        </p>
+                    </div>
+                    <div class="app-card-body grid gap-2 sm:grid-cols-2">
+                        <Button
+                            v-for="variable in variables"
+                            :key="variable.key"
+                            type="button"
+                            variant="outline"
+                            class="h-auto min-h-11 flex-col items-start justify-center gap-0.5 px-3 py-2 text-left"
+                            @mousedown.prevent
+                            @click="insertVariable(variable.token)"
+                        >
+                            <span class="text-primary font-mono text-xs">
+                                {{ variable.token }}
+                            </span>
+                            <span class="text-foreground text-sm font-medium">
+                                {{ variable.label }}
+                            </span>
+                            <span
+                                class="text-muted-foreground w-full truncate text-xs font-normal"
+                            >
+                                {{ variable.value || 'Belum diisi' }}
+                            </span>
+                        </Button>
+                    </div>
+                </section>
 
-                <div>
+                <ReceiptSectionEditor
+                    v-model:lines="form.header"
+                    section="header"
+                    title="Header"
+                    description="Tercetak di bagian atas, sebelum nomor invoice."
+                    :errors="errors"
+                    :max-lines="limits.lines"
+                    :max-length="limits.lineLength"
+                    @focus-line="focusLine('header', $event)"
+                />
+
+                <ReceiptSectionEditor
+                    v-model:lines="form.footer"
+                    section="footer"
+                    title="Footer"
+                    description="Tercetak di bawah pembayaran."
+                    :errors="errors"
+                    :max-lines="limits.lines"
+                    :max-length="limits.lineLength"
+                    @focus-line="focusLine('footer', $event)"
+                />
+
+                <div class="flex flex-wrap gap-2">
                     <Button type="submit" :disabled="form.processing">
                         <Save class="size-4" />
                         Simpan
+                    </Button>
+                    <Button
+                        type="button"
+                        variant="outline"
+                        :disabled="form.processing"
+                        @click="restoreDefault"
+                    >
+                        <RotateCcw class="size-4" />
+                        Pakai format bawaan
                     </Button>
                 </div>
             </form>
 
             <aside class="space-y-3 lg:sticky lg:top-6">
-                <h2 class="text-sm font-semibold">Pratinjau</h2>
+                <div>
+                    <h2 class="text-sm font-semibold">Pratinjau</h2>
+                    <p
+                        v-if="previewLocation"
+                        class="text-muted-foreground mt-1 text-xs"
+                    >
+                        Contoh data lokasi:
+                        <span class="text-foreground font-medium">{{
+                            previewLocation
+                        }}</span>
+                    </p>
+                </div>
                 <ReceiptPreview
-                    :store="previewStore"
+                    :layout="previewLayout"
                     :paper-width="paperWidth"
                     @update:paper-width="paperWidth = $event"
                 />

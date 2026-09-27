@@ -28,9 +28,11 @@ class BusinessSettingsTest extends TestCase
     public function test_admin_can_open_and_update_business_settings(): void
     {
         $admin = User::factory()->admin()->create();
-        BusinessSetting::current()->update([
-            'receipt_footer' => 'Footer lama tetap.',
-        ]);
+        $template = [
+            'header' => [['text' => '{nama_bisnis}', 'center' => true]],
+            'footer' => [['text' => 'Footer lama tetap.', 'center' => true]],
+        ];
+        BusinessSetting::current()->update(['receipt_template' => $template]);
 
         $this->actingAs($admin)
             ->get(route('business.edit'))
@@ -52,36 +54,9 @@ class BusinessSettingsTest extends TestCase
             'name' => 'Prima Mart',
             'phone' => '08123456789',
             'location_code' => 'UTAMA',
-            'receipt_footer' => 'Footer lama tetap.',
         ]);
+        $this->assertSame($template, BusinessSetting::current()->receipt_template);
         $this->assertDatabaseHas('activity_log', ['description' => 'Pengaturan bisnis diperbarui']);
-    }
-
-    public function test_admin_can_open_and_update_receipt_settings(): void
-    {
-        $admin = User::factory()->admin()->create();
-        BusinessSetting::current()->update([
-            'name' => 'Grosir ABC',
-            'phone' => '08111111111',
-        ]);
-
-        $this->actingAs($admin)
-            ->get(route('receipt.edit'))
-            ->assertOk()
-            ->assertInertia(fn (Assert $page) => $page
-                ->component('settings/Receipt')
-                ->where('business.name', 'Grosir ABC'));
-
-        $this->actingAs($admin)->from(route('receipt.edit'))->patch(route('receipt.update'), [
-            'receipt_footer' => "Terima kasih\nDatang kembali",
-        ])->assertRedirect(route('receipt.edit'));
-
-        $this->assertDatabaseHas('business_settings', [
-            'name' => 'Grosir ABC',
-            'phone' => '08111111111',
-            'location_code' => 'UTAMA',
-            'receipt_footer' => "Terima kasih\nDatang kembali",
-        ]);
     }
 
     public function test_locations_open_inside_business_setup(): void

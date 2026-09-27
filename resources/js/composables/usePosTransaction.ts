@@ -13,6 +13,7 @@ import { barcodesMatch, looksLikeBarcode } from '@/lib/barcode';
 import { notifySuccess } from '@/lib/notify';
 import { printerErrorMessage } from '@/lib/printer/connection';
 import { printCheckoutReceipt } from '@/lib/printer/print';
+import type { ReceiptLayout } from '@/lib/printer/types';
 import {
     discountAmount,
     itemDiscountAmount,
@@ -547,12 +548,10 @@ export function usePosTransaction(
                 `${response.data.message} ${response.data.sale.invoice_number}`,
             );
             try {
-                await printCheckoutReceipt(response.data.sale, {
-                    name: String(page.props.business?.name ?? page.props.name),
-                    address: page.props.business?.address,
-                    phone: page.props.business?.phone,
-                    receiptFooter: page.props.business?.receipt_footer,
-                });
+                await printCheckoutReceipt(
+                    response.data.sale,
+                    page.props.receipt as ReceiptLayout,
+                );
             } catch (printError) {
                 toast.error(
                     printerErrorMessage(

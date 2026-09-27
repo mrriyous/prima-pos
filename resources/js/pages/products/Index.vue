@@ -116,7 +116,7 @@ async function deleteProduct(product: Product): Promise<void> {
             <div class="flex flex-wrap gap-2">
                 <Button as-child variant="outline"
                     ><Link href="/label-printing"
-                        ><Tags class="size-4" />Cetak label</Link
+                        ><Tags class="size-4" />Cetak Label</Link
                     ></Button
                 >
                 <Button as-child

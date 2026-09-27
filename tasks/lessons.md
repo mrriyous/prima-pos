@@ -104,3 +104,13 @@
 
 - A modal that resets its form when opened must watch a source array, `watch([() => props.open, () => props.item?.id], …)`, never a getter that returns a new array, `watch(() => [props.open, props.item?.id], …)`. The getter form re-fires whenever a partial reload (`router.reload({ only: [...] })`) replaces the item object, even with the same id, which silently wipes one-time data such as a freshly generated device token and any unsaved edits.
 - Before claiming state "survives a reload", prove it: simulate the prop replacement with Vue reactivity (or in the browser) instead of reasoning about it.
+
+## 2026-09-27 — Product seed data must exercise the unit model
+
+- Seeded piece-based products use the unit name `Piece` and abbreviation `PC`; do not persist the legacy `pcs` abbreviation in new seed data.
+- Keep representative multi-unit products in `ProductSeeder`, with a conversion quantity, price, and distinct barcode for every unit, so seed data exercises the same unit structure used by the product form and POS API.
+
+## 2026-09-27 — Receipt content outside the builder is only what the user asked for
+
+- The receipt header and footer belong to the owner's receipt builder (`ReceiptTemplateService`). Do not hardcode extra header/footer lines (machine name, location, logo) in `saleReceiptLines`; if something should be optional, offer it as a builder variable.
+- When consolidating or refactoring existing code, list the inherited behavior that bypasses user configuration and flag it instead of silently carrying it forward.

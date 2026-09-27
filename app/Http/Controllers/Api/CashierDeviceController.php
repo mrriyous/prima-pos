@@ -22,14 +22,17 @@ use App\Models\SaleItem;
 use App\Models\User;
 use App\Services\Auth\AuthenticationRevocationService;
 use App\Services\Business\PaymentMethodService;
+use App\Services\Business\ReceiptTemplateService;
 use App\Services\Pos\CashierApiSessionService;
 use App\Services\Pos\CashierSessionService;
+use App\Services\Sales\OfflineSaleSyncService;
 use App\Services\Sales\SaleCheckoutService;
 use App\Services\Sales\SaleReturnService;
 use App\Services\Shifts\StoreOperationService;
 use App\Services\Subscription\SubscriptionService;
 use App\Support\Access;
 use App\Support\TenantContext;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -50,42 +53,7 @@ class CashierDeviceController extends Controller
         $installationHash = hash('sha256', (string) $request->validated('installation_id'));
 
         $machine = DB::transaction(function () use ($tokenHash, $installationHash): PosMachine {
-            $machine = PosMachine::withoutGlobalScopes()
-                ->where('device_token_hash', $tokenHash)
-                ->where('is_active', true)
-                ->with(['business', 'location'])
-                ->lockForUpdate()
-                ->first();
-
-            if (! $machine) {
-                throw new HttpResponseException(response()->json([
-                    'code' => 'device_assignment_invalid',
-                    'message' => 'Kode perangkat tidak valid atau sudah dicabut.',
-                ], 401));
-            }
-            if ($machine->device_token_expires_at === null || $machine->device_token_expires_at->isPast()) {
-                app(AuthenticationRevocationService::class)->revokeMachine(
-                    $machine,
-                    'Akses perangkat Mesin POS sudah kedaluwarsa.',
-                );
-                throw new HttpResponseException(response()->json([
-                    'code' => 'device_assignment_expired',
-                    'message' => 'Kode perangkat sudah kedaluwarsa. Hubungi admin toko.',
-                ], 401));
-            }
-            if (! $machine->business || ! app(SubscriptionService::class)->permitsPosOperations($machine->business)) {
-                throw new HttpResponseException(response()->json([
-                    'code' => 'subscription_required',
-                    'message' => 'Masa trial atau langganan bisnis sudah berakhir. Hubungi admin bisnis.',
-                ], 402));
-            }
-            if ($machine->device_installation_hash !== null
-                && ! hash_equals($machine->device_installation_hash, $installationHash)) {
-                throw new HttpResponseException(response()->json([
-                    'code' => 'device_already_assigned',
-                    'message' => 'Kode perangkat sudah digunakan pada perangkat lain.',
-                ], 409));
-            }
+            $machine = $this->deviceForCredential($tokenHash, $installationHash, lockForUpdate: true);
 
             if ($machine->device_installation_hash === null || $machine->device_assigned_at === null) {
                 $machine->forceFill([
@@ -106,7 +74,6 @@ class CashierDeviceController extends Controller
             'pos_machine' => ['id' => $machine->id, 'name' => $machine->name, 'code' => $machine->code],
             'business' => ['id' => $machine->business->id, 'name' => $machine->business->name, 'slug' => $machine->business->slug],
             'location' => $this->locationPayload($this->machineLocation($machine)),
-            'expires_at' => $machine->device_token_expires_at?->toIso8601String(),
             'assigned_at' => $machine->device_assigned_at?->toIso8601String(),
         ]);
     }
@@ -121,28 +88,28 @@ class CashierDeviceController extends Controller
             'pos_machine' => ['id' => $machine->id, 'name' => $machine->name, 'code' => $machine->code],
             'business' => ['id' => $machine->business->id, 'name' => $machine->business->name, 'slug' => $machine->business->slug],
             'location' => $this->locationPayload($this->machineLocation($machine)),
-            'expires_at' => $machine->device_token_expires_at?->toIso8601String(),
             'assigned_at' => $machine->device_assigned_at?->toIso8601String(),
             'server_time' => now()->toIso8601String(),
         ]);
     }
 
-    public function bootstrap(Request $request, PaymentMethodService $paymentMethods, SubscriptionService $subscriptions): JsonResponse
+    public function bootstrap(Request $request, PaymentMethodService $paymentMethods, SubscriptionService $subscriptions, ReceiptTemplateService $receiptTemplates): JsonResponse
     {
         /** @var PosMachine $machine */
         $machine = $request->attributes->get('pos_machine');
         $methods = $paymentMethods->forCheckout();
+        $location = $this->machineLocation($machine);
 
         return response()->json([
             'generated_at' => now()->toIso8601String(),
             'business' => ['id' => $machine->business->id, 'name' => $machine->business->name, 'slug' => $machine->business->slug],
-            'location' => $this->locationPayload($this->machineLocation($machine)),
+            'location' => $this->locationPayload($location),
+            'receipt' => $receiptTemplates->resolve($location),
             'pos_machine' => [
                 'id' => $machine->id,
                 'name' => $machine->name,
                 'code' => $machine->code,
                 'assigned_at' => $machine->device_assigned_at?->toIso8601String(),
-                'token_expires_at' => $machine->device_token_expires_at?->toIso8601String(),
             ],
             'subscription' => $subscriptions->summary($machine->business),
             'payment_methods' => $methods,
@@ -296,12 +263,7 @@ class CashierDeviceController extends Controller
 
         if (! $unit) {
             $unit = (clone $base)
-                ->where(function ($builder) use ($query): void {
-                    $builder->whereHas('barcodes', fn ($barcode) => $barcode->where('barcode', 'like', '%'.$query.'%')->where('is_active', true))
-                        ->orWhereHas('product', fn ($product) => $product
-                            ->where('sku', 'like', '%'.$query.'%')
-                            ->orWhere('name', 'like', '%'.$query.'%'));
-                })
+                ->where(fn (Builder $builder) => $this->matchPartially($builder, $query))
                 ->first();
         }
 
@@ -337,12 +299,7 @@ class CashierDeviceController extends Controller
         if ($remaining > 0) {
             $partial = (clone $base)
                 ->whereNotIn('id', $exact->pluck('id'))
-                ->where(function ($builder) use ($query): void {
-                    $builder->whereHas('barcodes', fn ($barcode) => $barcode->where('barcode', 'like', '%'.$query.'%')->where('is_active', true))
-                        ->orWhereHas('product', fn ($product) => $product
-                            ->where('sku', 'like', '%'.$query.'%')
-                            ->orWhere('name', 'like', '%'.$query.'%'));
-                })
+                ->where(fn (Builder $builder) => $this->matchPartially($builder, $query))
                 ->limit($remaining)
                 ->get();
             $units = $units->concat($partial);
@@ -355,7 +312,7 @@ class CashierDeviceController extends Controller
         ]);
     }
 
-    public function syncSale(SyncCashierSaleRequest $request, SaleCheckoutService $checkout): JsonResponse
+    public function syncSale(SyncCashierSaleRequest $request, SaleCheckoutService $checkout, OfflineSaleSyncService $offlineSync): JsonResponse
     {
         $data = $request->saleData();
         /** @var PosMachine $machine */
@@ -365,7 +322,7 @@ class CashierDeviceController extends Controller
             ->where('user_id', $data['cashier_id'])
             ->where('pos_machine_id', $machine->id)
             ->first();
-        $originCashier = User::withTrashed()->where('location_id', $machine->location_id)->find($data['cashier_id']);
+        $originCashier = User::withoutGlobalScopes()->withTrashed()->find($data['cashier_id']);
         if (! $originShift || ! $originCashier) {
             throw ValidationException::withMessages([
                 'shift_id' => 'Asal Shift transaksi tidak sesuai dengan perangkat ini.',
@@ -387,27 +344,28 @@ class CashierDeviceController extends Controller
         })->all();
         $receiptDiscount = $data['discount'];
         $receiptPercent = $receiptDiscount['mode'] === 'percent';
-        $payment = $data['payment'];
         $idempotencyKey = Uuid::uuid5(Uuid::NAMESPACE_URL, 'prima-pos:'.$data['client_receipt_id'])->toString();
 
-        $sale = $checkout->checkout(
-            $originCashier,
-            $idempotencyKey,
-            $items,
-            $receiptPercent ? 0 : $receiptDiscount['value'],
-            $receiptPercent ? $receiptDiscount['value'] : null,
-            $receiptDiscount['reason'],
-            (string) $payment['method'],
-            $payment['reference'],
-            (float) $payment['amount_received'],
-            Carbon::parse($data['occurred_at'])->utc(),
-            $data['invoice_number'],
-            $originShift,
-            $payment['fields'],
-            offlineSync: true,
-            localDate: $data['local_date'] ?? null,
-            localTime: $data['local_time'] ?? null,
-        );
+        if ($data['snapshot'] !== null) {
+            $sale = $offlineSync->sync($originCashier, $originShift, $idempotencyKey, $data);
+        } else {
+            // Compatibility for receipts queued by app versions predating the
+            // immutable offline snapshot contract.
+            $sale = $checkout->checkout(
+                $originCashier,
+                $originShift,
+                $idempotencyKey,
+                $items,
+                $receiptPercent ? 0 : $receiptDiscount['value'],
+                $receiptPercent ? $receiptDiscount['value'] : null,
+                $receiptDiscount['reason'],
+                $data['payments'],
+                Carbon::parse($data['occurred_at'])->utc(),
+                $data['invoice_number'],
+                $data['local_date'] ?? null,
+                $data['local_time'] ?? null,
+            );
+        }
 
         return response()->json([
             'message' => 'Penjualan tersinkron.',
@@ -422,7 +380,7 @@ class CashierDeviceController extends Controller
         $machine = $request->attributes->get('pos_machine');
         $filters = $request->validated();
         $query = Sale::query()
-            ->with(['cashier', 'items.returnItems'])
+            ->with(['cashier', 'payments', 'items.returnItems'])
             ->whereHas('shift', fn ($query) => $query->where('pos_machine_id', $machine->id));
         if (isset($filters['invoice_number']) && trim((string) $filters['invoice_number']) !== '') {
             $invoiceNumber = trim((string) $filters['invoice_number']);
@@ -544,6 +502,44 @@ class CashierDeviceController extends Controller
         return $location;
     }
 
+    private function deviceForCredential(
+        string $tokenHash,
+        string $installationHash,
+        bool $lockForUpdate = false,
+    ): PosMachine {
+        $query = PosMachine::withoutGlobalScopes()
+            ->whereNull('deleted_at')
+            ->where('device_token_hash', $tokenHash)
+            ->where('is_active', true)
+            ->with(['business', 'location']);
+        if ($lockForUpdate) {
+            $query->lockForUpdate();
+        }
+        $machine = $query->first();
+
+        if (! $machine) {
+            throw new HttpResponseException(response()->json([
+                'code' => 'device_assignment_invalid',
+                'message' => 'Kode perangkat tidak valid atau sudah dicabut.',
+            ], 401));
+        }
+        if (! $machine->business || ! app(SubscriptionService::class)->permitsPosOperations($machine->business)) {
+            throw new HttpResponseException(response()->json([
+                'code' => 'subscription_required',
+                'message' => 'Masa trial atau langganan bisnis sudah berakhir. Hubungi admin bisnis.',
+            ], 402));
+        }
+        if ($machine->device_installation_hash !== null
+            && ! hash_equals($machine->device_installation_hash, $installationHash)) {
+            throw new HttpResponseException(response()->json([
+                'code' => 'device_already_assigned',
+                'message' => 'Kode perangkat sudah digunakan pada perangkat lain.',
+            ], 409));
+        }
+
+        return $machine;
+    }
+
     /** @return array<string, mixed> */
     private function locationPayload(Location $location): array
     {
@@ -554,10 +550,19 @@ class CashierDeviceController extends Controller
             'address' => $location->formattedAddress(),
             'phone' => $location->phone,
             'email' => $location->email,
-            'receipt_footer' => $location->receipt_footer,
+            'receipt_footer' => $this->receiptFooterText($location),
             'timezone' => $location->timezone,
             'timezone_offset' => $location->timezone_offset,
         ];
+    }
+
+    private function receiptFooterText(Location $location): ?string
+    {
+        $footer = collect(app(ReceiptTemplateService::class)->resolve($location)['footer'])
+            ->pluck('text')
+            ->implode("\n");
+
+        return trim($footer) === '' ? null : $footer;
     }
 
     private function inventoryLocationId(): ?int
@@ -600,11 +605,30 @@ class CashierDeviceController extends Controller
             'sku' => $product->sku,
             'unit_name' => $unit->name,
             'unit_abbreviation' => $unit->abbreviation,
+            'unit_conversion' => (float) $unit->conversion_quantity,
             'barcode' => $barcode,
             'price' => $price,
             'stock' => floor($baseStock / (float) $unit->conversion_quantity),
             'updated_at' => ($product->updated_at->greaterThan($unit->updated_at) ? $product->updated_at : $unit->updated_at)->toIso8601String(),
         ];
+    }
+
+    /**
+     * Barcode and SKU match the whole query; the name must contain every word
+     * in any order, so "beras premium" finds "Beras Ramos Premium".
+     */
+    private function matchPartially(Builder $builder, string $query): void
+    {
+        $words = preg_split('/\s+/', $query, -1, PREG_SPLIT_NO_EMPTY);
+
+        $builder->whereHas('barcodes', fn ($barcode) => $barcode->where('barcode', 'like', '%'.$query.'%')->where('is_active', true))
+            ->orWhereHas('product', fn ($product) => $product
+                ->where('sku', 'like', '%'.$query.'%')
+                ->orWhere(function ($name) use ($words): void {
+                    foreach ($words as $word) {
+                        $name->where('name', 'like', '%'.$word.'%');
+                    }
+                }));
     }
 
     private function matchingBarcode(ProductUnit $unit, string $query): ?string
@@ -633,9 +657,9 @@ class CashierDeviceController extends Controller
             'local_time' => $sale->local_time,
             'cashier' => $sale->cashier->name,
             'items_count' => $sale->items->count(),
-            'payment_method' => $sale->payment_method,
+            'payment_method' => $sale->paymentMethodCode(),
             'payment_label' => $sale->payment_label,
-            'payment_reference' => $sale->payment_reference,
+            'payment_reference' => $sale->paymentReference(),
             'payment_fields' => $sale->paymentFieldEntries(),
             'total' => (float) $sale->total,
             'refunded_amount' => (float) $sale->refunded_amount,

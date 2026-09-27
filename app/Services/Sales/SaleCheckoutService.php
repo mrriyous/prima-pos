@@ -5,68 +5,56 @@ namespace App\Services\Sales;
 use App\Models\Business;
 use App\Models\CashierShift;
 use App\Models\InvoiceSequence;
+use App\Models\PaymentMethod;
 use App\Models\Product;
 use App\Models\ProductUnit;
 use App\Models\Sale;
 use App\Models\User;
 use App\Services\Business\PaymentMethodService;
-use App\Services\Inventory\InventoryService;
-use App\Services\Shifts\StoreOperationService;
-use App\Support\TenantContext;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
+/**
+ * Records a sale as fast as possible. Stock is deducted later by
+ * {@see SaleStockProcessor}, so items are saved with stock_processed = false.
+ */
 class SaleCheckoutService
 {
-    public function __construct(
-        private readonly InventoryService $inventory,
-        private readonly StoreOperationService $storeOperations,
-        private readonly PaymentMethodService $paymentMethods,
-    ) {}
+    public function __construct(private readonly PaymentMethodService $paymentMethods) {}
 
     /**
      * @param  array<int, array{product_id: int, product_unit_id?: int|null, barcode?: string|null, quantity: int, discount?: float|int|null, discount_percentage?: float|int|null, discount_reason?: string|null}>  $items
-     * @param  array<string, mixed>|null  $paymentFieldValues
+     * @param  list<array{method: string, reference: string|null, fields: array<string, string>, amount_received: float}>  $payments  as submitted by the device
      */
-    public function checkout(User $user, string $idempotencyKey, array $items, float $discount, ?float $discountPercentage, ?string $discountReason, string $paymentMethod, ?string $paymentReference, float $amountReceived, ?Carbon $completedAt = null, ?string $invoiceNumber = null, ?CashierShift $shiftOverride = null, ?array $paymentFieldValues = null, bool $offlineSync = false, ?string $localDate = null, ?string $localTime = null): Sale
+    public function checkout(User $user, CashierShift $shift, string $idempotencyKey, array $items, float $discount, ?float $discountPercentage, ?string $discountReason, array $payments, Carbon $completedAt, ?string $invoiceNumber = null, ?string $localDate = null, ?string $localTime = null): Sale
     {
-        $resolvedPayment = $this->paymentMethods->resolveCheckoutPayment(
-            $paymentMethod,
-            $paymentFieldValues,
-            $paymentReference,
-            $offlineSync ? ($completedAt ?? now()) : null,
-        );
-        $method = $resolvedPayment['method'];
-        $capturedFields = $resolvedPayment['fields'];
-        $reference = $resolvedPayment['reference'];
-        $submittedFields = collect($paymentFieldValues ?? [])
-            ->map(fn (mixed $value): string => is_scalar($value) ? trim((string) $value) : '')
-            ->filter(fn (string $value): bool => $value !== '')
-            ->sortKeys()
-            ->all();
-
-        // Labels and rules are admin-editable, so a retried sync must fingerprint what the device sent.
-        $fingerprintData = [
-            'user_id' => $user->id,
-            'items' => $items,
-            'discount' => $discount,
-            'discount_percentage' => $discountPercentage,
-            'discount_reason' => $discountReason,
-            'payment_method' => $method->code,
-            'payment_reference' => $paymentReference,
-            'payment_fields' => $submittedFields,
-            'amount_received' => $amountReceived,
-            'completed_at' => $completedAt?->toIso8601String(),
-        ];
-        if ($invoiceNumber !== null) {
-            $fingerprintData['invoice_number'] = $invoiceNumber;
+        if ($payments === []) {
+            throw ValidationException::withMessages(['payments' => 'Metode pembayaran wajib diisi.']);
         }
-        $fingerprint = hash('sha256', json_encode($fingerprintData, JSON_THROW_ON_ERROR));
+
+        $resolvedPayments = [];
+        foreach ($payments as $payment) {
+            $resolved = $this->paymentMethods->resolveCheckoutPayment(
+                $payment['method'],
+                $payment['fields'],
+                $payment['reference'],
+                $completedAt,
+            );
+            $resolvedPayments[] = [
+                'method' => $resolved['method'],
+                'fields' => $resolved['fields'],
+                'reference' => $resolved['reference'],
+                'amount_received' => (float) $payment['amount_received'],
+                'submitted_fields' => $payment['fields'],
+                'submitted_reference' => $payment['reference'],
+            ];
+        }
+        $fingerprint = $this->fingerprint($user, $items, $discount, $discountPercentage, $discountReason, $resolvedPayments, $completedAt, $invoiceNumber);
 
         try {
-            return DB::transaction(function () use ($user, $idempotencyKey, $fingerprint, $items, $discount, $discountPercentage, $discountReason, $method, $capturedFields, $reference, $amountReceived, $completedAt, $invoiceNumber, $shiftOverride, $localDate, $localTime): Sale {
+            return DB::transaction(function () use ($user, $shift, $idempotencyKey, $fingerprint, $items, $discount, $discountPercentage, $discountReason, $resolvedPayments, $completedAt, $invoiceNumber, $localDate, $localTime): Sale {
                 $existing = Sale::query()->where('idempotency_key', $idempotencyKey)->lockForUpdate()->first();
                 if ($existing) {
                     if ($existing->checkout_fingerprint !== $fingerprint || $existing->user_id !== $user->id) {
@@ -78,32 +66,11 @@ class SaleCheckoutService
                     return $this->loadReceiptRelations($existing);
                 }
 
-                if ($shiftOverride instanceof CashierShift) {
-                    $shift = CashierShift::query()
-                        ->whereKey($shiftOverride->id)
-                        ->where('user_id', $user->id)
-                        ->lockForUpdate()
-                        ->first();
-                } else {
-                    $machine = $this->storeOperations->currentPosMachine();
-                    $shift = CashierShift::query()
-                        ->where('status', CashierShift::STATUS_OPEN)
-                        ->where('user_id', $user->id)
-                        ->where('pos_machine_id', $machine->id)
-                        ->lockForUpdate()
-                        ->first();
-                }
-
-                if (! $shift) {
-                    throw ValidationException::withMessages(['shift' => 'Buka Shift dulu.']);
-                }
-
                 $productIds = collect($items)->pluck('product_id');
                 $products = Product::query()
                     ->with(['units.prices', 'units.barcodes'])
                     ->whereIn('id', $productIds)
                     ->where('is_active', true)
-                    ->lockForUpdate()
                     ->get()
                     ->keyBy('id');
 
@@ -163,24 +130,20 @@ class SaleCheckoutService
                 }
 
                 $totalDiscount = $itemDiscount + $discount;
-
                 $total = $subtotal - $totalDiscount;
-                $isCash = $method->isCash();
-                $paid = $isCash ? $amountReceived : $total;
-                if ($paid < $total) {
-                    throw ValidationException::withMessages(['amount_received' => 'Uang diterima masih kurang.']);
-                }
+                $paymentRows = $this->allocatePayments($resolvedPayments, $total);
 
-                $completedAt ??= now();
                 $localClock = $this->localClock($shift, $completedAt, $localDate, $localTime);
                 $sale = Sale::create([
                     'business_id' => $shift->business_id,
                     'location_id' => $shift->location_id,
+                    'location_code' => $shift->location?->code,
                     'invoice_number' => $invoiceNumber ?: $this->nextInvoiceNumber($shift->business_id),
                     'idempotency_key' => $idempotencyKey,
                     'checkout_fingerprint' => $fingerprint,
                     'cashier_shift_id' => $shift->id,
                     'user_id' => $user->id,
+                    'cashier_username' => $user->username,
                     'status' => Sale::STATUS_COMPLETED,
                     'subtotal' => $subtotal,
                     'discount' => $totalDiscount,
@@ -189,20 +152,15 @@ class SaleCheckoutService
                     'receipt_discount_percentage' => $discountPercentage,
                     'discount_reason' => $discount > 0 && filled($discountReason) ? trim($discountReason) : null,
                     'total' => $total,
-                    'payment_method' => $method->code,
-                    'payment_method_id' => $method->id,
-                    'payment_method_name' => $method->name,
-                    'payment_reference' => $isCash ? null : $reference,
-                    'payment_fields' => $isCash || $capturedFields === [] ? null : $capturedFields,
-                    'amount_paid' => $paid,
-                    'change_amount' => $paid - $total,
                     'completed_at' => $completedAt,
                     'local_date' => $localClock['date'],
                     'local_time' => $localClock['time'],
                 ]);
+                $sale->payments()->createMany($paymentRows);
 
                 $remainingReceiptDiscount = $discount;
                 $remainingReceiptBase = $receiptDiscountBase;
+                $itemRows = [];
                 foreach ($lines as $line) {
                     $product = $line['product'];
                     $unit = $line['unit'];
@@ -215,28 +173,18 @@ class SaleCheckoutService
                     $remainingReceiptBase = round($remainingReceiptBase - $lineAfterManualDiscount, 2);
                     $lineDiscount = round($line['manual_discount'] + $receiptDiscountShare, 2);
                     $netSubtotal = round($line['subtotal'] - $lineDiscount, 2);
-                    $issued = $this->inventory->issue(
-                        $user,
-                        $product,
-                        $unit,
-                        $line['quantity'],
-                        'sale',
-                        'Penjualan '.$sale->invoice_number,
-                        $sale,
-                        allowNegative: true,
-                    );
                     $catalogBarcode = $unit->barcodes->firstWhere('is_primary', true) ?? $unit->barcodes->first();
-                    $sale->items()->create([
+                    $itemRows[] = [
                         'product_id' => $product->id,
                         'product_unit_id' => $unit->id,
                         'product_name' => $product->name,
                         'product_sku' => $product->sku,
                         'barcode' => $line['barcode'] ?: ($catalogBarcode ? $catalogBarcode->barcode : null),
                         'unit_name' => $unit->name,
-                        'conversion_quantity' => $unit->conversion_quantity,
+                        'unit_conversion' => $unit->conversion_quantity,
                         'unit_price' => $line['unit_price'],
                         'quantity' => $line['quantity'],
-                        'base_quantity' => $issued['base_quantity'],
+                        'quantity_in_base_unit' => round($line['quantity'] * (float) $unit->conversion_quantity, 4),
                         'subtotal' => $line['subtotal'],
                         'gross_subtotal' => $line['subtotal'],
                         'discount_percentage' => $line['discount_percentage'],
@@ -246,17 +194,18 @@ class SaleCheckoutService
                         'receipt_discount_amount' => $receiptDiscountShare,
                         'total_discount_amount' => $lineDiscount,
                         'net_subtotal' => $netSubtotal,
-                        'unit_cost' => $issued['unit_cost'],
-                        'cost_total' => $issued['total_cost'],
-                        'gross_profit' => $netSubtotal - $issued['total_cost'],
-                    ]);
+                        'stock_processed' => false,
+                    ];
                 }
+                $sale->items()->createMany($itemRows);
 
                 activity()->performedOn($sale)->causedBy($user)->withProperties([
                     'invoice_number' => $sale->invoice_number,
-                    'payment_method' => $method->code,
-                    'payment_reference' => $reference,
-                    'payment_fields' => $capturedFields,
+                    'payments' => array_map(fn (array $row): array => [
+                        'method' => $row['method_code'],
+                        'amount' => $row['amount'],
+                        'reference' => $row['reference'],
+                    ], $paymentRows),
                     'discount' => $totalDiscount,
                     'item_discount' => $itemDiscount,
                     'receipt_discount' => $discount,
@@ -276,14 +225,108 @@ class SaleCheckoutService
         }
     }
 
-    public function peekNextInvoiceNumber(): string
+    /**
+     * Non-cash payments are applied first; cash covers the rest and is the only
+     * source of change. A single non-cash payment always settles the exact total.
+     *
+     * @param  list<array{amount_received: float, method: PaymentMethod, fields: list<array{key: string, label: string, value: string}>, reference: string|null}>  $payments
+     * @return list<array<string, mixed>>
+     */
+    private function allocatePayments(array $payments, float $total): array
     {
-        $current = (int) InvoiceSequence::withoutGlobalScopes()
-            ->where('business_id', app(TenantContext::class)->businessId())
-            ->whereDate('sequence_date', now()->toDateString())
-            ->value('current_value');
+        $remaining = $total;
+        $rows = [];
+        foreach ($payments as $index => $payment) {
+            if ($payment['method']->isCash()) {
+                continue;
+            }
+            $received = count($payments) === 1 ? $total : round((float) $payment['amount_received'], 2);
+            if ($received > $remaining + 0.001) {
+                throw ValidationException::withMessages([
+                    "payments.$index.amount_received" => 'Pembayaran non-tunai melebihi sisa tagihan.',
+                ]);
+            }
+            $remaining = round($remaining - $received, 2);
+            $rows[$index] = $this->paymentRow($payment, $received, $received, 0);
+        }
+        foreach ($payments as $index => $payment) {
+            if (! $payment['method']->isCash()) {
+                continue;
+            }
+            $received = round((float) $payment['amount_received'], 2);
+            $amount = min($received, $remaining);
+            $remaining = round($remaining - $amount, 2);
+            $rows[$index] = $this->paymentRow($payment, $amount, $received, round($received - $amount, 2));
+        }
+        if ($remaining > 0.001) {
+            throw ValidationException::withMessages(['amount_received' => 'Uang diterima masih kurang.']);
+        }
+        ksort($rows);
 
-        return $this->formatInvoiceNumber($current + 1);
+        return array_values($rows);
+    }
+
+    /**
+     * @param  array{method: PaymentMethod, fields: list<array{key: string, label: string, value: string}>, reference: string|null}  $payment
+     * @return array<string, mixed>
+     */
+    private function paymentRow(array $payment, float $amount, float $received, float $change): array
+    {
+        $method = $payment['method'];
+        $isCash = $method->isCash();
+
+        return [
+            'payment_method_id' => $method->id,
+            'method_code' => $method->code,
+            'method_name' => $method->name,
+            'affects_cash_drawer' => $isCash,
+            'amount' => $amount,
+            'amount_received' => $received,
+            'change_amount' => $change,
+            'reference' => $isCash ? null : $payment['reference'],
+            'fields' => $isCash || $payment['fields'] === [] ? null : $payment['fields'],
+        ];
+    }
+
+    /**
+     * Retried syncs must match what the device sent the first time. A single
+     * payment keeps the original fingerprint shape so sales synced before
+     * sale_payments existed still match when re-sent.
+     *
+     * @param  array<int, array<string, mixed>>  $items
+     * @param  list<array{method: PaymentMethod, amount_received: float, submitted_fields: array<string, string>, submitted_reference: string|null}>  $payments
+     */
+    private function fingerprint(User $user, array $items, float $discount, ?float $discountPercentage, ?string $discountReason, array $payments, Carbon $completedAt, ?string $invoiceNumber): string
+    {
+        $submitted = array_map(fn (array $payment): array => [
+            'payment_method' => $payment['method']->code,
+            'payment_reference' => $payment['submitted_reference'],
+            'payment_fields' => collect($payment['submitted_fields'])
+                ->map(fn (mixed $value): string => is_scalar($value) ? trim((string) $value) : '')
+                ->filter(fn (string $value): bool => $value !== '')
+                ->sortKeys()
+                ->all(),
+            'amount_received' => $payment['amount_received'],
+        ], $payments);
+
+        $data = [
+            'user_id' => $user->id,
+            'items' => $items,
+            'discount' => $discount,
+            'discount_percentage' => $discountPercentage,
+            'discount_reason' => $discountReason,
+        ];
+        if (count($submitted) === 1) {
+            $data = [...$data, ...$submitted[0]];
+        } else {
+            $data['payments'] = $submitted;
+        }
+        $data['completed_at'] = $completedAt->toIso8601String();
+        if ($invoiceNumber !== null) {
+            $data['invoice_number'] = $invoiceNumber;
+        }
+
+        return hash('sha256', json_encode($data, JSON_THROW_ON_ERROR));
     }
 
     private function nextInvoiceNumber(?int $businessId): string
@@ -331,6 +374,6 @@ class SaleCheckoutService
 
     private function loadReceiptRelations(Sale $sale): Sale
     {
-        return $sale->load(['items', 'cashier', 'shift.posMachine']);
+        return $sale->load(['items', 'payments', 'cashier', 'shift.posMachine']);
     }
 }

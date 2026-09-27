@@ -138,17 +138,17 @@ defineOptions({
     layout: {
         breadcrumbs: [
             { title: 'Stok', href: '/inventory' },
-            { title: 'Stock Movements', href: '/inventory/movements' },
+            { title: 'Riwayat Mutasi Stok', href: '/inventory/movements' },
         ],
     },
 });
 </script>
 
 <template>
-    <Head title="Stock Movements" />
+    <Head title="Riwayat Mutasi Stok" />
     <main class="app-page">
         <header class="app-page-header">
-            <h1 class="app-page-title">Stock Movements</h1>
+            <h1 class="app-page-title">Riwayat Mutasi Stok</h1>
             <p class="text-muted-foreground">
                 Semua mutasi stok: penerimaan, penjualan, keluar, opname, dan retur.
             </p>

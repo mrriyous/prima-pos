@@ -29,7 +29,7 @@ class PosDeviceCredentialService
                 'device_token_hint' => substr($plainToken, -8),
                 'device_installation_hash' => null,
                 'device_token_rotated_at' => now(),
-                'device_token_expires_at' => now()->addDays((int) config('pos.device_token_lifetime_days', 90)),
+                'device_token_expires_at' => null,
                 'device_assigned_at' => null,
                 'device_last_used_at' => null,
             ]);
@@ -58,7 +58,6 @@ class PosDeviceCredentialService
                 'device_token_hash' => null,
                 'device_token_hint' => null,
                 'device_installation_hash' => null,
-                'device_token_expires_at' => null,
                 'device_assigned_at' => null,
                 'device_last_used_at' => null,
             ]);

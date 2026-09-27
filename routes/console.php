@@ -1,7 +1,6 @@
 <?php
 
 use App\Models\CashierApiSession;
-use App\Models\PosMachine;
 use App\Services\Auth\AuthenticationRevocationService;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
@@ -12,15 +11,6 @@ Artisan::command('inspire', function () {
 })->purpose('Display an inspiring quote');
 
 Schedule::call(function (): void {
-    PosMachine::query()
-        ->whereNotNull('device_token_hash')
-        ->where('device_token_expires_at', '<=', now())
-        ->whereHas('shifts', fn ($query) => $query->where('status', 'open'))
-        ->each(fn (PosMachine $machine) => app(AuthenticationRevocationService::class)->revokeMachine(
-            $machine,
-            'Akses perangkat Mesin POS sudah kedaluwarsa.',
-        ));
-
     CashierApiSession::query()
         ->with('cashier')
         ->whereNull('revoked_at')
@@ -33,7 +23,12 @@ Schedule::call(function (): void {
                 );
             }
         });
-})->everyMinute()->name('close-shifts-with-expired-auth')->withoutOverlapping();
+})->everyMinute()->name('close-shifts-with-expired-cashier-sessions')->withoutOverlapping();
+
+Schedule::command('sales:process-stock')
+    ->everyMinute()
+    ->name('process-sale-stock')
+    ->withoutOverlapping();
 
 Schedule::command('payments:process-mayar-webhook')
     ->everyMinute()

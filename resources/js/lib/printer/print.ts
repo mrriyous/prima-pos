@@ -1,18 +1,19 @@
-import { receiptPrinter } from "@/lib/printer/connection";
-import { isPrinterPaired, loadPrinterPreferences } from "@/lib/printer/preferences";
+import { receiptPrinter } from '@/lib/printer/connection';
 import {
-    encodeSaleReceipt,
-    encodeTestReceipt,
-    type ReceiptStoreIdentity,
-} from "@/lib/printer/receipt";
-import type { ReceiptSale } from "@/lib/printer/types";
+    isPrinterPaired,
+    loadPrinterPreferences,
+} from '@/lib/printer/preferences';
+import { encodeSaleReceipt, encodeTestReceipt } from '@/lib/printer/receipt';
+import type { ReceiptLayout, ReceiptSale } from '@/lib/printer/types';
 
 export async function printSaleReceipt(
     sale: ReceiptSale,
-    store: ReceiptStoreIdentity,
+    layout: ReceiptLayout,
 ): Promise<void> {
     const prefs = loadPrinterPreferences();
-    await receiptPrinter.print(encodeSaleReceipt(sale, store, prefs.paperWidth));
+    await receiptPrinter.print(
+        encodeSaleReceipt(sale, layout, prefs.paperWidth),
+    );
 }
 
 export async function printTestReceipt(input: {
@@ -24,12 +25,12 @@ export async function printTestReceipt(input: {
     await receiptPrinter.print(
         encodeTestReceipt({
             storeName: input.storeName,
-            printerName: state.deviceName ?? prefs.lastDeviceName ?? "Printer",
+            printerName: state.deviceName ?? prefs.lastDeviceName ?? 'Printer',
             paperWidth: prefs.paperWidth,
             machineName: input.machineName,
-            printedAt: new Intl.DateTimeFormat("id-ID", {
-                dateStyle: "medium",
-                timeStyle: "short",
+            printedAt: new Intl.DateTimeFormat('id-ID', {
+                dateStyle: 'medium',
+                timeStyle: 'short',
             }).format(new Date()),
         }),
     );
@@ -37,9 +38,9 @@ export async function printTestReceipt(input: {
 
 export async function printCheckoutReceipt(
     sale: ReceiptSale,
-    store: ReceiptStoreIdentity,
+    layout: ReceiptLayout,
 ): Promise<void> {
     const prefs = loadPrinterPreferences();
     if (!prefs.autoPrint || !isPrinterPaired(prefs)) return;
-    await printSaleReceipt(sale, store);
+    await printSaleReceipt(sale, layout);
 }

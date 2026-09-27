@@ -19,8 +19,7 @@ class BusinessSettingsService
      *     name?: string,
      *     address?: string|null,
      *     phone?: string|null,
-     *     location_code?: string,
-     *     receipt_footer?: string|null
+     *     location_code?: string
      * }  $data
      */
     public function update(User $actor, array $data): BusinessSetting
@@ -37,7 +36,6 @@ class BusinessSettingsService
                 'address',
                 'phone',
                 'location_code',
-                'receipt_footer',
             ]));
 
             if ($payload !== []) {
@@ -50,7 +48,7 @@ class BusinessSettingsService
             }
             if ($context->location()) {
                 $locationPayload = [];
-                foreach (['name', 'address', 'phone', 'receipt_footer'] as $key) {
+                foreach (['name', 'address', 'phone'] as $key) {
                     if (array_key_exists($key, $data)) {
                         $locationPayload[$key] = $data[$key];
                     }

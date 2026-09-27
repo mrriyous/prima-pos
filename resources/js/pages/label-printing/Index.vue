@@ -107,7 +107,7 @@ const props = defineProps<{
 
 defineOptions({
     layout: {
-        breadcrumbs: [{ title: 'Cetak label', href: '/label-printing' }],
+        breadcrumbs: [{ title: 'Cetak Label', href: '/label-printing' }],
     },
 });
 
@@ -400,10 +400,10 @@ function isNextLink(label: string): boolean {
 </script>
 
 <template>
-    <Head title="Cetak label" />
+    <Head title="Cetak Label" />
     <main class="app-page">
         <header class="app-page-header">
-            <h1 class="app-page-title">Cetak label</h1>
+            <h1 class="app-page-title">Cetak Label</h1>
             <p class="text-muted-foreground">
                 Susun batch label produk dan buka kembali riwayat cetak.
             </p>

@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\CashierShift;
+use App\Models\Location;
 use App\Models\PosMachine;
 use App\Models\Product;
 use App\Models\Sale;
@@ -29,6 +30,37 @@ class SalesHistoryTest extends TestCase
             ->assertInertia(fn (Assert $page) => $page->has('sales.data', 0));
     }
 
+    public function test_sales_history_can_be_filtered_by_location(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $branch = Location::withoutGlobalScopes()->create([
+            'business_id' => $admin->business_id,
+            'name' => 'Cabang',
+            'code' => 'CBG',
+            'is_active' => true,
+        ]);
+        [, $frontSale] = $this->sale();
+        $branchSale = Sale::query()->findOrFail($frontSale->id)->replicate();
+        $branchSale->invoice_number = 'INV-260915-0002';
+        $branchSale->location_id = $branch->id;
+        $branchSale->save();
+
+        $this->actingAs($admin)->get(route('sales.index'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->has('sales.data', 2)
+                ->where('filters.location_id', null)
+                ->has('locations', 2));
+
+        $this->actingAs($admin)->get(route('sales.index', ['location_id' => $branch->id]))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('filters.location_id', $branch->id)
+                ->has('sales.data', 1)
+                ->where('sales.data.0.invoice_number', 'INV-260915-0002')
+                ->where('sales.data.0.location', 'Cabang'));
+    }
+
     public function test_sale_detail_uses_item_snapshots_for_receipt(): void
     {
         [$user, $sale] = $this->sale();
@@ -52,13 +84,14 @@ class SalesHistoryTest extends TestCase
     /** @return array{User, Sale} */
     private function sale(): array
     {
-        $user = User::factory()->create();
+        $user = User::factory()->admin()->create();
         $machine = PosMachine::create(['name' => 'Mesin POS Utama', 'code' => 'POS-UTAMA', 'is_active' => true]);
         $shift = CashierShift::create(['pos_machine_id' => $machine->id, 'user_id' => $user->id, 'status' => CashierShift::STATUS_OPEN, 'opening_balance' => 100000, 'opened_at' => now()]);
         $product = Product::create(['name' => 'Biskuit Kelapa', 'sku' => 'BSK-001', 'barcode' => '8991001001', 'unit' => 'pcs', 'cost_price' => 9000, 'selling_price' => 12500, 'stock_quantity' => 10, 'minimum_stock' => 2, 'is_active' => true]);
         $unit = $product->units()->firstOrFail();
-        $sale = Sale::create(['invoice_number' => 'INV-260915-0001', 'cashier_shift_id' => $shift->id, 'user_id' => $user->id, 'status' => Sale::STATUS_COMPLETED, 'subtotal' => 25000, 'discount' => 0, 'total' => 25000, 'payment_method' => Sale::PAYMENT_CASH, 'amount_paid' => 30000, 'change_amount' => 5000, 'completed_at' => now()]);
-        $sale->items()->create(['product_id' => $product->id, 'product_unit_id' => $unit->id, 'product_name' => 'Biskuit Kelapa', 'product_sku' => 'BSK-001', 'barcode' => '8991001001', 'unit_name' => 'pcs', 'conversion_quantity' => 1, 'unit_price' => 12500, 'quantity' => 2, 'base_quantity' => 2, 'subtotal' => 25000, 'gross_subtotal' => 25000, 'discount_amount' => 0, 'net_subtotal' => 25000, 'unit_cost' => 9000, 'cost_total' => 18000, 'gross_profit' => 7000]);
+        $sale = Sale::create(['invoice_number' => 'INV-260915-0001', 'cashier_shift_id' => $shift->id, 'user_id' => $user->id, 'status' => Sale::STATUS_COMPLETED, 'subtotal' => 25000, 'discount' => 0, 'total' => 25000, 'completed_at' => now()]);
+        $sale->payments()->create(['method_code' => Sale::PAYMENT_CASH, 'method_name' => 'Tunai', 'affects_cash_drawer' => true, 'amount' => 25000, 'amount_received' => 30000, 'change_amount' => 5000]);
+        $sale->items()->create(['product_id' => $product->id, 'product_unit_id' => $unit->id, 'product_name' => 'Biskuit Kelapa', 'product_sku' => 'BSK-001', 'barcode' => '8991001001', 'unit_name' => 'pcs', 'unit_conversion' => 1, 'unit_price' => 12500, 'quantity' => 2, 'quantity_in_base_unit' => 2, 'stock_processed' => true, 'subtotal' => 25000, 'gross_subtotal' => 25000, 'discount_amount' => 0, 'net_subtotal' => 25000, 'unit_cost' => 9000, 'cost_total' => 18000, 'gross_profit' => 7000]);
 
         return [$user, $sale];
     }

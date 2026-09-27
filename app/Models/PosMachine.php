@@ -108,9 +108,8 @@ class PosMachine extends Model
         }
 
         $status = filled($this->device_installation_hash) ? 'Sudah terhubung' : 'Belum digunakan';
-        $expiresAt = $this->formatLocalTime('device_token_expires_at', 'd M Y, H:i');
 
-        return $expiresAt ? "{$status} · berlaku sampai {$expiresAt}" : $status;
+        return $status;
     }
 
     public function allowsUser(User $user): bool

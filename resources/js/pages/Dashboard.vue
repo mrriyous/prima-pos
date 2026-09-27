@@ -170,7 +170,7 @@ defineOptions({
                     </Button>
                     <Button as-child variant="outline" size="sm">
                         <Link href="/shifts"
-                            >Laporan Shift <ArrowRight class="size-4"
+                            >Riwayat Shift <ArrowRight class="size-4"
                         /></Link>
                     </Button>
                 </div>

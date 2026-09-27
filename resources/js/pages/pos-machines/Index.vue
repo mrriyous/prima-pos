@@ -217,12 +217,7 @@ async function revokeDeviceToken(machine: PosMachineFormValue): Promise<void> {
 
         <section class="app-card p-5">
             <form
-                class="grid gap-4 md:items-end"
-                :class="
-                    locations.length > 1
-                        ? 'md:grid-cols-[minmax(220px,1fr)_220px_auto]'
-                        : 'md:grid-cols-[minmax(220px,1fr)_auto]'
-                "
+                class="grid gap-4 md:grid-cols-[minmax(220px,1fr)_220px_auto] md:items-end"
                 @submit.prevent="applyFilters"
             >
                 <div class="app-form-field">
@@ -239,7 +234,7 @@ async function revokeDeviceToken(machine: PosMachineFormValue): Promise<void> {
                         />
                     </div>
                 </div>
-                <div v-if="locations.length > 1" class="app-form-field">
+                <div class="app-form-field">
                     <Label for="machine-location-filter">Lokasi</Label>
                     <CustomSelect
                         id="machine-location-filter"

@@ -79,18 +79,18 @@ function selectShift(id: number) {
 }
 
 defineOptions({
-    layout: { breadcrumbs: [{ title: 'Laporan Shift', href: '/shifts' }] },
+    layout: { breadcrumbs: [{ title: 'Riwayat Shift', href: '/shifts' }] },
 });
 </script>
 
 <template>
-    <Head title="Laporan Shift" />
+    <Head title="Riwayat Shift" />
     <main class="app-page">
         <header
             class="app-page-header sm:flex-row sm:items-end sm:justify-between"
         >
             <div>
-                <h1 class="app-page-title">Laporan Shift</h1>
+                <h1 class="app-page-title">Riwayat Shift</h1>
                 <p class="text-muted-foreground mt-2">
                     Pantau Shift aktif, saldo kas, dan transaksi per tanggal.
                 </p>
