@@ -95,7 +95,7 @@ const mainNavigation = computed(() =>
             ],
         },
         {
-            title: "Produk",
+            title: "Katalog",
             icon: Package,
             children: [
                 {

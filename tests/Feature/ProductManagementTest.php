@@ -213,6 +213,29 @@ class ProductManagementTest extends TestCase
                 ->missing('products.data.0.stock_value_formatted'));
     }
 
+    public function test_product_list_can_be_filtered_by_status(): void
+    {
+        $user = User::factory()->manager()->create();
+        [$active, $inactive] = $this->createProducts($user, 2);
+        $inactive->update(['is_active' => false]);
+
+        $this->actingAs($user)->get(route('products.index', ['status' => 'inactive']))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('filters.status', 'inactive')
+                ->has('statusOptions', 3)
+                ->has('products.data', 1)
+                ->where('products.data.0.id', $inactive->id));
+
+        $this->actingAs($user)->get(route('products.index', ['status' => 'active']))
+            ->assertInertia(fn (Assert $page) => $page
+                ->has('products.data', 1)
+                ->where('products.data.0.id', $active->id));
+
+        $this->actingAs($user)->get(route('products.index', ['status' => 'archived']))
+            ->assertSessionHasErrors('status');
+    }
+
     public function test_products_can_be_deactivated_and_activated_in_bulk(): void
     {
         $user = User::factory()->manager()->create();

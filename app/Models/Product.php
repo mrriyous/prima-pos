@@ -105,6 +105,29 @@ class Product extends Model
     }
 
     /**
+     * @param  Builder<static>  $query
+     * @param  string|null  $status  "active", "inactive", or null/"all" for every product.
+     */
+    public function scopeWithStatus(Builder $query, ?string $status): void
+    {
+        match ($status) {
+            'active' => $query->where('is_active', true),
+            'inactive' => $query->where('is_active', false),
+            default => null,
+        };
+    }
+
+    /** @return list<array{value: string, label: string}> */
+    public static function statusFilterOptions(): array
+    {
+        return [
+            ['value' => 'all', 'label' => 'Semua status'],
+            ['value' => 'active', 'label' => 'Aktif'],
+            ['value' => 'inactive', 'label' => 'Nonaktif'],
+        ];
+    }
+
+    /**
      * Active products as offered in stock screens, with their on-hand balance and active units.
      *
      * @param  Builder<static>  $query

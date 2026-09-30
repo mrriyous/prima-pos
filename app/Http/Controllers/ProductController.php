@@ -26,12 +26,14 @@ class ProductController extends Controller
         $filters = $request->validate([
             'search' => ['nullable', 'string', 'max:100'],
             'category' => ['nullable', 'regex:/^(none|[0-9]+)$/'],
+            'status' => ['nullable', 'in:active,inactive'],
         ]);
 
         $paginator = Product::query()
             ->with(['category', 'defaultSaleUnit.barcodes', 'defaultSaleUnit.prices'])
             ->search($filters['search'] ?? null)
             ->inCategory($filters['category'] ?? null)
+            ->withStatus($filters['status'] ?? null)
             ->orderBy('name')
             ->paginate(50)
             ->withQueryString();
@@ -43,6 +45,7 @@ class ProductController extends Controller
             'products' => Paginated::make($paginator, ProductResource::class),
             'filters' => $filters,
             'categories' => $this->categories(),
+            'statusOptions' => Product::statusFilterOptions(),
         ]);
     }
 

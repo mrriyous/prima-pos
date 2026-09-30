@@ -52,12 +52,14 @@ const props = defineProps<{
         to: number | null;
         total: number;
     };
-    filters: { search?: string; category?: string };
+    filters: { search?: string; category?: string; status?: string };
     categories: Category[];
+    statusOptions: Array<{ value: string; label: string }>;
 }>();
 const filters = reactive({
     search: props.filters.search ?? '',
     category: props.filters.category ?? 'all',
+    status: props.filters.status ?? 'all',
 });
 const categoryOptions = computed(() => [
     { value: 'all', label: 'Semua kategori' },
@@ -84,6 +86,7 @@ function applyFilters(): void {
         {
             search: filters.search || undefined,
             category: filters.category === 'all' ? undefined : filters.category,
+            status: filters.status === 'all' ? undefined : filters.status,
         },
         { preserveState: true, preserveScroll: true, replace: true },
     );
@@ -91,6 +94,7 @@ function applyFilters(): void {
 function resetFilters(): void {
     filters.search = '';
     filters.category = 'all';
+    filters.status = 'all';
     applyFilters();
 }
 async function deleteProduct(product: Product): Promise<void> {
@@ -223,7 +227,7 @@ function printLabels(productIds: number[]): void {
 
         <section class="app-card overflow-hidden">
             <form
-                class="app-card-header grid gap-3 md:grid-cols-[minmax(220px,1fr)_220px_auto]"
+                class="app-card-header grid gap-3 md:grid-cols-[minmax(220px,1fr)_220px_160px_auto]"
                 @submit.prevent="applyFilters"
             >
                 <div class="relative">
@@ -244,6 +248,14 @@ function printLabels(productIds: number[]): void {
                         id="category-filter"
                         v-model="filters.category"
                         :options="categoryOptions"
+                    />
+                </div>
+                <div>
+                    <Label for="status-filter" class="sr-only">Status</Label>
+                    <CustomSelect
+                        id="status-filter"
+                        v-model="filters.status"
+                        :options="statusOptions"
                     />
                 </div>
                 <div class="app-filter-actions">

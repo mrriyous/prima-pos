@@ -323,7 +323,7 @@ defineOptions({
                     <label class="flex cursor-pointer items-start gap-3 rounded-lg border p-4">
                         <Checkbox v-model="form.is_active" class="mt-0.5" />
                         <span>
-                            <span class="block text-sm font-medium">Tampilkan di Kasir</span>
+                            <span class="block text-sm font-medium">Produk Aktif</span>
                             <span class="text-muted-foreground mt-1 block text-xs leading-5">
                                 Aktifkan agar produk dapat dijual di kasir.
                             </span>
