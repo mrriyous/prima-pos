@@ -92,6 +92,7 @@ type Template = Option & { width: number; height: number; page: string };
 
 const props = defineProps<{
     units: Paginator<UnitRow>;
+    preselectedUnits: UnitRow[];
     history: Paginator<Batch>;
     filters: {
         search?: string;
@@ -127,6 +128,9 @@ const options = reactive<LabelOptions>({
     show_barcode_number: true,
 });
 const selected = reactive<Record<number, SelectedUnit>>({});
+for (const unit of props.preselectedUnits) {
+    if (!unavailable(unit)) selected[unit.id] = { ...unit, quantity: 1 };
+}
 const processing = ref(false);
 const reprintingId = ref<number | null>(null);
 const errors = ref<Record<string, string>>({});

@@ -9,10 +9,14 @@ use App\Http\Requests\Api\CashierInvoiceSequenceRequest;
 use App\Http\Requests\Api\CashierLoginRequest;
 use App\Http\Requests\Api\CashierSaleHistoryRequest;
 use App\Http\Requests\Api\CloseCashierApiShiftRequest;
+use App\Http\Requests\Api\HoldCashierTransactionRequest;
 use App\Http\Requests\Api\RefundCashierSaleRequest;
 use App\Http\Requests\Api\SyncCashierSaleRequest;
+use App\Http\Requests\Api\SyncCashMovementRequest;
 use App\Http\Requests\OpenCashierShiftRequest;
 use App\Models\CashierShift;
+use App\Models\CashMovement;
+use App\Models\HeldTransaction;
 use App\Models\InventoryLocation;
 use App\Models\Location;
 use App\Models\PosMachine;
@@ -25,10 +29,12 @@ use App\Services\Business\PaymentMethodService;
 use App\Services\Business\ReceiptTemplateService;
 use App\Services\Pos\CashierApiSessionService;
 use App\Services\Pos\CashierSessionService;
+use App\Services\Sales\CashierHeldTransactionService;
 use App\Services\Sales\OfflineSaleSyncService;
 use App\Services\Sales\SaleCheckoutService;
 use App\Services\Sales\SaleReturnService;
 use App\Services\Shifts\StoreOperationService;
+use App\Services\Shifts\ZReportService;
 use App\Services\Subscription\SubscriptionService;
 use App\Support\Access;
 use App\Support\TenantContext;
@@ -472,8 +478,47 @@ class CashierDeviceController extends Controller
         return response()->json(['message' => 'Shift berhasil dibuka.', 'shift' => $this->shiftPayload($shift)]);
     }
 
-    public function closeShift(CloseCashierApiShiftRequest $request, CashierShift $shift, StoreOperationService $service): JsonResponse
+    public function shiftOverview(Request $request): JsonResponse
     {
+        /** @var PosMachine $machine */
+        $machine = $request->attributes->get('pos_machine');
+        $relations = [
+            'cashier',
+            'posMachine',
+            'movements' => fn ($query) => $query
+                ->with('user')
+                ->latest('occurred_at')
+                ->limit(5),
+            'sales' => fn ($query) => $query
+                ->where('status', '!=', Sale::STATUS_VOIDED)
+                ->with(['items', 'payments'])
+                ->latest('completed_at')
+                ->limit(5),
+        ];
+        $base = CashierShift::query()
+            ->where('pos_machine_id', $machine->id)
+            ->with($relations)
+            ->withCashTotals();
+        $current = (clone $base)
+            ->where('user_id', $request->user()->id)
+            ->where('status', CashierShift::STATUS_OPEN)
+            ->first();
+        $previous = (clone $base)
+            ->where('status', CashierShift::STATUS_CLOSED)
+            ->latest('closed_at')
+            ->first();
+
+        return response()->json([
+            'current_shift' => $current ? $this->shiftOverviewPayload($current) : null,
+            'previous_shift' => $previous ? $this->shiftOverviewPayload($previous) : null,
+        ]);
+    }
+
+    public function storeShiftMovement(
+        SyncCashMovementRequest $request,
+        CashierShift $shift,
+        StoreOperationService $service,
+    ): JsonResponse {
         /** @var PosMachine $machine */
         $machine = $request->attributes->get('pos_machine');
         if ((int) $shift->user_id !== (int) $request->user()->id
@@ -481,13 +526,99 @@ class CashierDeviceController extends Controller
             || $shift->status !== CashierShift::STATUS_OPEN) {
             abort(404);
         }
+        $movement = $service->addMovement($request->user(), [
+            'client_movement_id' => (string) $request->validated('client_movement_id'),
+            'type' => (string) $request->validated('type'),
+            'amount' => (float) $request->validated('amount'),
+            'reason' => (string) $request->validated('reason'),
+            'occurred_at' => (string) $request->validated('occurred_at'),
+        ]);
+
+        return response()->json([
+            'message' => 'Pergerakan kas berhasil dicatat.',
+            'movement_id' => $movement->id,
+        ]);
+    }
+
+    public function heldTransactions(Request $request, CashierHeldTransactionService $holds): JsonResponse
+    {
+        /** @var PosMachine $machine */
+        $machine = $request->attributes->get('pos_machine');
+
+        return response()->json([
+            'data' => $holds->available($request->user(), $machine)
+                ->map(fn (HeldTransaction $held): array => $holds->summary($held))
+                ->values(),
+        ]);
+    }
+
+    public function storeHeldTransaction(HoldCashierTransactionRequest $request, CashierHeldTransactionService $holds): JsonResponse
+    {
+        /** @var PosMachine $machine */
+        $machine = $request->attributes->get('pos_machine');
+        $held = $holds->hold($request->user(), $machine, $request->validated());
+
+        return response()->json([
+            'held_transaction' => $holds->summary($held),
+        ], $held->wasRecentlyCreated ? 201 : 200);
+    }
+
+    public function recallHeldTransaction(Request $request, HeldTransaction $heldTransaction, CashierHeldTransactionService $holds): JsonResponse
+    {
+        /** @var PosMachine $machine */
+        $machine = $request->attributes->get('pos_machine');
+        $held = $holds->recall($request->user(), $machine, $heldTransaction);
+
+        return response()->json([
+            'held_transaction' => [
+                ...$holds->summary($held),
+                'cart_state' => $held->cart_state,
+            ],
+        ]);
+    }
+
+    public function zReports(Request $request): JsonResponse
+    {
+        abort_unless($request->user()?->role === User::ROLE_ADMIN, 403);
+        $machine = $request->attributes->get('pos_machine');
+        $reports = CashierShift::query()->where('pos_machine_id', $machine->id)
+            ->whereNotNull('z_report')->latest('closed_at')->paginate(20);
+
+        return response()->json(['reports' => $reports->map(fn ($shift) => $shift->z_report)->values(), 'next_page' => $reports->hasMorePages() ? $reports->currentPage() + 1 : null]);
+    }
+
+    public function zReportPreview(CloseCashierApiShiftRequest $request, CashierShift $shift): JsonResponse
+    {
+        $machine = $request->attributes->get('pos_machine');
+        abort_unless((int) $shift->user_id === (int) $request->user()->id && (int) $shift->pos_machine_id === (int) $machine->id && $shift->status === CashierShift::STATUS_OPEN, 404);
+        $reports = app(ZReportService::class);
+        $width = $request->integer('characters_per_line', 32);
+
+        return response()->json(['report' => $reports->render($reports->snapshot($shift), (float) $request->validated('counted_cash'), $request->validated('closing_notes'), null, $width)]);
+    }
+
+    public function closeShift(CloseCashierApiShiftRequest $request, CashierShift $shift, StoreOperationService $service): JsonResponse
+    {
+        /** @var PosMachine $machine */
+        $machine = $request->attributes->get('pos_machine');
+        if ((int) $shift->user_id !== (int) $request->user()->id
+            || (int) $shift->pos_machine_id !== (int) $machine->id) {
+            abort(404);
+        }
+        if ($shift->status === CashierShift::STATUS_CLOSED) {
+            abort_unless($shift->z_report !== null, 409);
+
+            return response()->json(['message' => 'Shift sudah ditutup.', 'shift' => $this->shiftPayload($shift), 'report' => $shift->z_report]);
+        }
         $closed = $service->closeShift(
             $request->user(),
             (float) $request->validated('counted_cash'),
             $request->validated('closing_notes'),
+            $request->validated('report_revision'),
+            $request->integer('characters_per_line', 32),
         );
 
-        return response()->json(['message' => 'Shift berhasil ditutup.', 'shift' => $this->shiftPayload($closed)]);
+        return response()->json(['message' => 'Shift berhasil ditutup.', 'shift' => $this->shiftPayload($closed), 'report' => $closed->z_report]);
     }
 
     private function machineLocation(PosMachine $machine): Location
@@ -700,6 +831,49 @@ class CashierDeviceController extends Controller
             'opened_at' => $shift->opened_at->toIso8601String(),
             'opening_balance' => (float) $shift->opening_balance,
             'status' => $shift->status,
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    private function shiftOverviewPayload(CashierShift $shift): array
+    {
+        $cashSales = (float) ($shift->cash_sales_total ?? 0);
+        $totalSales = max(0, (float) ($shift->sales_total ?? 0) - (float) ($shift->refunded_total ?? 0));
+
+        return [
+            'id' => $shift->id,
+            'status' => $shift->status,
+            'cashier_name' => $shift->cashier?->name ?? '',
+            'pos_machine_name' => $shift->posMachine?->name ?? '',
+            'opened_at' => $shift->opened_at->toIso8601String(),
+            'closed_at' => $shift->closed_at?->toIso8601String(),
+            'opening_cash' => (float) $shift->opening_balance,
+            'transaction_count' => (int) ($shift->sale_count ?? 0),
+            'total_sales' => $totalSales,
+            'cash_sales' => $cashSales,
+            'non_cash_sales' => max(0, $totalSales - $cashSales),
+            'cash_in' => (float) ($shift->cash_in_total ?? 0),
+            'cash_out' => (float) ($shift->cash_out_total ?? 0),
+            'cash_refunds' => (float) ($shift->cash_returns_total ?? 0),
+            'expected_cash' => $shift->expected_balance,
+            'actual_closing_cash' => $shift->closing_counted_balance === null ? null : (float) $shift->closing_counted_balance,
+            'closing_difference' => $shift->difference === null ? null : (float) $shift->difference,
+            'closing_note' => $shift->closing_notes,
+            'recent_transactions' => $shift->sales->map(fn (Sale $sale): array => [
+                'receipt_number' => $sale->invoice_number,
+                'occurred_at' => $sale->completed_at->toIso8601String(),
+                'item_count' => $sale->items->count(),
+                'total' => (float) $sale->total,
+                'payment_method' => $sale->payment_label,
+            ])->values(),
+            'movements' => $shift->movements->map(fn (CashMovement $movement): array => [
+                'id' => $movement->id,
+                'type' => $movement->type,
+                'amount' => (float) $movement->amount,
+                'reason' => $movement->reason,
+                'occurred_at' => $movement->occurred_at->toIso8601String(),
+                'user_name' => $movement->user?->name ?? '',
+            ])->values(),
         ];
     }
 

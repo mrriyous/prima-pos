@@ -73,6 +73,38 @@ class ProductCatalogService
         });
     }
 
+    /**
+     * @param  list<int>  $productIds
+     * @return int Jumlah produk yang statusnya berubah.
+     */
+    public function setActive(array $productIds, bool $active): int
+    {
+        return DB::transaction(function () use ($productIds, $active): int {
+            $products = Product::query()
+                ->whereKey($productIds)
+                ->where('is_active', ! $active)
+                ->lockForUpdate()
+                ->get();
+            $products->each(fn (Product $product) => $product->update(['is_active' => $active]));
+
+            return $products->count();
+        });
+    }
+
+    /**
+     * @param  list<int>  $productIds
+     * @return int Jumlah produk yang dihapus.
+     */
+    public function deleteMany(array $productIds): int
+    {
+        return DB::transaction(function () use ($productIds): int {
+            $products = Product::query()->whereKey($productIds)->lockForUpdate()->get();
+            $products->each(fn (Product $product) => $this->delete($product));
+
+            return $products->count();
+        });
+    }
+
     /** @param array{id?: int, name: string, abbreviation: string, conversion_quantity: int|float|string, price: int|float|string, barcode?: string|null, is_base_unit: bool, is_default_sale_unit: bool, is_default_purchase_unit: bool} $data */
     private function syncUnit(Product $product, ProductUnit $unit, array $data): void
     {

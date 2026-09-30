@@ -56,6 +56,7 @@ class CashierShift extends Model
     protected function casts(): array
     {
         return [
+            'z_report' => 'array',
             'opening_balance' => 'decimal:2',
             'closing_counted_balance' => 'decimal:2',
             'expected_closing_balance' => 'decimal:2',

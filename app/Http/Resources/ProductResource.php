@@ -16,15 +16,13 @@ class ProductResource extends JsonResource
             'id' => $this->id,
             'name' => $this->name,
             'sku' => $this->sku,
-            'barcode' => $this->barcode,
-            'unit' => $this->unit,
-            'selling_price' => (float) $this->selling_price,
-            'price_formatted' => $this->price_formatted,
-            'stock_quantity' => $this->stock_quantity,
-            'stock_label' => $this->stock_label,
-            'is_low_stock' => $this->is_low_stock,
-            'category_id' => $this->product_category_id,
-            'category_name' => $this->whenLoaded('category', fn (): ?string => $this->category?->name),
+            'barcode' => $this->main_barcode,
+            'barcode_display' => $this->main_barcode ?: '—',
+            'category_code' => $this->category?->code,
+            'category_display' => $this->category_label,
+            'sale_price_label' => $this->sale_price_label,
+            'is_active' => $this->is_active,
+            'status_label' => $this->status_label,
         ];
     }
 }

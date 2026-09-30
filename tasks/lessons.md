@@ -99,6 +99,13 @@
 
 - Never compose display text from data in the frontend (joining names, `Token ••••${hint}`, `Terhubung ${time}`, `${name} · ${code}`, status sentences picked by ternaries over raw fields). Add a model accessor (`getXxxLabelAttribute`, like `status_label`, `role_label`, `address_line`) and send the finished string in the page props; Vue only renders it.
 - The frontend may still choose static UI copy from state (e.g. button text "Buat token" vs "Ganti token", an empty-state hint when a label is null), but anything derived from record data comes from the backend. Before finishing, grep new Vue code for template literals and `.join(` over props.
+- This includes number formatting. Never add `Intl.NumberFormat`, `toLocaleString`, or `qty()`/`money()` helpers in Vue pages for values shown to the user. Format quantities, money, and dates on the server (`CashierShift::formatRupiah`, `*_label` / `*_formatted` accessors or controller presenters) and render the string as-is. Even if an existing page already formats in Vue, do not copy that pattern into new code. Before finishing, grep changed Vue files for `NumberFormat` and `toLocale`.
+
+## 2026-09-30 — Controllers do not build queries or row shapes
+
+- Controllers validate, call a model scope or service, and return. List filters are model scopes (`Product::search()`, `Product::inCategory()`, `ProductCategory::active()->ordered()`), not `when()` closures in the controller. Derived values live on the model as relations or accessors (`defaultSaleUnit`, `sale_price_label`, `main_barcode`, `category_label`), and the response shape is an API Resource. Never add a private `present()` method that maps models to arrays in a controller.
+- Reuse model helpers that already encode business rules (`ProductUnit::activeRetailPrice()`, `activeBarcode()`) instead of re-deriving them with `firstWhere()`. The hand-rolled version silently ignores active flags and price dates.
+- Do not write defensive fallback chains (`default ?? base ?? first`) for invariants the domain already enforces. Every product has exactly one default sale unit (`ProductCatalogService::validateDefaults`, `Product::booted`); rely on it and show `—` if data is genuinely missing.
 
 ## 2026-09-27 — Modal reset watchers must not fire on partial reloads
 

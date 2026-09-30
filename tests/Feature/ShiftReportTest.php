@@ -16,6 +16,25 @@ class ShiftReportTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_saved_z_report_is_only_exposed_to_admins(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $cashier = User::factory()->create();
+        $manager = User::factory()->create(['role' => User::ROLE_MANAGER]);
+        $machine = PosMachine::create(['name' => 'POS', 'code' => 'Z-TEST', 'is_active' => true]);
+        $shift = CashierShift::create([
+            'pos_machine_id' => $machine->id, 'user_id' => $cashier->id,
+            'status' => CashierShift::STATUS_CLOSED, 'opening_balance' => 0,
+            'expected_closing_balance' => 0, 'closing_counted_balance' => 0,
+            'difference' => 0, 'opened_at' => now(), 'closed_at' => now(),
+        ]);
+        $shift->forceFill(['z_report' => ['report_number' => 'Z-TEST', 'receipt_text' => 'Saved original']])->save();
+        $url = route('shifts.index', ['shift' => $shift->id]);
+        $this->actingAs($admin)->get($url)->assertOk()->assertInertia(fn (Assert $page) => $page->where('z_report.receipt_text', 'Saved original'));
+        $this->actingAs($manager)->get($url)->assertOk()->assertInertia(fn (Assert $page) => $page->where('z_report', null));
+        $this->actingAs($cashier)->get($url)->assertForbidden();
+    }
+
     public function test_cashier_cannot_view_shift_reports(): void
     {
         $this->actingAs(User::factory()->create())->get(route('shifts.index'))->assertForbidden();

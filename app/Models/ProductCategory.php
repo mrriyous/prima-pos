@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Traits\AppActivityLog;
 use App\Traits\BelongsToBusiness;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -18,6 +19,18 @@ class ProductCategory extends Model
     protected function casts(): array
     {
         return ['is_active' => 'boolean'];
+    }
+
+    /** @param  Builder<static>  $query */
+    public function scopeActive(Builder $query): void
+    {
+        $query->where('is_active', true);
+    }
+
+    /** @param  Builder<static>  $query */
+    public function scopeOrdered(Builder $query): void
+    {
+        $query->orderBy('code')->orderBy('name');
     }
 
     public function getOptionLabelAttribute(): string

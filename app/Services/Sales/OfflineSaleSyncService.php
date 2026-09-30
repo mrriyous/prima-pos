@@ -32,6 +32,9 @@ class OfflineSaleSyncService
 
         try {
             return DB::transaction(function () use ($user, $shift, $idempotencyKey, $fingerprint, $data, $completedAt): Sale {
+                // Serialize delivery with shift closing so the closing snapshot
+                // cannot include only part of an in-flight sale.
+                $shift = CashierShift::query()->lockForUpdate()->findOrFail($shift->id);
                 $existing = Sale::query()->where('idempotency_key', $idempotencyKey)->lockForUpdate()->first();
                 if ($existing) {
                     if ($existing->checkout_fingerprint !== $fingerprint || (int) $existing->user_id !== (int) $user->id) {

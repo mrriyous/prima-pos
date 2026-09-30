@@ -5,7 +5,9 @@ namespace Tests\Feature;
 use App\Models\Product;
 use App\Models\ProductCategory;
 use App\Models\User;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
 
@@ -191,8 +193,109 @@ class ProductManagementTest extends TestCase
         $this->actingAs($user)->delete(route('products.destroy', $product))->assertRedirect(route('products.index'));
 
         $this->assertSoftDeleted('products', ['id' => $product->id]);
-        $cashier = User::factory()->create();
-        $this->actingAs($cashier)->get(route('pos.index'))->assertInertia(fn (Assert $page) => $page->has('products', 0));
+        $this->assertSame(0, $product->units()->count());
+        $this->assertSame(2, $product->units()->withTrashed()->count());
+    }
+
+    public function test_product_index_shows_catalog_fields_without_stock_or_cost(): void
+    {
+        $user = User::factory()->manager()->create();
+        $this->actingAs($user)->post(route('products.store'), $this->payload());
+
+        $this->actingAs($user)->get(route('products.index'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('products.data.0.sku', 'KOPI-001')
+                ->where('products.data.0.sale_price_label', 'Rp 5.000 / Pcs')
+                ->where('products.data.0.category_display', 'Tanpa kategori')
+                ->missing('products.data.0.stock_label')
+                ->missing('products.data.0.average_cost_formatted')
+                ->missing('products.data.0.stock_value_formatted'));
+    }
+
+    public function test_products_can_be_deactivated_and_activated_in_bulk(): void
+    {
+        $user = User::factory()->manager()->create();
+        [$first, $second] = $this->createProducts($user, 2);
+
+        $this->actingAs($user)->patch(route('products.bulk-status'), [
+            'product_ids' => [$first->id, $second->id],
+            'is_active' => false,
+        ])->assertSessionHasNoErrors()->assertRedirect();
+
+        $this->assertDatabaseHas('products', ['id' => $first->id, 'is_active' => false]);
+        $this->assertDatabaseHas('products', ['id' => $second->id, 'is_active' => false]);
+
+        $this->actingAs($user)->patch(route('products.bulk-status'), [
+            'product_ids' => [$first->id],
+            'is_active' => true,
+        ])->assertSessionHasNoErrors();
+
+        $this->assertDatabaseHas('products', ['id' => $first->id, 'is_active' => true]);
+        $this->assertDatabaseHas('products', ['id' => $second->id, 'is_active' => false]);
+    }
+
+    public function test_bulk_delete_removes_only_the_selected_products(): void
+    {
+        $user = User::factory()->manager()->create();
+        [$first, $second, $kept] = $this->createProducts($user, 3);
+
+        $this->actingAs($user)->delete(route('products.bulk-destroy'), [
+            'product_ids' => [$first->id, $second->id],
+        ])->assertSessionHasNoErrors()->assertRedirect();
+
+        $this->assertSoftDeleted('products', ['id' => $first->id]);
+        $this->assertSoftDeleted('products', ['id' => $second->id]);
+        $this->assertSame(0, $first->units()->count());
+        $this->assertNotSoftDeleted('products', ['id' => $kept->id]);
+    }
+
+    public function test_bulk_actions_reject_products_outside_the_business_and_cashiers(): void
+    {
+        $user = User::factory()->manager()->create();
+        [$own, $foreign] = $this->createProducts($user, 2);
+        DB::table('products')->where('id', $foreign->id)->update(['business_id' => $user->business_id + 1000]);
+
+        $this->actingAs($user)->delete(route('products.bulk-destroy'), [
+            'product_ids' => [$own->id, $foreign->id],
+        ])->assertSessionHasErrors('product_ids.1');
+        $this->assertNotSoftDeleted('products', ['id' => $own->id]);
+
+        $this->actingAs(User::factory()->create())->patch(route('products.bulk-status'), [
+            'product_ids' => [$own->id],
+            'is_active' => false,
+        ])->assertForbidden();
+        $this->assertDatabaseHas('products', ['id' => $own->id, 'is_active' => true]);
+    }
+
+    public function test_emptied_last_page_redirects_to_the_new_last_page(): void
+    {
+        $user = User::factory()->manager()->create();
+        $products = $this->createProducts($user, 16);
+        $products->last()->delete();
+
+        $this->actingAs($user)->get(route('products.index', ['page' => 2]))
+            ->assertRedirect(route('products.index', ['page' => 1]));
+    }
+
+    /** @return Collection<int, Product> */
+    private function createProducts(User $user, int $count): Collection
+    {
+        foreach (range(1, $count) as $number) {
+            $code = str_pad((string) $number, 3, '0', STR_PAD_LEFT);
+            $this->actingAs($user)->post(route('products.store'), [
+                ...$this->payload(),
+                'name' => "Produk {$code}",
+                'sku' => "PRD-{$code}",
+                'units' => [[
+                    'name' => 'Pcs', 'abbreviation' => 'pcs', 'conversion_quantity' => 1, 'price' => 1000,
+                    'barcode' => "8997000000{$code}", 'is_base_unit' => true,
+                    'is_default_sale_unit' => true, 'is_default_purchase_unit' => true,
+                ]],
+            ])->assertSessionHasNoErrors();
+        }
+
+        return Product::query()->where('sku', 'like', 'PRD-%')->orderBy('sku')->get();
     }
 
     public function test_barcodes_can_be_swapped_between_existing_units(): void

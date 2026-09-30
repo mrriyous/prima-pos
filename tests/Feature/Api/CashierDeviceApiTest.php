@@ -234,7 +234,7 @@ class CashierDeviceApiTest extends TestCase
     public function test_restricted_machine_only_accepts_assigned_cashiers(): void
     {
         [$machine, $deviceToken] = $this->configuredMachine();
-        User::factory()->create(['username' => 'Kasir01']);
+        $cashier = User::factory()->create(['username' => 'Kasir01']);
         $assigned = User::factory()->create(['username' => 'Kasir02']);
         $machine->update(['assigned_users_only' => true]);
         $machine->users()->sync([$assigned->id]);
@@ -1128,6 +1128,140 @@ class CashierDeviceApiTest extends TestCase
                 'payment_reference' => 'QR-7788',
                 'payment_fields' => [['key' => 'referensi', 'label' => 'Referensi', 'value' => 'QR-7788']],
             ]);
+    }
+
+    public function test_cashier_shift_overview_and_cash_movements_are_complete_and_idempotent(): void
+    {
+        [$machine, $deviceToken] = $this->configuredMachine();
+        $cashier = User::factory()->create(['username' => 'Kasir01']);
+        $sessionToken = $this->login($machine, $deviceToken);
+        $headers = [...$this->deviceHeaders($machine, $deviceToken), 'Authorization' => 'Bearer '.$sessionToken];
+
+        $this->withHeaders($headers)
+            ->getJson('/api/cashier/shifts/overview')
+            ->assertOk()
+            ->assertJsonPath('current_shift', null)
+            ->assertJsonPath('previous_shift', null);
+
+        $shiftId = $this->withHeaders($headers)
+            ->postJson('/api/cashier/shifts/open', ['opening_balance' => 100000])
+            ->assertOk()
+            ->json('shift.id');
+        $movement = [
+            'client_movement_id' => '11edc52b-2918-4d71-9058-f7285e29d894',
+            'type' => 'cash_in',
+            'amount' => 50000,
+            'reason' => 'Tambahan uang kembalian',
+            'occurred_at' => now()->subMinute()->toIso8601String(),
+        ];
+
+        $this->withHeaders($headers)
+            ->postJson("/api/cashier/shifts/{$shiftId}/movements", $movement)
+            ->assertOk();
+        $this->withHeaders($headers)
+            ->postJson("/api/cashier/shifts/{$shiftId}/movements", $movement)
+            ->assertOk();
+        $this->assertDatabaseCount('cash_movements', 1);
+
+        $this->withHeaders($headers)
+            ->getJson('/api/cashier/shifts/overview')
+            ->assertOk()
+            ->assertJsonPath('current_shift.id', $shiftId)
+            ->assertJsonPath('current_shift.cashier_name', $cashier->name)
+            ->assertJsonPath('current_shift.pos_machine_name', 'Kasir depan')
+            ->assertJsonPath('current_shift.opening_cash', 100000)
+            ->assertJsonPath('current_shift.cash_in', 50000)
+            ->assertJsonPath('current_shift.expected_cash', 150000)
+            ->assertJsonCount(1, 'current_shift.movements');
+
+        $this->withHeaders($headers)
+            ->postJson("/api/cashier/shifts/{$shiftId}/close", ['counted_cash' => 150000])
+            ->assertOk();
+        $this->withHeaders($headers)
+            ->getJson('/api/cashier/shifts/overview')
+            ->assertOk()
+            ->assertJsonPath('current_shift', null)
+            ->assertJsonPath('previous_shift.id', $shiftId)
+            ->assertJsonPath('previous_shift.status', CashierShift::STATUS_CLOSED)
+            ->assertJsonPath('previous_shift.actual_closing_cash', 150000)
+            ->assertJsonPath('previous_shift.closing_difference', 0);
+    }
+
+    public function test_z_report_is_saved_once_and_history_preserves_the_original_receipt(): void
+    {
+        [$machine, $token] = $this->configuredMachine();
+        User::factory()->create(['username' => 'Kasir01']);
+        $session = $this->login($machine, $token);
+        $headers = [...$this->deviceHeaders($machine, $token), 'Authorization' => 'Bearer '.$session];
+        $id = $this->withHeaders($headers)->postJson('/api/cashier/shifts/open', ['opening_balance' => 100000])->assertOk()->json('shift.id');
+        $payload = ['counted_cash' => 100000, 'characters_per_line' => 32];
+        $preview = $this->withHeaders($headers)->postJson("/api/cashier/shifts/$id/z-report-preview", $payload)->assertOk()->json('report');
+        $this->assertNull(CashierShift::findOrFail($id)->z_report);
+        $payload['report_revision'] = $preview['revision'];
+        $report = $this->withHeaders($headers)->postJson("/api/cashier/shifts/$id/close", $payload)->assertOk()->json('report');
+        $this->assertNotNull($report['closed_at']);
+        $this->assertStringContainsString('Z-REPORT', $report['receipt_text']);
+        foreach (explode("\n", $report['receipt_text']) as $line) {
+            $this->assertLessThanOrEqual(32, strlen($line));
+        }
+        $this->assertEquals($report, CashierShift::findOrFail($id)->z_report);
+        $machine->update(['name' => 'Nama berubah']);
+        $this->withHeaders($headers)->postJson("/api/cashier/shifts/$id/close", $payload)->assertOk()->assertJsonPath('report', $report);
+        $this->withHeaders($headers)->getJson('/api/cashier/shifts/z-reports')->assertForbidden();
+    }
+
+    public function test_z_report_template_fits_both_printer_widths_with_centered_header(): void
+    {
+        [$machine, $token] = $this->configuredMachine();
+        User::factory()->create(['username' => 'Kasir01']);
+        $session = $this->login($machine, $token);
+        $headers = [...$this->deviceHeaders($machine, $token), 'Authorization' => 'Bearer '.$session];
+        $id = $this->withHeaders($headers)->postJson('/api/cashier/shifts/open', ['opening_balance' => 100000])->assertOk()->json('shift.id');
+        $this->withHeaders($headers)->postJson("/api/cashier/shifts/$id/movements", [
+            'client_movement_id' => '5f0c7a8e-3b1d-4c55-9a60-2d1f0b7e4c11',
+            'type' => 'cash_out', 'amount' => 15000, 'reason' => 'Beli galon',
+            'occurred_at' => now()->toIso8601String(),
+        ])->assertOk();
+
+        foreach ([32, 48] as $width) {
+            $text = $this->withHeaders($headers)->postJson("/api/cashier/shifts/$id/z-report-preview", [
+                'counted_cash' => 90000, 'closing_notes' => 'Uang receh kurang', 'characters_per_line' => $width,
+            ])->assertOk()->json('report.receipt_text');
+            $lines = explode("\n", $text);
+            foreach ($lines as $line) {
+                $this->assertLessThanOrEqual($width, strlen($line), "Line exceeds $width: '$line'");
+            }
+            $this->assertSame(str_repeat('=', $width), $lines[0]);
+            $this->assertContains(str_pad('*** PRATINJAU Z-REPORT ***', $width, ' ', STR_PAD_BOTH), array_map(fn (string $line): string => str_pad($line, $width), $lines));
+            foreach (['[ RINGKASAN PENJUALAN ]', '[ RINCIAN PEMBAYARAN ]', '[ REKONSILIASI KAS ]', '[ AUDIT ]'] as $section) {
+                $this->assertContains($section, $lines);
+            }
+            $this->assertContains('- Kas keluar'.str_pad('-15.000', $width - 12, ' ', STR_PAD_LEFT), $lines);
+            $this->assertContains('Kas seharusnya'.str_pad('85.000', $width - 14, ' ', STR_PAD_LEFT), $lines);
+            $this->assertContains('Selisih'.str_pad('+5.000', $width - 7, ' ', STR_PAD_LEFT), $lines);
+            $this->assertStringContainsString('Catatan: Uang receh kurang', $text);
+        }
+    }
+
+    public function test_changed_totals_require_review_before_z_report_can_be_finalized(): void
+    {
+        [$machine, $token] = $this->configuredMachine();
+        User::factory()->create(['username' => 'Kasir01']);
+        $session = $this->login($machine, $token);
+        $headers = [...$this->deviceHeaders($machine, $token), 'Authorization' => 'Bearer '.$session];
+        $id = $this->withHeaders($headers)->postJson('/api/cashier/shifts/open', ['opening_balance' => 100000])->assertOk()->json('shift.id');
+        $preview = $this->withHeaders($headers)->postJson("/api/cashier/shifts/$id/z-report-preview", ['counted_cash' => 100000])->assertOk()->json('report');
+        $this->withHeaders($headers)->postJson("/api/cashier/shifts/$id/movements", [
+            'client_movement_id' => '11edc52b-2918-4d71-9058-f7285e29d895',
+            'type' => 'cash_in', 'amount' => 10000, 'reason' => 'Tambahan modal',
+            'occurred_at' => now()->toIso8601String(),
+        ])->assertOk();
+        $this->withHeaders($headers)->postJson("/api/cashier/shifts/$id/close", [
+            'counted_cash' => 100000, 'report_revision' => $preview['revision'],
+        ])->assertUnprocessable()->assertJsonValidationErrorFor('report_revision');
+        $shift = CashierShift::findOrFail($id);
+        $this->assertSame(CashierShift::STATUS_OPEN, $shift->status);
+        $this->assertNull($shift->z_report);
     }
 
     /** @return array{PosMachine, string} */

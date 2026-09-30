@@ -22,7 +22,7 @@ use Illuminate\Support\Carbon;
  * @property string $occurred_at_formatted
  * @property User|null $user
  */
-#[Fillable(['cashier_shift_id', 'user_id', 'type', 'amount', 'reason', 'occurred_at'])]
+#[Fillable(['client_movement_id', 'cashier_shift_id', 'user_id', 'type', 'amount', 'reason', 'occurred_at'])]
 class CashMovement extends Model
 {
     use AppActivityLog, HasTimezoneConversion, SoftDeletes;

@@ -30,7 +30,10 @@ class LabelPrintingController extends Controller
             'history_search' => ['nullable', 'string', 'max:100'],
             'history_type' => ['nullable', 'in:all,product_barcode,shelf_price,product_info'],
             'unit' => ['nullable', 'integer'],
+            'products' => ['nullable', 'array', 'max:100'],
+            'products.*' => ['integer'],
         ]);
+        $productIds = array_values(array_map('intval', $filters['products'] ?? []));
 
         $unitsQuery = ProductUnit::query()
             ->with(['product.category', 'barcodes', 'prices'])
@@ -58,25 +61,22 @@ class LabelPrintingController extends Controller
         if (isset($filters['unit'])) {
             $unitsQuery->whereKey((int) $filters['unit']);
         }
+        if ($productIds !== []) {
+            $unitsQuery->whereIn('product_id', $productIds);
+        }
 
         $units = $unitsQuery->paginate(15, ['*'], 'product_page')->withQueryString();
-        $unitRows = $units->getCollection()->map(function (ProductUnit $unit): array {
-            $barcode = $unit->activeBarcode();
-            $price = $unit->activeRetailPrice();
-
-            return [
-                'id' => $unit->id,
-                'product_id' => $unit->product_id,
-                'product_name' => $unit->product->name,
-                'sku' => $unit->product->sku,
-                'category' => $unit->product->category?->name,
-                'unit_name' => $unit->name,
-                'unit_abbreviation' => $unit->abbreviation,
-                'barcode' => $barcode?->barcode,
-                'sale_price' => $price === null ? null : (float) $price->amount,
-                'sale_price_formatted' => $price === null ? '—' : CashierShift::formatRupiah($price->amount),
-            ];
-        });
+        $unitRows = $units->getCollection()->map(fn (ProductUnit $unit): array => $this->presentUnit($unit));
+        $preselectedUnits = $productIds === [] ? [] : ProductUnit::query()
+            ->with(['product.category', 'barcodes', 'prices'])
+            ->where('is_active', true)
+            ->where('is_default_sale_unit', true)
+            ->whereIn('product_id', $productIds)
+            ->whereHas('product', fn ($query) => $query->where('is_active', true))
+            ->get()
+            ->map(fn (ProductUnit $unit): array => $this->presentUnit($unit))
+            ->values()
+            ->all();
 
         $historyQuery = LabelPrintBatch::query()
             ->with(['createdBy', 'reprintOf', 'items'])
@@ -106,6 +106,7 @@ class LabelPrintingController extends Controller
                 'to' => $units->lastItem(),
                 'total' => $units->total(),
             ],
+            'preselectedUnits' => $preselectedUnits,
             'history' => [
                 'data' => $historyRows,
                 'links' => $history->linkCollection(),
@@ -138,6 +139,26 @@ class LabelPrintingController extends Controller
                 'page' => $template['page'],
             ])->values(),
         ]);
+    }
+
+    /** @return array<string, mixed> */
+    private function presentUnit(ProductUnit $unit): array
+    {
+        $barcode = $unit->activeBarcode();
+        $price = $unit->activeRetailPrice();
+
+        return [
+            'id' => $unit->id,
+            'product_id' => $unit->product_id,
+            'product_name' => $unit->product->name,
+            'sku' => $unit->product->sku,
+            'category' => $unit->product->category?->name,
+            'unit_name' => $unit->name,
+            'unit_abbreviation' => $unit->abbreviation,
+            'barcode' => $barcode?->barcode,
+            'sale_price' => $price === null ? null : (float) $price->amount,
+            'sale_price_formatted' => $price === null ? '—' : CashierShift::formatRupiah($price->amount),
+        ];
     }
 
     public function store(StoreLabelPrintBatchRequest $request): JsonResponse

@@ -6,6 +6,7 @@ use App\Facades\Timezone;
 use App\Http\Requests\ForceCloseCashierShiftRequest;
 use App\Http\Requests\ShiftReportIndexRequest;
 use App\Models\CashierShift;
+use App\Models\User;
 use App\Services\Shifts\ShiftReportService;
 use App\Services\Shifts\StoreOperationService;
 use Illuminate\Http\RedirectResponse;
@@ -27,6 +28,9 @@ class ShiftReportController extends Controller
         $report = $this->reports->forDate($localDate, $request->validated('shift') ? (int) $request->validated('shift') : null);
 
         return Inertia::render('shifts/Index', [
+            'z_report' => $request->user()->role === User::ROLE_ADMIN && $report['selected_shift_id'] !== null
+                ? CashierShift::query()->find($report['selected_shift_id'])?->z_report
+                : null,
             ...$report,
             'filters' => [
                 'date' => $report['date'],

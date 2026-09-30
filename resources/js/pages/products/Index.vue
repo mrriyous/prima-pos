@@ -2,18 +2,31 @@
 import { Head, Link, router } from '@inertiajs/vue3';
 import {
     Boxes,
+    CircleCheck,
+    CircleOff,
     Tags,
     ChevronLeft,
     ChevronRight,
+    EllipsisVertical,
     Pencil,
     Plus,
     Search,
     Trash2,
+    X,
 } from '@lucide/vue';
-import { computed, reactive } from 'vue';
+import { computed, reactive, ref, watch } from 'vue';
+import { toast } from 'vue-sonner';
 import CustomSelect from '@/components/form/CustomSelect.vue';
 import { confirmDialog } from '@/composables/useConfirmDialog';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
+import {
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuItem,
+    DropdownMenuSeparator,
+    DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 
@@ -24,15 +37,9 @@ type Product = {
     barcode_display: string;
     category_display: string;
     category_code: string | null;
-    sale_unit: string | null;
-    sale_price_formatted: string;
-    minimum_stock: number;
+    sale_price_label: string;
     is_active: boolean;
     status_label: string;
-    stock: number;
-    cost_price_formatted: string;
-    average_cost_formatted: string;
-    stock_value_formatted: string;
 };
 type Category = { id: number; name: string; code: string; option_label: string };
 type LinkItem = { url: string | null; label: string; active: boolean };
@@ -100,17 +107,104 @@ async function deleteProduct(product: Product): Promise<void> {
 
     router.delete(`/products/${product.id}`);
 }
+
+const selectedIds = ref<number[]>([]);
+const bulkProcessing = ref(false);
+const selectedProducts = computed(() =>
+    props.products.data.filter((product) =>
+        selectedIds.value.includes(product.id),
+    ),
+);
+const pageSelection = computed<boolean | 'indeterminate'>(() => {
+    if (!selectedIds.value.length) return false;
+    return selectedIds.value.length === props.products.data.length
+        ? true
+        : 'indeterminate';
+});
+const canActivate = computed(() =>
+    selectedProducts.value.some((product) => !product.is_active),
+);
+const canDeactivate = computed(() =>
+    selectedProducts.value.some((product) => product.is_active),
+);
+
+watch(
+    () => props.products.data,
+    () => {
+        selectedIds.value = [];
+    },
+);
+
+function isSelected(product: Product): boolean {
+    return selectedIds.value.includes(product.id);
+}
+function toggleProduct(product: Product, checked: boolean): void {
+    selectedIds.value = checked
+        ? [...selectedIds.value, product.id]
+        : selectedIds.value.filter((id) => id !== product.id);
+}
+function togglePage(checked: boolean | 'indeterminate'): void {
+    selectedIds.value =
+        checked === true ? props.products.data.map((product) => product.id) : [];
+}
+function clearSelection(): void {
+    selectedIds.value = [];
+}
+function bulkRequestOptions() {
+    return {
+        preserveScroll: true,
+        onStart: () => {
+            bulkProcessing.value = true;
+        },
+        onFinish: () => {
+            bulkProcessing.value = false;
+        },
+        onError: (errors: Record<string, string>) => {
+            toast.error(
+                Object.values(errors)[0] ?? 'Produk belum dapat diproses.',
+            );
+        },
+    };
+}
+function setActive(productIds: number[], active: boolean): void {
+    router.patch(
+        '/products/bulk-status',
+        { product_ids: productIds, is_active: active },
+        bulkRequestOptions(),
+    );
+}
+async function deleteSelected(): Promise<void> {
+    const confirmed = await confirmDialog({
+        title: `Hapus ${selectedIds.value.length} produk?`,
+        description:
+            'Produk tidak lagi muncul di kasir. Riwayat transaksi tetap tersimpan.',
+        confirmLabel: 'Hapus',
+        cancelLabel: 'Batal',
+        variant: 'destructive',
+    });
+    if (!confirmed) {
+        return;
+    }
+
+    router.delete('/products/bulk', {
+        data: { product_ids: selectedIds.value },
+        ...bulkRequestOptions(),
+    });
+}
+function printLabels(productIds: number[]): void {
+    router.get('/label-printing', { products: productIds });
+}
 </script>
 <template>
     <Head title="Produk" />
-    <main class="app-page">
+    <main class="app-page" :class="{ 'pb-24': selectedIds.length > 0 }">
         <header
             class="app-page-header sm:flex-row sm:items-end sm:justify-between"
         >
             <div>
                 <h1 class="app-page-title">Produk</h1>
                 <p class="text-muted-foreground mt-2">
-                    Kelola satuan, barcode, harga jual, stok, dan harga modal.
+                    Kelola satuan, barcode, harga jual, dan harga modal.
                 </p>
             </div>
             <div class="flex flex-wrap gap-2">
@@ -175,81 +269,117 @@ async function deleteProduct(product: Product): Promise<void> {
                 </p>
             </div>
             <div class="overflow-x-auto">
-                <table class="w-full min-w-[900px] text-sm">
+                <table class="w-full text-sm">
                     <thead class="bg-muted/50 text-muted-foreground">
                         <tr>
-                            <th class="px-5 py-3 text-left">Produk</th>
-                            <th class="px-5 py-3 text-left">Kategori</th>
-                            <th class="px-5 py-3 text-left">Barcode</th>
-                            <th class="px-5 py-3 text-right">Stok dasar</th>
-                            <th class="px-5 py-3 text-right">Harga rata-rata</th>
-                            <th class="px-5 py-3 text-right">Nilai stok</th>
-                            <th class="w-24 px-5 py-3 text-right">Aksi</th>
+                            <th class="w-12 px-5 py-2.5">
+                                <Checkbox
+                                    :model-value="pageSelection"
+                                    :disabled="!products.data.length"
+                                    aria-label="Pilih semua produk di halaman ini"
+                                    @update:model-value="togglePage"
+                                />
+                            </th>
+                            <th class="px-3 py-2.5 text-left">SKU</th>
+                            <th class="px-5 py-2.5 text-left">Produk</th>
+                            <th class="px-5 py-2.5 text-left">Kategori</th>
+                            <th class="px-5 py-2.5 text-left">Barcode</th>
+                            <th class="px-5 py-2.5 text-right">Harga jual</th>
+                            <th class="w-16 px-5 py-2.5 text-right">Aksi</th>
                         </tr>
                     </thead>
                     <tbody>
                         <tr
                             v-for="product in products.data"
                             :key="product.id"
-                            class="hover:bg-muted/30 border-t"
+                            class="border-t"
+                            :class="isSelected(product) ? 'bg-primary/5' : 'hover:bg-muted/30'"
                         >
-                            <td class="px-5 py-4">
-                                <p class="font-semibold">{{ product.name }}</p>
-                                <span
-                                    v-if="!product.is_active"
-                                    class="mt-1 inline-flex rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600"
-                                    >{{ product.status_label }}</span
-                                >
-                                <p class="text-muted-foreground text-xs">
-                                    {{ product.sku }}
-                                    <template v-if="product.sale_unit">
-                                        · {{ product.sale_unit }}
-                                        {{ product.sale_price_formatted }}
-                                    </template>
-                                </p>
+                            <td class="px-5 py-2">
+                                <Checkbox
+                                    :model-value="isSelected(product)"
+                                    :aria-label="`Pilih ${product.name}`"
+                                    @update:model-value="toggleProduct(product, $event === true)"
+                                />
                             </td>
-                            <td class="px-5 py-4">
-                                <p
+                            <td class="px-3 py-2 font-medium whitespace-nowrap">
+                                {{ product.sku }}
+                            </td>
+                            <td class="px-5 py-2">
+                                <div class="flex items-center gap-2">
+                                    <span class="font-medium">{{ product.name }}</span>
+                                    <span v-if="!product.is_active" class="inline-flex shrink-0 rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600">{{ product.status_label }}</span>
+                                </div>
+                            </td>
+                            <td class="px-5 py-2 whitespace-nowrap">
+                                <span
                                     v-if="product.category_code"
                                     class="font-medium"
-                                >
-                                    {{ product.category_code }}
-                                </p>
-                                <p class="text-muted-foreground text-xs">
-                                    {{ product.category_display }}
-                                </p>
+                                >{{ product.category_code }}</span>
+                                -
+                                {{ product.category_display }}
+                                
                             </td>
-                            <td class="px-5 py-4 font-medium">
+                            <td class="px-5 py-2 whitespace-nowrap">
                                 {{ product.barcode_display }}
                             </td>
-                            <td class="px-5 py-4 text-right">
-                                {{ product.stock }}
+                            <td class="px-5 py-2 text-right font-semibold whitespace-nowrap">
+                                {{ product.sale_price_label }}
                             </td>
-                            <td class="px-5 py-4 text-right">
-                                <p>{{ product.average_cost_formatted }}</p>
-                                <p class="text-muted-foreground text-xs">
-                                    Harga modal {{ product.cost_price_formatted }}
-                                </p>
-                            </td>
-                            <td class="px-5 py-4 text-right font-semibold">
-                                {{ product.stock_value_formatted }}
-                            </td>
-                            <td class="px-5 py-3">
-                                <div class="flex justify-end gap-1">
-                                    <Button as-child variant="ghost" size="icon"
-                                        ><Link
-                                            :href="`/products/${product.id}/edit`"
-                                            :aria-label="`Edit ${product.name}`"
-                                            ><Pencil class="size-4" /></Link
-                                    ></Button>
-                                    <Button
-                                        variant="ghost"
-                                        size="icon"
-                                        class="text-destructive"
-                                        :aria-label="`Hapus ${product.name}`"
-                                        @click="deleteProduct(product)"
-                                        ><Trash2 class="size-4"
-                                    /></Button>
+                            <td class="px-5 py-1.5">
+                                <div class="flex justify-end">
+                                    <DropdownMenu>
+                                        <DropdownMenuTrigger as-child>
+                                            <Button
+                                                variant="ghost"
+                                                size="icon-sm"
+                                                :aria-label="`Aksi untuk ${product.name}`"
+                                                ><EllipsisVertical
+                                            /></Button>
+                                        </DropdownMenuTrigger>
+                                        <DropdownMenuContent
+                                            align="end"
+                                            class="w-44 rounded-lg"
+                                        >
+                                            <DropdownMenuItem as-child>
+                                                <Link
+                                                    :href="`/products/${product.id}/edit`"
+                                                    class="cursor-pointer"
+                                                    ><Pencil />Edit</Link
+                                                >
+                                            </DropdownMenuItem>
+                                            <DropdownMenuItem
+                                                class="cursor-pointer"
+                                                @select="
+                                                    setActive(
+                                                        [product.id],
+                                                        !product.is_active,
+                                                    )
+                                                "
+                                            >
+                                                <template v-if="product.is_active"
+                                                    ><CircleOff />Nonaktifkan</template
+                                                >
+                                                <template v-else
+                                                    ><CircleCheck />Aktifkan</template
+                                                >
+                                            </DropdownMenuItem>
+                                            <DropdownMenuItem
+                                                class="cursor-pointer"
+                                                @select="printLabels([product.id])"
+                                            >
+                                                <Tags />Cetak label
+                                            </DropdownMenuItem>
+                                            <DropdownMenuSeparator />
+                                            <DropdownMenuItem
+                                                variant="destructive"
+                                                class="cursor-pointer"
+                                                @select="deleteProduct(product)"
+                                            >
+                                                <Trash2 />Hapus
+                                            </DropdownMenuItem>
+                                        </DropdownMenuContent>
+                                    </DropdownMenu>
                                 </div>
                             </td>
                         </tr>
@@ -304,5 +434,67 @@ async function deleteProduct(product: Product): Promise<void> {
                 </div>
             </div>
         </section>
+
+        <Transition
+            enter-active-class="motion-safe:transition motion-safe:duration-200"
+            enter-from-class="translate-y-4 opacity-0"
+            leave-active-class="motion-safe:transition motion-safe:duration-150"
+            leave-to-class="translate-y-4 opacity-0"
+        >
+            <div
+                v-if="selectedIds.length"
+                class="pointer-events-none fixed inset-x-0 bottom-6 z-40 flex justify-center px-4"
+            >
+                <div
+                    role="toolbar"
+                    aria-label="Aksi untuk produk terpilih"
+                    class="bg-card pointer-events-auto flex flex-wrap items-center justify-center gap-2 rounded-xl border p-2 pl-4 shadow-lg"
+                >
+                    <p class="text-sm font-semibold whitespace-nowrap">
+                        {{ selectedIds.length }} produk dipilih
+                    </p>
+                    <span class="bg-border mx-1 h-6 w-px" aria-hidden="true" />
+                    <Button
+                        v-if="canActivate"
+                        variant="outline"
+                        size="sm"
+                        :disabled="bulkProcessing"
+                        @click="setActive(selectedIds, true)"
+                        ><CircleCheck />Aktifkan</Button
+                    >
+                    <Button
+                        v-if="canDeactivate"
+                        variant="outline"
+                        size="sm"
+                        :disabled="bulkProcessing"
+                        @click="setActive(selectedIds, false)"
+                        ><CircleOff />Nonaktifkan</Button
+                    >
+                    <Button
+                        variant="outline"
+                        size="sm"
+                        :disabled="bulkProcessing"
+                        @click="printLabels(selectedIds)"
+                        ><Tags />Cetak label</Button
+                    >
+                    <Button
+                        variant="outline"
+                        size="sm"
+                        class="border-destructive/30 text-destructive hover:border-destructive/50 hover:bg-destructive/10 hover:text-destructive"
+                        :disabled="bulkProcessing"
+                        @click="deleteSelected"
+                        ><Trash2 />Hapus</Button
+                    >
+                    <Button
+                        variant="ghost"
+                        size="icon-sm"
+                        aria-label="Batalkan pilihan"
+                        :disabled="bulkProcessing"
+                        @click="clearSelection"
+                        ><X
+                    /></Button>
+                </div>
+            </div>
+        </Transition>
     </main>
 </template>

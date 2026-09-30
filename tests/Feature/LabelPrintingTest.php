@@ -34,6 +34,35 @@ class LabelPrintingTest extends TestCase
         $this->actingAs($cashier)->get(route('label-printing.index'))->assertForbidden();
     }
 
+    public function test_products_from_the_product_list_are_scoped_and_their_sale_unit_preselected(): void
+    {
+        $manager = User::factory()->manager()->create();
+        $product = $this->createProduct($manager);
+        $this->actingAs($manager)->post(route('products.store'), [
+            'name' => 'Teh Manis',
+            'sku' => 'TEH-001',
+            'cost_price' => 2000,
+            'minimum_stock' => 0,
+            'is_active' => true,
+            'units' => [
+                ['name' => 'Pcs', 'abbreviation' => 'pcs', 'conversion_quantity' => 1, 'price' => 3000, 'barcode' => '8990000000029', 'is_base_unit' => true, 'is_default_sale_unit' => true, 'is_default_purchase_unit' => true],
+            ],
+        ])->assertSessionHasNoErrors();
+
+        $this->actingAs($manager)->get(route('label-printing.index', ['products' => [$product->id]]))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('units.total', 2)
+                ->has('preselectedUnits', 1)
+                ->where('preselectedUnits.0.product_id', $product->id)
+                ->where('preselectedUnits.0.unit_name', 'Pcs'));
+
+        $this->actingAs($manager)->get(route('label-printing.index'))
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('units.total', 3)
+                ->has('preselectedUnits', 0));
+    }
+
     public function test_batch_stores_product_unit_snapshots_and_prints_real_code_128_svg(): void
     {
         $manager = User::factory()->manager()->create();

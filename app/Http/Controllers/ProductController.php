@@ -2,8 +2,11 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Requests\BulkProductRequest;
+use App\Http\Requests\BulkProductStatusRequest;
 use App\Http\Requests\SaveProductRequest;
-use App\Models\CashierShift;
+use App\Http\Resources\ProductCategoryOptionResource;
+use App\Http\Resources\ProductResource;
 use App\Models\Product;
 use App\Models\ProductCategory;
 use App\Models\ProductUnit;
@@ -17,44 +20,27 @@ class ProductController extends Controller
 {
     public function __construct(private readonly ProductCatalogService $catalog) {}
 
-    public function index(Request $request): Response
+    public function index(Request $request): Response|RedirectResponse
     {
         $filters = $request->validate([
             'search' => ['nullable', 'string', 'max:100'],
             'category' => ['nullable', 'regex:/^(none|[0-9]+)$/'],
         ]);
 
-        $query = Product::query()
-            ->with(['category', 'units.barcodes', 'units.prices', 'inventoryBalances'])
-            ->orderBy('name');
-
-        $query->when($filters['search'] ?? null, function ($query, string $search): void {
-            $like = '%'.addcslashes($search, '%_\\').'%';
-            $query->where(function ($inner) use ($like): void {
-                $inner->where('name', 'like', $like)
-                    ->orWhere('sku', 'like', $like)
-                    ->orWhere('barcode', 'like', $like)
-                    ->orWhereHas('barcodes', fn ($barcodes) => $barcodes->where('barcode', 'like', $like))
-                    ->orWhereHas('category', fn ($category) => $category
-                        ->where('name', 'like', $like)
-                        ->orWhere('code', 'like', $like));
-            });
-        });
-        $query->when($filters['category'] ?? null, function ($query, string $category): void {
-            if ($category === 'none') {
-                $query->whereNull('product_category_id');
-
-                return;
-            }
-            $query->where('product_category_id', (int) $category);
-        });
-
-        $paginator = $query->paginate(15)->withQueryString();
-        $rows = $paginator->getCollection()->map(fn (Product $product): array => $this->present($product));
+        $paginator = Product::query()
+            ->with(['category', 'defaultSaleUnit.barcodes', 'defaultSaleUnit.prices'])
+            ->search($filters['search'] ?? null)
+            ->inCategory($filters['category'] ?? null)
+            ->orderBy('name')
+            ->paginate(50)
+            ->withQueryString();
+        if ($paginator->isEmpty() && $paginator->currentPage() > 1) {
+            return to_route('products.index', [...$filters, 'page' => $paginator->lastPage()]);
+        }
 
         return Inertia::render('products/Index', [
             'products' => [
-                'data' => $rows,
+                'data' => ProductResource::collection($paginator->getCollection())->resolve($request),
                 'links' => $paginator->linkCollection(),
                 'from' => $paginator->firstItem(),
                 'to' => $paginator->lastItem(),
@@ -121,54 +107,31 @@ class ProductController extends Controller
         return to_route('products.index');
     }
 
-    /** @return array<string, mixed> */
-    private function present(Product $product): array
+    public function bulkStatus(BulkProductStatusRequest $request): RedirectResponse
     {
-        $saleUnit = $product->units->firstWhere('is_default_sale_unit', true)
-            ?? $product->units->firstWhere('is_base_unit', true)
-            ?? $product->units->first();
-        $price = $saleUnit?->prices->firstWhere('price_type', 'retail');
-        $barcode = $saleUnit?->barcodes->first()?->barcode ?: $product->barcode;
+        $active = $request->boolean('is_active');
+        $count = $this->catalog->setActive($request->productIds(), $active);
+        $message = match (true) {
+            $count === 0 => $active ? 'Produk yang dipilih sudah aktif.' : 'Produk yang dipilih sudah nonaktif.',
+            $active => "{$count} produk diaktifkan dan kembali muncul di kasir.",
+            default => "{$count} produk dinonaktifkan dan tidak lagi muncul di kasir.",
+        };
+        Inertia::flash('toast', ['type' => 'success', 'message' => $message]);
 
-        return [
-            'id' => $product->id,
-            'name' => $product->name,
-            'sku' => $product->sku,
-            'barcode' => $barcode,
-            'category' => $product->category?->name,
-            'category_code' => $product->category?->code,
-            'sale_unit' => $saleUnit?->name,
-            'sale_price' => (float) ($price?->amount ?? $product->selling_price),
-            'sale_price_formatted' => CashierShift::formatRupiah($price?->amount ?? $product->selling_price),
-            'minimum_stock' => (float) $product->minimum_stock,
-            'is_active' => $product->is_active,
-            'status_label' => $product->status_label,
-            'stock' => (float) $product->inventoryBalances->sum('quantity'),
-            'cost_price' => (float) $product->cost_price,
-            'cost_price_formatted' => CashierShift::formatRupiah($product->cost_price),
-            'average_cost' => (float) $product->average_cost_price,
-            'average_cost_formatted' => CashierShift::formatRupiah($product->average_cost_price),
-            'stock_value' => (float) $product->inventoryBalances->sum('stock_value'),
-            'stock_value_formatted' => CashierShift::formatRupiah($product->inventoryBalances->sum('stock_value')),
-            'barcode_display' => $barcode ?: '—',
-            'category_display' => $product->category?->name ?: 'Tanpa kategori',
-        ];
+        return back();
     }
 
-    /** @return array<int, array{id: int, name: string, code: string}> */
+    public function bulkDestroy(BulkProductRequest $request): RedirectResponse
+    {
+        $count = $this->catalog->deleteMany($request->productIds());
+        Inertia::flash('toast', ['type' => 'success', 'message' => "{$count} produk dihapus dan tidak lagi muncul di kasir."]);
+
+        return back();
+    }
+
+    /** @return array<int, array<string, mixed>> */
     private function categories(): array
     {
-        return ProductCategory::query()
-            ->where('is_active', true)
-            ->orderBy('code')
-            ->orderBy('name')
-            ->get(['id', 'name', 'code'])
-            ->map(fn (ProductCategory $category): array => [
-                'id' => $category->id,
-                'name' => $category->name,
-                'code' => $category->code,
-                'option_label' => $category->option_label,
-            ])
-            ->all();
+        return ProductCategoryOptionResource::collection(ProductCategory::query()->active()->ordered()->get())->resolve();
     }
 }

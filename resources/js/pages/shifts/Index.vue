@@ -44,6 +44,7 @@ type SaleRow = {
 };
 
 const props = defineProps<{
+    z_report: { report_number: string; receipt_text: string } | null;
     date: string;
     shifts: ShiftRow[];
     selected_shift_id: number | null;
@@ -193,6 +194,15 @@ defineOptions({
                         </p>
                     </div>
                 </div>
+            </div>
+        </section>
+
+        <section v-if="z_report" class="app-card overflow-hidden">
+            <div class="app-card-header">
+                <h2 class="font-semibold">Z-Report {{ z_report.report_number }}</h2>
+            </div>
+            <div class="app-card-body overflow-x-auto">
+                <pre class="text-sm leading-relaxed">{{ z_report.receipt_text }}</pre>
             </div>
         </section>
 

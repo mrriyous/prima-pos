@@ -61,6 +61,17 @@ class StoreTimezone
         };
     }
 
+    /** Short Indonesian zone label for printed documents, e.g. `WIB`. */
+    public static function abbreviation(int $offsetMinutes): string
+    {
+        return match ($offsetMinutes) {
+            420 => 'WIB',
+            480 => 'WITA',
+            540 => 'WIT',
+            default => sprintf('UTC%s%02d:%02d', $offsetMinutes < 0 ? '-' : '+', intdiv(abs($offsetMinutes), 60), abs($offsetMinutes) % 60),
+        };
+    }
+
     public static function offsetMinutes(string $timezone): int
     {
         $matched = self::matchClient($timezone);

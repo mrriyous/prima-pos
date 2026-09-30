@@ -6,12 +6,14 @@ use App\Support\TenantContext;
 use App\Traits\AppActivityLog;
 use App\Traits\BelongsToBusiness;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
-/** @property int $id @property string $name @property string $sku @property string|null $barcode @property string $unit @property string $cost_price @property string $average_cost_price @property string $selling_price @property int $stock_quantity @property string $minimum_stock @property int|null $product_category_id @property ProductCategory|null $category @property \Illuminate\Database\Eloquent\Collection<int, ProductUnit> $units @property \Illuminate\Database\Eloquent\Collection<int, InventoryBalance> $inventoryBalances */
+/** @property int $id @property string $name @property string $sku @property string|null $barcode @property string $unit @property string $cost_price @property string $average_cost_price @property string $selling_price @property int $stock_quantity @property string $minimum_stock @property int|null $product_category_id @property ProductCategory|null $category @property ProductUnit|null $defaultSaleUnit @property \Illuminate\Database\Eloquent\Collection<int, ProductUnit> $units @property \Illuminate\Database\Eloquent\Collection<int, InventoryBalance> $inventoryBalances */
 #[Fillable([
     'business_id', 'product_category_id', 'name', 'sku', 'barcode', 'unit', 'cost_price',
     'average_cost_price', 'selling_price', 'stock_quantity', 'minimum_stock', 'is_active',
@@ -84,10 +86,66 @@ class Product extends Model
         return $this->hasMany(ProductUnit::class);
     }
 
+    /** @return HasOne<ProductUnit, $this> */
+    public function defaultSaleUnit(): HasOne
+    {
+        return $this->hasOne(ProductUnit::class)->where('is_default_sale_unit', true);
+    }
+
     /** @return HasMany<ProductBarcode, $this> */
     public function barcodes(): HasMany
     {
         return $this->hasMany(ProductBarcode::class);
+    }
+
+    /** @param  Builder<static>  $query */
+    public function scopeSearch(Builder $query, ?string $term): void
+    {
+        if (blank($term)) {
+            return;
+        }
+
+        $like = '%'.addcslashes($term, '%_\\').'%';
+        $query->where(fn (Builder $inner) => $inner
+            ->where('name', 'like', $like)
+            ->orWhere('sku', 'like', $like)
+            ->orWhere('barcode', 'like', $like)
+            ->orWhereHas('barcodes', fn (Builder $barcodes) => $barcodes->where('barcode', 'like', $like))
+            ->orWhereHas('category', fn (Builder $category) => $category
+                ->where('name', 'like', $like)
+                ->orWhere('code', 'like', $like)));
+    }
+
+    /**
+     * @param  Builder<static>  $query
+     * @param  string|null  $category  Category id, or "none" for uncategorized products.
+     */
+    public function scopeInCategory(Builder $query, ?string $category): void
+    {
+        if ($category === null) {
+            return;
+        }
+        $category === 'none'
+            ? $query->whereNull('product_category_id')
+            : $query->where('product_category_id', (int) $category);
+    }
+
+    public function getMainBarcodeAttribute(): ?string
+    {
+        return $this->defaultSaleUnit?->activeBarcode()?->barcode ?: $this->barcode;
+    }
+
+    public function getSalePriceLabelAttribute(): string
+    {
+        $unit = $this->defaultSaleUnit;
+        $price = $unit?->activeRetailPrice();
+
+        return $unit && $price ? CashierShift::formatRupiah($price->amount).' / '.$unit->name : '—';
+    }
+
+    public function getCategoryLabelAttribute(): string
+    {
+        return $this->category?->name ?: 'Tanpa kategori';
     }
 
     /** @return HasMany<InventoryBalance, $this> */

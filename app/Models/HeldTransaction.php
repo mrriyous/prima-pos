@@ -12,7 +12,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
 #[Fillable([
-    'business_id', 'location_id', 'pos_machine_id', 'cashier_shift_id', 'held_by_user_id', 'recalled_by_user_id',
+    'business_id', 'location_id', 'pos_machine_id', 'cashier_shift_id', 'held_by_user_id', 'recalled_by_user_id', 'client_hold_id',
     'status', 'cart_state', 'item_count', 'total', 'held_at', 'recalled_at',
 ])]
 class HeldTransaction extends Model

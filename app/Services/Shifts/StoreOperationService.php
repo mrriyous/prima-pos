@@ -79,11 +79,22 @@ class StoreOperationService
         );
     }
 
-    /** @param array{type: string, amount: int|float|string, reason: string} $data */
+    /** @param array{type: string, amount: int|float|string, reason: string, client_movement_id?: string, occurred_at?: string} $data */
     public function addMovement(User $user, array $data): CashMovement
     {
         return DB::transaction(function () use ($user, $data): CashMovement {
             $shift = $this->lockOpenShift($user);
+            $clientMovementId = $data['client_movement_id'] ?? null;
+            if ($clientMovementId !== null) {
+                $existing = CashMovement::query()->where('client_movement_id', $clientMovementId)->first();
+                if ($existing) {
+                    if ((int) $existing->cashier_shift_id !== (int) $shift->id) {
+                        throw ValidationException::withMessages(['client_movement_id' => 'Pergerakan kas tidak sesuai dengan Shift ini.']);
+                    }
+
+                    return $existing;
+                }
+            }
             $isCashOut = $data['type'] === CashMovement::TYPE_CASH_OUT;
 
             if ($isCashOut && (float) $data['amount'] > $shift->expected_balance) {
@@ -93,12 +104,13 @@ class StoreOperationService
             }
 
             return CashMovement::create([
+                'client_movement_id' => $clientMovementId,
                 'cashier_shift_id' => $shift->id,
                 'user_id' => $user->id,
                 'type' => $data['type'],
                 'amount' => $data['amount'],
                 'reason' => $data['reason'],
-                'occurred_at' => now(),
+                'occurred_at' => $data['occurred_at'] ?? now(),
             ]);
         });
     }
@@ -145,10 +157,15 @@ class StoreOperationService
         });
     }
 
-    public function closeShift(User $user, float $countedBalance, ?string $notes): CashierShift
+    public function closeShift(User $user, float $countedBalance, ?string $notes, ?string $revision = null, int $width = 32): CashierShift
     {
-        return DB::transaction(function () use ($user, $countedBalance, $notes): CashierShift {
+        return DB::transaction(function () use ($user, $countedBalance, $notes, $revision, $width): CashierShift {
             $shift = $this->lockOpenShift($user);
+            $reports = app(ZReportService::class);
+            $snapshot = $reports->snapshot($shift);
+            if ($revision !== null && ! hash_equals($reports->revision($snapshot), $revision)) {
+                throw ValidationException::withMessages(['report_revision' => 'Data Shift berubah. Tinjau kembali Z-Report sebelum menutup Shift.']);
+            }
             $expected = $shift->expected_balance;
 
             if ((int) round($countedBalance - $expected) !== 0 && blank($notes)) {
@@ -166,6 +183,7 @@ class StoreOperationService
                 'closing_notes' => $notes,
                 'closed_at' => now(),
             ]);
+            $shift->forceFill(['z_report' => $reports->render($snapshot, $countedBalance, $notes, $shift->closed_at->toIso8601String(), $width)])->save();
 
             activity()->performedOn($shift)->causedBy($user)->withProperties([
                 'expected_balance' => $expected,
