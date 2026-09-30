@@ -33,14 +33,24 @@ class ProductCategory extends Model
         $query->orderBy('code')->orderBy('name');
     }
 
+    /** @param  Builder<static>  $query */
+    public function scopeSearch(Builder $query, ?string $term): void
+    {
+        if (blank($term)) {
+            return;
+        }
+
+        $like = '%'.addcslashes($term, '%_\\').'%';
+        $query->where(fn (Builder $inner) => $inner
+            ->where('name', 'like', $like)
+            ->orWhere('code', 'like', $like)
+            ->orWhere('description', 'like', $like)
+            ->orWhereHas('parent', fn (Builder $parent) => $parent->where('name', 'like', $like)));
+    }
+
     public function getOptionLabelAttribute(): string
     {
         return $this->code.' · '.$this->name;
-    }
-
-    public function getParentLabelAttribute(): string
-    {
-        return $this->name.' · '.$this->code;
     }
 
     /** @return HasMany<Product, $this> */

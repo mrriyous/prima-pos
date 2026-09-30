@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Traits\AppActivityLog;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -22,6 +23,20 @@ use Illuminate\Support\Carbon;
  * @property string $net_subtotal
  * @property bool $stock_processed
  * @property Carbon|null $stock_processed_at
+ * @property string $product_name
+ * @property string|null $product_sku
+ * @property string|null $barcode
+ * @property string $unit_name
+ * @property string $unit_price
+ * @property string $subtotal
+ * @property string $discount_amount
+ * @property string|null $discount_percentage
+ * @property string|null $discount_reason
+ * @property string $receipt_discount_amount
+ * @property Collection<int, SaleReturnItem> $returnItems
+ * @property-read float $returned_quantity
+ * @property-read float $returnable_quantity
+ * @property-read float $line_total
  */
 #[Fillable(['sale_id', 'product_id', 'product_unit_id', 'product_name', 'product_sku', 'barcode', 'unit_name', 'unit_conversion', 'unit_price', 'quantity', 'quantity_in_base_unit', 'subtotal', 'gross_subtotal', 'discount_percentage', 'discount_amount', 'manual_discount_amount', 'discount_reason', 'receipt_discount_amount', 'total_discount_amount', 'net_subtotal', 'unit_cost', 'cost_total', 'gross_profit', 'stock_processed', 'stock_processed_at'])]
 class SaleItem extends Model
@@ -49,5 +64,21 @@ class SaleItem extends Model
     public function returnItems(): HasMany
     {
         return $this->hasMany(SaleReturnItem::class);
+    }
+
+    public function getReturnedQuantityAttribute(): float
+    {
+        return (float) $this->returnItems->sum('quantity');
+    }
+
+    public function getReturnableQuantityAttribute(): float
+    {
+        return round((float) $this->quantity - $this->returned_quantity, 4);
+    }
+
+    /** Line total after the item discount, before the share of the receipt discount. */
+    public function getLineTotalAttribute(): float
+    {
+        return (float) $this->subtotal - (float) $this->discount_amount;
     }
 }

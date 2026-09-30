@@ -4,8 +4,10 @@ namespace App\Http\Controllers;
 
 use App\Http\Requests\StoreProductCategoryRequest;
 use App\Http\Requests\UpdateProductCategoryRequest;
+use App\Http\Resources\Paginated;
+use App\Http\Resources\ProductCategoryOptionResource;
+use App\Http\Resources\ProductCategoryResource;
 use App\Models\ProductCategory;
-use App\Models\User;
 use App\Services\Catalog\ProductCategoryService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -23,72 +25,31 @@ class ProductCategoryController extends Controller
             'search' => ['nullable', 'string', 'max:100'],
         ]);
 
-        $query = ProductCategory::query()
+        $paginator = ProductCategory::query()
             ->with('parent:id,name,code')
             ->withCount(['products', 'children'])
-            ->orderBy('name');
-
-        $query->when($filters['search'] ?? null, function ($query, string $search): void {
-            $like = '%'.addcslashes($search, '%_\\').'%';
-            $query->where(function ($inner) use ($like): void {
-                $inner->where('name', 'like', $like)
-                    ->orWhere('code', 'like', $like)
-                    ->orWhere('description', 'like', $like)
-                    ->orWhereHas('parent', fn ($parent) => $parent->where('name', 'like', $like));
-            });
-        });
-
-        $paginator = $query->paginate(15)->withQueryString();
-        $rows = $paginator->getCollection()->map(fn (ProductCategory $category): array => [
-            'id' => $category->id,
-            'name' => $category->name,
-            'code' => $category->code,
-            'parent_id' => $category->parent_id,
-            'parent_name' => $category->parent?->name,
-            'description' => $category->description,
-            'products_count' => $category->products_count,
-            'children_count' => $category->children_count,
-        ]);
+            ->search($filters['search'] ?? null)
+            ->orderBy('name')
+            ->paginate(15)
+            ->withQueryString();
 
         return Inertia::render('product-categories/Index', [
-            'categories' => [
-                'data' => $rows,
-                'links' => $paginator->linkCollection(),
-                'from' => $paginator->firstItem(),
-                'to' => $paginator->lastItem(),
-                'total' => $paginator->total(),
-            ],
+            'categories' => Paginated::make($paginator, ProductCategoryResource::class),
             'filters' => ['search' => $filters['search'] ?? ''],
-            'parentOptions' => ProductCategory::query()
-                ->orderBy('name')
-                ->get(['id', 'name', 'code'])
-                ->map(fn (ProductCategory $category): array => [
-                    'id' => $category->id,
-                    'name' => $category->name,
-                    'code' => $category->code,
-                    'parent_label' => $category->parent_label,
-                ])
-                ->values(),
+            'parentOptions' => ProductCategoryOptionResource::collection(
+                ProductCategory::query()->orderBy('name')->get()
+            )->resolve($request),
         ]);
     }
 
     public function store(StoreProductCategoryRequest $request): JsonResponse|RedirectResponse
     {
-        $actor = $request->user();
-        abort_unless($actor instanceof User, 403);
-        /** @var array{name: string, code: string, parent_id?: int|null, description?: string|null} $data */
-        $data = $request->validated();
-        $category = $this->categories->create($actor, $data);
+        $category = $this->categories->create($request->user(), $request->categoryData());
 
         if ($request->expectsJson()) {
             return response()->json([
                 'message' => 'Kategori berhasil ditambahkan.',
-                'category' => [
-                    'id' => $category->id,
-                    'name' => $category->name,
-                    'code' => $category->code,
-                    'option_label' => $category->option_label,
-                ],
+                'category' => (new ProductCategoryOptionResource($category))->resolve($request),
             ], 201);
         }
 
@@ -99,21 +60,15 @@ class ProductCategoryController extends Controller
 
     public function update(UpdateProductCategoryRequest $request, ProductCategory $productCategory): RedirectResponse
     {
-        $actor = $request->user();
-        abort_unless($actor instanceof User, 403);
-        /** @var array{name: string, code: string, parent_id?: int|null, description?: string|null} $data */
-        $data = $request->validated();
-        $this->categories->update($actor, $productCategory, $data);
+        $this->categories->update($request->user(), $productCategory, $request->categoryData());
         Inertia::flash('toast', ['type' => 'success', 'message' => 'Kategori berhasil diperbarui.']);
 
         return to_route('product-categories.index');
     }
 
-    public function destroy(ProductCategory $productCategory): RedirectResponse
+    public function destroy(Request $request, ProductCategory $productCategory): RedirectResponse
     {
-        $actor = request()->user();
-        abort_unless($actor instanceof User, 403);
-        $this->categories->delete($actor, $productCategory);
+        $this->categories->delete($request->user(), $productCategory);
         Inertia::flash('toast', ['type' => 'success', 'message' => 'Kategori berhasil dihapus.']);
 
         return to_route('product-categories.index');

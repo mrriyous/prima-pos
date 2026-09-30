@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Traits\AppActivityLog;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\SoftDeletes;
@@ -19,6 +20,9 @@ use Illuminate\Database\Eloquent\SoftDeletes;
  * @property float|null $new_stock
  * @property float|null $unit_cost
  * @property string|null $notes
+ * @property Product $product
+ * @property ProductUnit $unit
+ * @property-read Collection<int, ProductUnit> $unit_options
  */
 #[Fillable([
     'stock_receiving_id',
@@ -55,12 +59,18 @@ class StockReceivingItem extends Model
     /** @return BelongsTo<Product, $this> */
     public function product(): BelongsTo
     {
-        return $this->belongsTo(Product::class);
+        return $this->belongsTo(Product::class)->withTrashed();
     }
 
     /** @return BelongsTo<ProductUnit, $this> */
     public function unit(): BelongsTo
     {
-        return $this->belongsTo(ProductUnit::class, 'unit_id');
+        return $this->belongsTo(ProductUnit::class, 'unit_id')->withTrashed();
+    }
+
+    /** @return Collection<int, ProductUnit> */
+    public function getUnitOptionsAttribute(): Collection
+    {
+        return $this->product->units->where('is_active', true)->values();
     }
 }

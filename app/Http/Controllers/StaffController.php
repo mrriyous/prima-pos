@@ -4,7 +4,9 @@ namespace App\Http\Controllers;
 
 use App\Http\Requests\SaveStaffRequest;
 use App\Http\Requests\SwitchActiveLocationRequest;
-use App\Models\CashierShift;
+use App\Http\Resources\LocationOptionResource;
+use App\Http\Resources\Paginated;
+use App\Http\Resources\StaffResource;
 use App\Models\Location;
 use App\Models\User;
 use App\Services\Staff\StaffService;
@@ -26,74 +28,23 @@ class StaffController extends Controller
             'status' => ['nullable', 'in:active,inactive'],
         ]);
 
-        $query = User::query()
+        $paginator = User::query()
             ->with('locations:locations.id,locations.name')
-            ->withCount(['cashierShifts as open_shifts_count' => fn ($query) => $query->where('status', CashierShift::STATUS_OPEN)])
-            ->orderByRaw("case role when 'admin' then 1 when 'manager' then 2 else 3 end")
-            ->orderBy('name');
-
-        $query->when($filters['search'] ?? null, function ($query, string $search): void {
-            $like = '%'.addcslashes($search, '%_\\').'%';
-            $query->where(function ($inner) use ($like): void {
-                $inner->where('name', 'like', $like)
-                    ->orWhere('username', 'like', $like)
-                    ->orWhere('email', 'like', $like);
-            });
-        });
-        $query->when($filters['role'] ?? null, fn ($query, string $role) => $query->where('role', $role));
-        $query->when(
-            ($filters['status'] ?? null) === 'active',
-            fn ($query) => $query->where('is_active', true),
-        );
-        $query->when(
-            ($filters['status'] ?? null) === 'inactive',
-            fn ($query) => $query->where('is_active', false),
-        );
-
-        $paginator = $query->paginate(15)->withQueryString();
-        $viewer = $request->user();
-        $rows = $paginator->getCollection()->map(fn (User $user): array => [
-            'id' => $user->id,
-            'name' => $user->name,
-            'username' => $user->username,
-            'email' => $user->email,
-            'phone' => $user->phone,
-            'date_of_birth' => $user->date_of_birth?->format('Y-m-d'),
-            'gender' => $user->gender,
-            'address' => $user->address,
-            'city' => $user->city,
-            'post_code' => $user->post_code,
-            'avatar_url' => $user->avatar_url,
-            'initials' => $user->initials,
-            'role' => $user->role,
-            'role_label' => $user->role_label,
-            'assigned_to_all_locations' => $user->coversAllLocations(),
-            'location_ids' => $user->coversAllLocations() ? [] : $user->locations->pluck('id')->all(),
-            'location_names' => $user->coversAllLocations() ? [] : $user->locations->pluck('name')->all(),
-            'is_active' => $user->is_active,
-            'status_label' => $user->status_label,
-            'has_open_shift' => $user->open_shifts_count > 0,
-            'joined_at' => $user->formatLocalTime('created_at', 'd M Y'),
-            'is_current_user' => $viewer instanceof User && $user->is($viewer),
-        ]);
+            ->withOpenShiftCount()
+            ->search($filters['search'] ?? null)
+            ->withRole($filters['role'] ?? null)
+            ->withStatus($filters['status'] ?? null)
+            ->orderByRole()
+            ->paginate(15)
+            ->withQueryString();
 
         return Inertia::render('team/Index', [
-            'staff' => [
-                'data' => $rows,
-                'links' => $paginator->linkCollection(),
-                'from' => $paginator->firstItem(),
-                'to' => $paginator->lastItem(),
-                'total' => $paginator->total(),
-            ],
+            'staff' => Paginated::make($paginator, StaffResource::class),
             'filters' => $filters,
             'roleSummaries' => Access::roleSummaries(),
-            'locations' => Location::query()->where('is_active', true)->orderBy('name')->get()
-                ->map(fn (Location $location): array => [
-                    'id' => $location->id,
-                    'name' => $location->name,
-                    'code' => $location->code,
-                    'address_line' => $location->address_line,
-                ]),
+            'locations' => LocationOptionResource::collection(
+                Location::query()->active()->orderBy('name')->get()
+            )->resolve($request),
             'phoneCountries' => config('countries'),
         ]);
     }
@@ -114,11 +65,9 @@ class StaffController extends Controller
         return to_route('team.index');
     }
 
-    public function destroy(User $user): RedirectResponse
+    public function destroy(Request $request, User $user): RedirectResponse
     {
-        $actor = request()->user();
-        abort_unless($actor instanceof User, 403);
-        $this->staff->delete($actor, $user);
+        $this->staff->delete($request->user(), $user);
         Inertia::flash('toast', ['type' => 'success', 'message' => 'Akun staf berhasil dihapus.']);
 
         return to_route('team.index');

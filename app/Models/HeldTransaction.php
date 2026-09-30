@@ -10,7 +10,17 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Carbon;
 
+/**
+ * @property int $id
+ * @property string $status
+ * @property int $item_count
+ * @property string $total
+ * @property array<string, mixed>|null $cart_state
+ * @property Carbon|null $held_at
+ * @property User|null $heldBy
+ */
 #[Fillable([
     'business_id', 'location_id', 'pos_machine_id', 'cashier_shift_id', 'held_by_user_id', 'recalled_by_user_id', 'client_hold_id',
     'status', 'cart_state', 'item_count', 'total', 'held_at', 'recalled_at',
@@ -31,6 +41,39 @@ class HeldTransaction extends Model
             'held_at' => 'datetime',
             'recalled_at' => 'datetime',
         ];
+    }
+
+    /**
+     * Up to three product names from the held cart, for the recall list.
+     *
+     * @return array<int, string>
+     */
+    public function getItemNamesAttribute(): array
+    {
+        $items = $this->cart_state['items'] ?? [];
+        if (! is_array($items)) {
+            return [];
+        }
+
+        return collect($items)
+            ->map(function (mixed $item): ?string {
+                if (! is_array($item)) {
+                    return null;
+                }
+                $product = $item['product'] ?? null;
+                if (is_array($product) && filled($product['name'] ?? null)) {
+                    return trim((string) $product['name']);
+                }
+                if (filled($item['name'] ?? null)) {
+                    return trim((string) $item['name']);
+                }
+
+                return null;
+            })
+            ->filter()
+            ->take(3)
+            ->values()
+            ->all();
     }
 
     /** @return BelongsTo<PosMachine, $this> */

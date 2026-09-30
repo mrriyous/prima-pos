@@ -131,6 +131,14 @@ class ReceiptTemplateService
             ->all();
     }
 
+    /** The resolved footer lines joined for printers that take plain text; null when empty. */
+    public function footerText(Location $location): ?string
+    {
+        $footer = collect($this->resolve($location)['footer'])->pluck('text')->implode("\n");
+
+        return trim($footer) === '' ? null : $footer;
+    }
+
     /**
      * A line whose variables resolve to an empty value is dropped, so "Telp: {telepon}" disappears
      * for an outlet without a phone. A line left intentionally blank stays as spacing.

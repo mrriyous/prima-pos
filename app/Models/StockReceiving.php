@@ -5,7 +5,9 @@ namespace App\Models;
 use App\Traits\AppActivityLog;
 use App\Traits\BelongsToBusiness;
 use App\Traits\BelongsToLocation;
+use App\Traits\HasTimezoneConversion;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -26,6 +28,16 @@ use Illuminate\Support\Carbon;
  * @property int|null $completed_by
  * @property int $created_by
  * @property Collection<int, StockReceivingItem> $items
+ * @property Collection<int, InventoryTransaction> $inventoryTransactions
+ * @property User $creator
+ * @property User|null $completedBy
+ * @property Location $location
+ * @property int $items_count
+ * @property-read string $status_label
+ * @property-read string $reason_label
+ * @property-read string $received_at_date
+ * @property-read string $received_at_label
+ * @property-read string|null $completed_at_label
  */
 #[Fillable([
     'number',
@@ -42,7 +54,7 @@ use Illuminate\Support\Carbon;
 ])]
 class StockReceiving extends Model
 {
-    use AppActivityLog, BelongsToBusiness, BelongsToLocation, SoftDeletes;
+    use AppActivityLog, BelongsToBusiness, BelongsToLocation, HasTimezoneConversion, SoftDeletes;
 
     public const STATUS_DRAFT = 'draft';
 
@@ -95,6 +107,12 @@ class StockReceiving extends Model
         };
     }
 
+    /** @return list<array{value: string, label: string}> */
+    public static function reasonOptions(): array
+    {
+        return array_map(fn (string $reason): array => ['value' => $reason, 'label' => self::reasonLabel($reason)], self::reasons());
+    }
+
     public function getStatusLabelAttribute(): string
     {
         return self::statusLabel($this->status);
@@ -103,6 +121,49 @@ class StockReceiving extends Model
     public function getReasonLabelAttribute(): string
     {
         return self::reasonLabel((string) $this->reason);
+    }
+
+    public function getReceivedAtDateAttribute(): string
+    {
+        return (string) $this->getLocalTime('received_at', format: 'Y-m-d');
+    }
+
+    public function getReceivedAtLabelAttribute(): string
+    {
+        return (string) $this->getLocalTime('received_at', format: 'd/m/Y');
+    }
+
+    public function getCompletedAtLabelAttribute(): ?string
+    {
+        return $this->getLocalTime('completed_at', format: 'd/m/Y H:i');
+    }
+
+    /** @param  Builder<static>  $query */
+    public function scopeSearch(Builder $query, ?string $term): void
+    {
+        if (blank($term)) {
+            return;
+        }
+
+        $like = '%'.addcslashes($term, '%_\\').'%';
+        $query->where(fn (Builder $inner) => $inner
+            ->where('number', 'like', $like)
+            ->orWhere('notes', 'like', $like)
+            ->orWhereHas('creator', fn (Builder $user) => $user->where('name', 'like', $like))
+            ->orWhereHas('items.product', fn (Builder $product) => $product
+                ->where('name', 'like', $like)
+                ->orWhere('sku', 'like', $like)));
+    }
+
+    /**
+     * @param  Builder<static>  $query
+     * @param  string|null  $status  A status, or "all"/null for every status.
+     */
+    public function scopeWithStatus(Builder $query, ?string $status): void
+    {
+        if (in_array($status, [self::STATUS_DRAFT, self::STATUS_COMPLETED], true)) {
+            $query->where('status', $status);
+        }
     }
 
     protected function casts(): array
@@ -123,16 +184,22 @@ class StockReceiving extends Model
         return $this->status === self::STATUS_COMPLETED;
     }
 
+    /** @return BelongsTo<Location, $this> */
+    public function location(): BelongsTo
+    {
+        return $this->belongsTo(Location::class)->withTrashed();
+    }
+
     /** @return BelongsTo<User, $this> */
     public function creator(): BelongsTo
     {
-        return $this->belongsTo(User::class, 'created_by');
+        return $this->belongsTo(User::class, 'created_by')->withTrashed();
     }
 
     /** @return BelongsTo<User, $this> */
     public function completedBy(): BelongsTo
     {
-        return $this->belongsTo(User::class, 'completed_by');
+        return $this->belongsTo(User::class, 'completed_by')->withTrashed();
     }
 
     /** @return HasMany<StockReceivingItem, $this> */

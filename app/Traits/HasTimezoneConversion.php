@@ -4,6 +4,7 @@ namespace App\Traits;
 
 use App\Facades\Timezone;
 use Carbon\Carbon;
+use Illuminate\Database\Eloquent\Builder;
 
 trait HasTimezoneConversion
 {
@@ -30,6 +31,21 @@ trait HasTimezoneConversion
     {
         return $this->timezoneOffsetForConversion()
             ?? Timezone::getCurrentBusinessTimeoffset();
+    }
+
+    /**
+     * Limit a UTC column to local calendar days (inclusive, yyyy-mm-dd).
+     *
+     * @param  Builder<static>  $query
+     */
+    public function scopeLocalDateBetween(Builder $query, string $column, ?string $from, ?string $to): void
+    {
+        if (filled($from)) {
+            $query->where($column, '>=', Timezone::localDayToUtcRange($from)[0]);
+        }
+        if (filled($to)) {
+            $query->where($column, '<=', Timezone::localDayToUtcRange($to)[1]);
+        }
     }
 
     /**

@@ -7,15 +7,19 @@ use App\Traits\BelongsToBusiness;
 use App\Traits\BelongsToLocation;
 use App\Traits\HasTimezoneConversion;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Carbon;
 
 /**
  * @property int $id
+ * @property int|null $business_id
+ * @property int|null $location_id
  * @property string $invoice_number
  * @property string|null $cashier_username
  * @property string|null $location_code
@@ -33,6 +37,17 @@ use Illuminate\Support\Carbon;
  * @property User $cashier
  * @property CashierShift $shift
  * @property Collection<int, SalePayment> $payments
+ * @property Collection<int, SaleItem> $items
+ * @property Collection<int, SaleReturn> $returns
+ * @property Location|null $location
+ * @property SaleReceipt|null $firstReceipt
+ * @property int $cashier_shift_id
+ * @property string $item_discount_amount
+ * @property string $receipt_discount_amount
+ * @property string|null $receipt_discount_percentage
+ * @property-read float $net_total
+ * @property-read bool $has_returnable_items
+ * @property-read bool $is_voidable
  */
 #[Fillable([
     'business_id', 'location_id', 'location_code', 'invoice_number', 'idempotency_key', 'checkout_fingerprint', 'cashier_shift_id',
@@ -57,6 +72,11 @@ class Sale extends Model
 
     public const PAYMENT_TRANSFER = 'transfer';
 
+    protected $appends = [
+        'local_date_formatted',
+        'local_time_formatted',
+    ];
+
     protected function casts(): array
     {
         return [
@@ -70,6 +90,16 @@ class Sale extends Model
             'completed_at' => 'datetime',
             'local_date' => 'date',
         ];
+    }
+
+    public function getLocalDateFormattedAttribute(): string
+    {
+        return Carbon::parse($this->local_date)->format('d M Y');
+    }
+
+    public function getLocalTimeFormattedAttribute(): string
+    {
+        return Carbon::parse('2000-01-01 '.$this->local_time)->format('H:i');
     }
 
     /** @return HasMany<SalePayment, $this> */
@@ -96,6 +126,16 @@ class Sale extends Model
         return $this->hasMany(SaleReceipt::class);
     }
 
+    /**
+     * The receipt text printed at checkout.
+     *
+     * @return HasOne<SaleReceipt, $this>
+     */
+    public function firstReceipt(): HasOne
+    {
+        return $this->hasOne(SaleReceipt::class)->oldestOfMany();
+    }
+
     /** @return BelongsTo<User, $this> */
     public function cashier(): BelongsTo
     {
@@ -106,6 +146,118 @@ class Sale extends Model
     public function returns(): HasMany
     {
         return $this->hasMany(SaleReturn::class);
+    }
+
+    /** @param  Builder<static>  $query */
+    public function scopeSearch(Builder $query, ?string $term): void
+    {
+        if (blank($term)) {
+            return;
+        }
+
+        $like = '%'.addcslashes($term, '%_\\').'%';
+        $query->where(fn (Builder $inner) => $inner
+            ->where('invoice_number', 'like', $like)
+            ->orWhereHas('items', fn (Builder $items) => $items
+                ->where('product_name', 'like', $like)
+                ->orWhere('barcode', 'like', $like)));
+    }
+
+    /** @param  Builder<static>  $query */
+    public function scopePaidWith(Builder $query, ?string $methodCode): void
+    {
+        if (filled($methodCode)) {
+            $query->whereHas('payments', fn (Builder $payments) => $payments->where('method_code', $methodCode));
+        }
+    }
+
+    /** @param  Builder<static>  $query */
+    public function scopeAtLocation(Builder $query, ?int $locationId): void
+    {
+        if ($locationId !== null) {
+            $query->where('location_id', $locationId);
+        }
+    }
+
+    /** @param  Builder<static>  $query */
+    public function scopeOnMachine(Builder $query, ?int $machineId): void
+    {
+        if ($machineId !== null) {
+            $query->whereIn('cashier_shift_id', CashierShift::query()->withTrashed()->where('pos_machine_id', $machineId)->select('id'));
+        }
+    }
+
+    /**
+     * What a sales history row shows. Deleted shifts and machines still name where a past sale was rung up.
+     *
+     * @param  Builder<static>  $query
+     */
+    public function scopeWithHistoryDetails(Builder $query): void
+    {
+        $query->with([
+            'cashier',
+            'location:id,name',
+            'payments',
+            'shift' => fn ($shift) => $shift->withTrashed(),
+            'shift.posMachine' => fn ($machine) => $machine->withTrashed(),
+        ])->withCount('items');
+    }
+
+    /**
+     * An empty set of shifts matches no sales.
+     *
+     * @param  Builder<static>  $query
+     * @param  Collection<int, CashierShift>  $shifts
+     */
+    public function scopeInShifts(Builder $query, Collection $shifts): void
+    {
+        $query->whereIn('cashier_shift_id', $shifts->modelKeys());
+    }
+
+    /** @param  Builder<static>  $query */
+    public function scopeInvoiceContains(Builder $query, ?string $text): void
+    {
+        $text = trim((string) $text);
+        if ($text !== '') {
+            $query->where('invoice_number', 'like', '%'.addcslashes($text, '%_\\').'%');
+        }
+    }
+
+    /** The highest numeric suffix already used after the machine's offline invoice prefix. */
+    public static function lastSequenceForPrefix(int $machineId, string $prefix): int
+    {
+        return (int) self::query()
+            ->onMachine($machineId)
+            ->where('invoice_number', 'like', addcslashes($prefix, '%_\\').'%')
+            ->pluck('invoice_number')
+            ->map(fn (string $number): string => substr($number, strlen($prefix)))
+            ->filter(fn (string $suffix): bool => $suffix !== '' && ctype_digit($suffix))
+            ->map(fn (string $suffix): int => (int) $suffix)
+            ->max();
+    }
+
+    /** @param  Builder<static>  $query */
+    public function scopeNotVoided(Builder $query): void
+    {
+        $query->where('status', '!=', self::STATUS_VOIDED);
+    }
+
+    /** What the store kept after refunds. */
+    public function getNetTotalAttribute(): float
+    {
+        return (float) $this->total - (float) $this->refunded_amount;
+    }
+
+    public function getHasReturnableItemsAttribute(): bool
+    {
+        return $this->status !== self::STATUS_VOIDED
+            && $this->items->contains(fn (SaleItem $item): bool => $item->returnable_quantity > 0);
+    }
+
+    /** A void reverses the whole sale, so it is only allowed while the sale's own shift is still open. */
+    public function getIsVoidableAttribute(): bool
+    {
+        return $this->status === self::STATUS_COMPLETED && $this->shift->status === CashierShift::STATUS_OPEN;
     }
 
     public function presentedLocalTime(string $format = 'd M Y, H:i'): ?string

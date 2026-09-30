@@ -8,12 +8,15 @@ use App\Traits\BelongsToLocation;
 use App\Traits\HasTimezoneConversion;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Carbon;
+use Illuminate\Validation\ValidationException;
 
 /**
  * @property int $id
@@ -33,6 +36,7 @@ use Illuminate\Support\Carbon;
  * @property Business|null $business
  * @property Location|null $location
  * @property Collection<int, User> $users
+ * @property CashierShift|null $openShift
  * @property-read string $access_summary
  * @property-read bool $has_device_token
  * @property-read string $device_token_label
@@ -63,10 +67,49 @@ class PosMachine extends Model
         return $this->hasMany(CashierShift::class);
     }
 
+    /** @return HasOne<CashierShift, $this> */
+    public function openShift(): HasOne
+    {
+        return $this->hasOne(CashierShift::class)->where('status', CashierShift::STATUS_OPEN);
+    }
+
     /** @return BelongsToMany<User, $this> */
     public function users(): BelongsToMany
     {
         return $this->belongsToMany(User::class)->withTimestamps();
+    }
+
+    /** @param  Builder<static>  $query */
+    public function scopeSearch(Builder $query, ?string $term): void
+    {
+        if (blank($term)) {
+            return;
+        }
+
+        $like = '%'.addcslashes($term, '%_\\').'%';
+        $query->where(fn (Builder $inner) => $inner->where('name', 'like', $like)->orWhere('code', 'like', $like));
+    }
+
+    /** @param  Builder<static>  $query */
+    public function scopeAtLocation(Builder $query, ?int $locationId): void
+    {
+        if ($locationId !== null) {
+            $query->where('location_id', $locationId);
+        }
+    }
+
+    /**
+     * @param  Builder<static>  $query
+     * @param  array<int, int>  $locationIds
+     */
+    public function scopeAtLocations(Builder $query, array $locationIds): void
+    {
+        $query->whereIn('location_id', $locationIds);
+    }
+
+    public function getOptionLabelAttribute(): string
+    {
+        return "{$this->name} · {$this->code}";
     }
 
     public function getAccessSummaryAttribute(): string
@@ -119,5 +162,34 @@ class PosMachine extends Model
         }
 
         return $this->users()->whereKey($user->id)->exists();
+    }
+
+    /** The store this machine sells for; the cashier app cannot run without one. */
+    public function assignedLocation(): Location
+    {
+        if (! $this->location instanceof Location) {
+            throw ValidationException::withMessages([
+                'pos_machine' => 'Mesin POS belum terikat ke lokasi.',
+            ]);
+        }
+
+        return $this->location;
+    }
+
+    /**
+     * Offline receipts are numbered STORE + MACHINE + yymmdd + sequence, so two
+     * machines never issue the same number while disconnected.
+     */
+    public function invoicePrefix(string $localDate): string
+    {
+        $store = preg_replace('/[^A-Za-z0-9]/', '', strtoupper(trim($this->assignedLocation()->code))) ?? '';
+        $machine = preg_replace('/[^A-Za-z0-9]/', '', strtoupper(trim($this->code))) ?? '';
+        if ($store === '' || $machine === '') {
+            throw ValidationException::withMessages([
+                'invoice_number' => 'Kode lokasi atau mesin POS tidak dapat dipakai untuk nomor struk.',
+            ]);
+        }
+
+        return $store.$machine.Carbon::createFromFormat('Y-m-d', $localDate)->format('ymd');
     }
 }

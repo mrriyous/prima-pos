@@ -6,10 +6,18 @@ use App\Models\Business;
 use App\Models\SubscriptionPurchase;
 use App\Models\SubscriptionPurchasePayment;
 use App\Models\User;
+use Illuminate\Support\Facades\DB;
 
 class MayarPaymentService
 {
     public function __construct(private readonly MayarClient $client) {}
+
+    /** The purchase's open checkout link, or a new one when none is still valid. */
+    public function checkoutLink(SubscriptionPurchase $purchase, User $user, Business $business): string
+    {
+        return DB::transaction(fn (): string => $purchase->reusablePayment->mayar_link
+            ?? $this->createLink($purchase, $user, $business));
+    }
 
     public function createLink(SubscriptionPurchase $purchase, User $user, Business $business): string
     {

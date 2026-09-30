@@ -215,27 +215,25 @@ async function revokeDeviceToken(machine: PosMachineFormValue): Promise<void> {
             </Button>
         </div>
 
-        <section class="app-card p-5">
+        <section class="app-card overflow-hidden">
             <form
-                class="grid gap-4 md:grid-cols-[minmax(220px,1fr)_220px_auto] md:items-end"
+                class="app-card-header grid gap-3 md:grid-cols-[minmax(220px,1fr)_220px_auto]"
                 @submit.prevent="applyFilters"
             >
-                <div class="app-form-field">
-                    <Label for="machine-search">Cari</Label>
-                    <div class="relative">
-                        <Search
-                            class="text-muted-foreground absolute top-1/2 left-4 size-4 -translate-y-1/2"
-                        />
-                        <Input
-                            id="machine-search"
-                            v-model="filters.search"
-                            class="pl-10"
-                            placeholder="Nama atau nomor mesin"
-                        />
-                    </div>
+                <div class="relative">
+                    <Label for="machine-search" class="sr-only">Cari</Label>
+                    <Search
+                        class="text-muted-foreground absolute top-1/2 left-4 size-4 -translate-y-1/2"
+                    />
+                    <Input
+                        id="machine-search"
+                        v-model="filters.search"
+                        class="pl-10"
+                        placeholder="Nama atau nomor mesin"
+                    />
                 </div>
-                <div class="app-form-field">
-                    <Label for="machine-location-filter">Lokasi</Label>
+                <div>
+                    <Label for="machine-location-filter" class="sr-only">Lokasi</Label>
                     <CustomSelect
                         id="machine-location-filter"
                         v-model="filters.location"
@@ -253,21 +251,6 @@ async function revokeDeviceToken(machine: PosMachineFormValue): Promise<void> {
                     >
                 </div>
             </form>
-        </section>
-
-        <section class="app-card overflow-hidden">
-            <div
-                class="app-card-header flex items-center justify-between gap-4"
-            >
-                <div>
-                    <h2 class="font-semibold">Daftar mesin</h2>
-                    <p class="text-muted-foreground mt-1 text-sm">
-                        {{ machines.total }} mesin · batas paket
-                        {{ max_active_pos_machines }}
-                    </p>
-                </div>
-                <Monitor class="text-primary size-5" />
-            </div>
             <div class="overflow-x-auto">
                 <table class="w-full min-w-240 text-sm">
                     <thead class="bg-muted/50 text-muted-foreground">
@@ -412,14 +395,15 @@ async function revokeDeviceToken(machine: PosMachineFormValue): Promise<void> {
                 </table>
             </div>
             <div
-                v-if="machines.links.length > 3"
-                class="flex items-center justify-between border-t px-5 py-4"
+                v-if="machines.total"
+                class="flex items-center justify-between border-t px-5 py-3"
             >
                 <p class="text-muted-foreground text-sm">
                     Menampilkan {{ machines.from }}–{{ machines.to }} dari
-                    {{ machines.total }}
+                    {{ machines.total }} mesin · batas paket
+                    {{ max_active_pos_machines }}
                 </p>
-                <div class="flex gap-1">
+                <div v-if="machines.links.length > 3" class="flex gap-1">
                     <Button
                         v-for="link in machines.links"
                         :key="link.label"

@@ -58,7 +58,6 @@ class DisplayAttributeTest extends TestCase
         $this->assertSame('Referensi (wajib)', $method->field_summary);
         $this->assertSame('Nonaktif', $method->status_label);
         $this->assertSame('MKN · Makanan', $category->option_label);
-        $this->assertSame('Makanan · MKN', $category->parent_label);
         $this->assertSame('Trial', $subscription->status_label);
         $this->assertSame('tahun', $subscription->billing_cycle_period);
         $this->assertSame('Tambah 2 Mesin POS · Bulanan', $purchase->description);

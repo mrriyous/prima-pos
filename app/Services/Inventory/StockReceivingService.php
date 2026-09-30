@@ -92,8 +92,13 @@ class StockReceivingService
             $location = $this->inventory->defaultLocation();
 
             foreach ($items as $item) {
+                if ($item->product->trashed()) {
+                    throw ValidationException::withMessages([
+                        'items' => $item->product->name.' sudah dihapus. Hapus dari daftar penerimaan.',
+                    ]);
+                }
                 $unit = $item->unit;
-                if (! $unit instanceof ProductUnit || ! $unit->is_active) {
+                if ($unit->trashed() || ! $unit->is_active) {
                     throw ValidationException::withMessages([
                         'items' => 'Salah satu satuan produk tidak tersedia.',
                     ]);

@@ -160,34 +160,32 @@ async function deleteStaff(staff: StaffFormValue): Promise<void> {
             >
         </header>
 
-        <section class="app-card p-5">
+        <section class="app-card overflow-hidden">
             <form
-                class="grid gap-4 md:grid-cols-[minmax(220px,1fr)_160px_160px_auto] md:items-end"
+                class="app-card-header grid gap-3 md:grid-cols-[minmax(220px,1fr)_160px_160px_auto]"
                 @submit.prevent="applyFilters"
             >
-                <div class="app-form-field">
-                    <Label for="staff-search">Cari</Label>
-                    <div class="relative">
-                        <Search
-                            class="text-muted-foreground absolute top-1/2 left-4 size-4 -translate-y-1/2"
-                        /><Input
-                            id="staff-search"
-                            v-model="filters.search"
-                            class="pl-10"
-                            placeholder="Nama, username, atau email"
-                        />
-                    </div>
+                <div class="relative">
+                    <Label for="staff-search" class="sr-only">Cari</Label>
+                    <Search
+                        class="text-muted-foreground absolute top-1/2 left-4 size-4 -translate-y-1/2"
+                    /><Input
+                        id="staff-search"
+                        v-model="filters.search"
+                        class="pl-10"
+                        placeholder="Nama, username, atau email"
+                    />
                 </div>
-                <div class="app-form-field">
-                    <Label for="role-filter">Peran</Label>
+                <div>
+                    <Label for="role-filter" class="sr-only">Peran</Label>
                     <CustomSelect
                         id="role-filter"
                         v-model="filters.role"
                         :options="roleFilterOptions"
                     />
                 </div>
-                <div class="app-form-field">
-                    <Label for="status-filter">Status</Label>
+                <div>
+                    <Label for="status-filter" class="sr-only">Status</Label>
                     <CustomSelect
                         id="status-filter"
                         v-model="filters.status"
@@ -205,15 +203,6 @@ async function deleteStaff(staff: StaffFormValue): Promise<void> {
                     >
                 </div>
             </form>
-        </section>
-
-        <section class="app-card overflow-hidden">
-            <div class="app-card-header">
-                <h2 class="font-semibold">Staf</h2>
-                <p class="text-muted-foreground mt-1 text-sm">
-                    {{ staff.total }} akun
-                </p>
-            </div>
             <div class="overflow-x-auto">
                 <table class="w-full min-w-[720px] text-sm">
                     <thead class="bg-muted/50 text-muted-foreground">
@@ -334,14 +323,14 @@ async function deleteStaff(staff: StaffFormValue): Promise<void> {
                 </table>
             </div>
             <div
-                v-if="staff.links.length > 3"
-                class="flex items-center justify-between border-t px-5 py-4"
+                v-if="staff.total"
+                class="flex items-center justify-between border-t px-5 py-3"
             >
                 <p class="text-muted-foreground text-sm">
                     Menampilkan {{ staff.from }}–{{ staff.to }} dari
-                    {{ staff.total }}
+                    {{ staff.total }} akun
                 </p>
-                <div class="flex gap-1">
+                <div v-if="staff.links.length > 3" class="flex gap-1">
                     <Button
                         v-for="link in staff.links"
                         :key="link.label"

@@ -232,6 +232,28 @@ class StaffManagementTest extends TestCase
                 ->where('staff.data.0.role', User::ROLE_ADMIN));
     }
 
+    public function test_staff_list_filters_by_status_and_flags_open_shifts_and_the_viewer(): void
+    {
+        $admin = User::factory()->admin()->create(['name' => 'Pemilik Toko']);
+        $onShift = User::factory()->create(['name' => 'Kasir Aktif']);
+        User::factory()->create(['name' => 'Kasir Lama', 'is_active' => false]);
+        $this->openShiftFor($onShift);
+
+        $this->actingAs($admin)->get(route('team.index', ['status' => 'inactive']))
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('staff.total', 1)
+                ->where('staff.data.0.name', 'Kasir Lama'));
+        $this->actingAs($admin)->get(route('team.index', ['status' => 'active']))
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('staff.total', 2)
+                ->where('staff.data.0.name', 'Pemilik Toko')
+                ->where('staff.data.0.is_current_user', true)
+                ->where('staff.data.0.has_open_shift', false)
+                ->where('staff.data.1.name', 'Kasir Aktif')
+                ->where('staff.data.1.is_current_user', false)
+                ->where('staff.data.1.has_open_shift', true));
+    }
+
     public function test_admin_can_change_staff_password_from_the_staff_form(): void
     {
         $admin = User::factory()->admin()->create();

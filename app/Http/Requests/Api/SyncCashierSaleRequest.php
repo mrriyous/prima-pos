@@ -2,8 +2,13 @@
 
 namespace App\Http\Requests\Api;
 
+use App\Models\CashierShift;
+use App\Models\PosMachine;
+use App\Models\User;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
+use Ramsey\Uuid\Uuid;
 
 class SyncCashierSaleRequest extends FormRequest
 {
@@ -138,15 +143,74 @@ class SyncCashierSaleRequest extends FormRequest
     }
 
     /**
+     * The shift and cashier that rang up the receipt. The cashier may have been
+     * deleted since, because offline receipts can sync days later.
+     *
+     * @return array{0: CashierShift, 1: User}
+     *
+     * @throws ValidationException
+     */
+    public function origin(PosMachine $machine): array
+    {
+        $cashierId = (int) $this->validated('cashier_id');
+        $shift = CashierShift::query()
+            ->whereKey((int) $this->validated('shift_id'))
+            ->where('user_id', $cashierId)
+            ->onMachine($machine->id)
+            ->first();
+        $cashier = User::withoutGlobalScopes()->withTrashed()->find($cashierId);
+        if (! $shift || ! $cashier) {
+            throw ValidationException::withMessages([
+                'shift_id' => 'Asal Shift transaksi tidak sesuai dengan perangkat ini.',
+            ]);
+        }
+
+        return [$shift, $cashier];
+    }
+
+    /** Stable per device receipt, so a retried upload never creates a second sale. */
+    public function idempotencyKey(): string
+    {
+        return Uuid::uuid5(Uuid::NAMESPACE_URL, 'prima-pos:'.$this->validated('client_receipt_id'))->toString();
+    }
+
+    /**
+     * Cart lines in the shape SaleCheckoutService expects, for receipts queued
+     * by app versions predating the immutable offline snapshot contract.
+     *
+     * @return array<int, array{product_id: int, product_unit_id: int, barcode: string|null, quantity: int, discount: float|int, discount_percentage: float|null, discount_reason: string|null}>
+     */
+    public function checkoutItems(): array
+    {
+        return collect($this->saleData()['items'])->map(function (array $item): array {
+            $isPercent = $item['discount_mode'] === 'percent';
+
+            return [
+                'product_id' => $item['product_id'],
+                'product_unit_id' => $item['product_unit_id'],
+                'barcode' => $item['barcode'],
+                'quantity' => $item['quantity'],
+                'discount' => $isPercent ? 0 : $item['discount_value'],
+                'discount_percentage' => $isPercent ? $item['discount_value'] : null,
+                'discount_reason' => $item['discount_reason'],
+            ];
+        })->all();
+    }
+
+    /**
      * @return array{
      *   client_receipt_id: string,
      *   invoice_number: string|null,
      *   shift_id: int,
      *   cashier_id: int,
      *   occurred_at: string,
-     *   items: list<array{product_id: int, product_unit_id: int, barcode: string|null, quantity: int, discount_mode: string, discount_value: float, discount_reason: string|null}>,
+     *   receipt_text: string|null,
+     *   local_date: string|null,
+     *   local_time: string|null,
+     *   items: list<array{product_id: int, product_unit_id: int, product_name: string|null, sku: string|null, unit: string|null, barcode: string|null, unit_price: float|null, quantity: int, unit_conversion: float|null, quantity_in_base_unit: float|null, gross_subtotal: float|null, discount_mode: string, discount_value: float, discount_amount: float|null, discount_reason: string|null, receipt_discount_amount: float|null, total_discount_amount: float|null, net_subtotal: float|null}>,
      *   discount: array{mode: string, value: float, reason: string|null},
-     *   payments: list<array{method: string, reference: string|null, fields: array<string, string>, amount_received: float}>
+     *   payments: list<array{method: string, name: string|null, affects_cash_drawer: bool|null, reference: string|null, fields: array<string, string>, field_snapshot: array<int, mixed>|null, amount: float|null, amount_received: float, change: float|null}>,
+     *   snapshot: array{subtotal: float, item_discount: float, receipt_discount: float, total: float}|null
      * }
      */
     public function saleData(): array

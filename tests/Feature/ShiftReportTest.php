@@ -8,12 +8,13 @@ use App\Models\Product;
 use App\Models\Sale;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia as Assert;
+use Tests\Concerns\OperatesCashierShifts;
 use Tests\TestCase;
 
 class ShiftReportTest extends TestCase
 {
+    use OperatesCashierShifts;
     use RefreshDatabase;
 
     public function test_saved_z_report_is_only_exposed_to_admins(): void
@@ -55,14 +56,7 @@ class ShiftReportTest extends TestCase
             'minimum_stock' => 2,
             'is_active' => true,
         ]);
-        $this->actingAs($cashier)->postJson(route('store-operations.open'), ['opening_balance' => 150000])->assertOk();
-        $this->actingAs($cashier)->postJson(route('pos.checkout'), [
-            'idempotency_key' => (string) Str::uuid(),
-            'items' => [['product_id' => $product->id, 'product_unit_id' => $product->units()->value('id'), 'quantity' => 1]],
-            'discount' => 0,
-            'payment_method' => Sale::PAYMENT_CASH,
-            'amount_received' => 10000,
-        ])->assertOk();
+        $this->checkout($this->openShift($cashier, 150000), $product, 1, 10000);
 
         $this->actingAs($admin)->get(route('dashboard'))
             ->assertOk()
@@ -76,6 +70,31 @@ class ShiftReportTest extends TestCase
                 ->where('openShifts.0.net_sales_formatted', 'Rp 5.000')
                 ->has('shiftSales', 1)
                 ->where('shiftSales.0.total', 'Rp 5.000'));
+    }
+
+    public function test_shift_report_splits_takings_by_payment_method_with_cash_first(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $cashier = User::factory()->create();
+        $product = Product::create([
+            'name' => 'Air Mineral', 'sku' => 'AIR-002', 'barcode' => '8991001998', 'unit' => 'pcs',
+            'cost_price' => 2000, 'selling_price' => 5000, 'stock_quantity' => 20, 'minimum_stock' => 2, 'is_active' => true,
+        ]);
+        $shift = $this->openShift($cashier, 100000);
+        $this->checkout($shift, $product, 2, 10000, Sale::PAYMENT_QRIS, reference: 'QR-001');
+        $this->checkout($shift, $product, 1, 5000);
+
+        $this->actingAs($admin)->get(route('shifts.index', ['shift' => $shift->id]))
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('shifts.0.net_sales_formatted', 'Rp 15.000')
+                ->where('shifts.0.expected_balance_formatted', 'Rp 105.000')
+                ->has('shifts.0.payment_totals', 2)
+                ->where('shifts.0.payment_totals.0.code', Sale::PAYMENT_CASH)
+                ->where('shifts.0.payment_totals.0.total_formatted', 'Rp 5.000')
+                ->where('shifts.0.payment_totals.0.affects_cash_drawer', true)
+                ->where('shifts.0.payment_totals.1.code', Sale::PAYMENT_QRIS)
+                ->where('shifts.0.payment_totals.1.total_formatted', 'Rp 10.000')
+                ->has('sales', 2));
     }
 
     public function test_admin_can_open_shift_report_for_a_previous_date(): void

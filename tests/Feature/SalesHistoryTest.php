@@ -61,6 +61,42 @@ class SalesHistoryTest extends TestCase
                 ->where('sales.data.0.location', 'Cabang'));
     }
 
+    public function test_sales_history_filters_by_pos_machine_only_within_the_selected_location(): void
+    {
+        [$admin, $frontSale] = $this->sale();
+        $locationId = $frontSale->shift->posMachine->location_id;
+        $backMachine = PosMachine::create(['location_id' => $locationId, 'name' => 'Kasir Belakang', 'code' => 'POS-02', 'is_active' => true]);
+        $backShift = CashierShift::create(['pos_machine_id' => $backMachine->id, 'user_id' => $admin->id, 'status' => CashierShift::STATUS_OPEN, 'opening_balance' => 0, 'opened_at' => now()]);
+        $backSale = $frontSale->replicate();
+        $backSale->invoice_number = 'INV-260915-0002';
+        $backSale->cashier_shift_id = $backShift->id;
+        $backSale->save();
+
+        $this->actingAs($admin)->get(route('sales.index', ['location_id' => $locationId, 'pos_machine_id' => $backMachine->id]))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('filters.pos_machine_id', $backMachine->id)
+                ->has('machines', 2)
+                ->has('sales.data', 1)
+                ->where('sales.data.0.invoice_number', 'INV-260915-0002')
+                ->where('sales.data.0.pos_machine_code', 'POS-02')
+                ->where('sales.data.0.cashier', $admin->name));
+
+        $this->actingAs($admin)->get(route('sales.index', ['pos_machine_id' => $backMachine->id]))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('filters.pos_machine_id', null)
+                ->has('sales.data', 2));
+
+        $backMachine->delete();
+
+        $this->actingAs($admin)->get(route('sales.index', ['search' => 'INV-260915-0002']))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->has('sales.data', 1)
+                ->where('sales.data.0.pos_machine_code', 'POS-02'));
+    }
+
     public function test_sale_detail_uses_item_snapshots_for_receipt(): void
     {
         [$user, $sale] = $this->sale();

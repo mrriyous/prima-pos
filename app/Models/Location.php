@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Traits\AppActivityLog;
 use App\Traits\BelongsToBusiness;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
@@ -46,6 +47,12 @@ class Location extends Model
             'opening_hours' => 'array',
             'is_active' => 'boolean',
         ];
+    }
+
+    /** @param  Builder<static>  $query */
+    public function scopeActive(Builder $query): void
+    {
+        $query->where('is_active', true);
     }
 
     public function formattedAddress(): string

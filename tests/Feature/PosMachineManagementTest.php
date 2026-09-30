@@ -111,6 +111,36 @@ class PosMachineManagementTest extends TestCase
         $this->assertSame('Mesin POS dihapus oleh admin.', $shift->closing_notes);
     }
 
+    public function test_machine_list_shows_who_is_running_the_open_shift(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $cashier = User::factory()->create(['name' => 'Kasir Pagi']);
+        $busy = PosMachine::create(['name' => 'Mesin A', 'code' => 'POS-01', 'is_active' => true]);
+        PosMachine::create(['name' => 'Mesin B', 'code' => 'POS-02', 'is_active' => true]);
+        CashierShift::create([
+            'pos_machine_id' => $busy->id,
+            'user_id' => $cashier->id,
+            'status' => CashierShift::STATUS_CLOSED,
+            'opening_balance' => 50000,
+            'opened_at' => now()->subDay(),
+        ]);
+        CashierShift::create([
+            'pos_machine_id' => $busy->id,
+            'user_id' => $cashier->id,
+            'status' => CashierShift::STATUS_OPEN,
+            'active_machine_key' => 'pos-machine:'.$busy->id,
+            'opening_balance' => 100000,
+            'opened_at' => now(),
+        ]);
+
+        $this->actingAs($admin)->get(route('pos-machines.index'))
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('machines.data.0.has_open_shift', true)
+                ->where('machines.data.0.open_shift_operator', 'Kasir Pagi')
+                ->where('machines.data.1.has_open_shift', false)
+                ->where('machines.data.1.open_shift_operator', null));
+    }
+
     public function test_admin_can_archive_a_machine_without_deleting_shift_history(): void
     {
         $admin = User::factory()->admin()->create();

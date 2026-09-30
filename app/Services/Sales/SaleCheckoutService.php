@@ -173,13 +173,12 @@ class SaleCheckoutService
                     $remainingReceiptBase = round($remainingReceiptBase - $lineAfterManualDiscount, 2);
                     $lineDiscount = round($line['manual_discount'] + $receiptDiscountShare, 2);
                     $netSubtotal = round($line['subtotal'] - $lineDiscount, 2);
-                    $catalogBarcode = $unit->barcodes->firstWhere('is_primary', true) ?? $unit->barcodes->first();
                     $itemRows[] = [
                         'product_id' => $product->id,
                         'product_unit_id' => $unit->id,
                         'product_name' => $product->name,
                         'product_sku' => $product->sku,
-                        'barcode' => $line['barcode'] ?: ($catalogBarcode ? $catalogBarcode->barcode : null),
+                        'barcode' => $line['barcode'] ?: $unit->activeBarcode()?->barcode,
                         'unit_name' => $unit->name,
                         'unit_conversion' => $unit->conversion_quantity,
                         'unit_price' => $line['unit_price'],

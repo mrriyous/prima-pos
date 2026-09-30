@@ -11,6 +11,7 @@ use App\Traits\HasTimezoneConversion;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
@@ -123,6 +124,67 @@ class User extends Authenticatable
     public function posMachines(): BelongsToMany
     {
         return $this->belongsToMany(PosMachine::class)->withTimestamps();
+    }
+
+    /** @param  Builder<static>  $query */
+    public function scopeSearch(Builder $query, ?string $term): void
+    {
+        if (blank($term)) {
+            return;
+        }
+
+        $like = '%'.addcslashes($term, '%_\\').'%';
+        $query->where(fn (Builder $inner) => $inner
+            ->where('name', 'like', $like)
+            ->orWhere('username', 'like', $like)
+            ->orWhere('email', 'like', $like));
+    }
+
+    /** @param  Builder<static>  $query */
+    public function scopeWithUsername(Builder $query, string $username): void
+    {
+        $query->whereRaw('LOWER(username) = ?', [mb_strtolower($username)]);
+    }
+
+    /** @param  Builder<static>  $query */
+    public function scopeActive(Builder $query): void
+    {
+        $query->where('is_active', true);
+    }
+
+    /** @param  Builder<static>  $query */
+    public function scopeWithRole(Builder $query, ?string $role): void
+    {
+        if ($role !== null) {
+            $query->where('role', $role);
+        }
+    }
+
+    /**
+     * @param  Builder<static>  $query
+     * @param  string|null  $status  "active", "inactive", or null for everyone.
+     */
+    public function scopeWithStatus(Builder $query, ?string $status): void
+    {
+        if ($status !== null) {
+            $query->where('is_active', $status === 'active');
+        }
+    }
+
+    /**
+     * Admins, then managers, then cashiers, each alphabetically.
+     *
+     * @param  Builder<static>  $query
+     */
+    public function scopeOrderByRole(Builder $query): void
+    {
+        $query->orderByRaw("case role when 'admin' then 1 when 'manager' then 2 else 3 end")->orderBy('name');
+    }
+
+    /** @param  Builder<static>  $query */
+    public function scopeWithOpenShiftCount(Builder $query): void
+    {
+        $query->withCount(['cashierShifts as open_shifts_count' => fn (Builder $shifts) => $shifts->where('status', CashierShift::STATUS_OPEN)]);
     }
 
     public function coversAllLocations(): bool

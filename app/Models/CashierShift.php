@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Facades\Timezone;
 use App\Traits\AppActivityLog;
 use App\Traits\BelongsToBusiness;
 use App\Traits\BelongsToLocation;
@@ -16,6 +17,8 @@ use Illuminate\Support\Carbon;
 
 /**
  * @property int $id
+ * @property int|null $business_id
+ * @property int|null $location_id
  * @property int $pos_machine_id
  * @property int $user_id
  * @property string $status
@@ -39,6 +42,9 @@ use Illuminate\Support\Carbon;
  * @property float|null $sales_total
  * @property float|null $refunded_total
  * @property float $expected_balance
+ * @property-read float $expected_cash
+ * @property-read float $net_sales
+ * @property array<string, mixed>|null $z_report
  */
 #[Fillable([
     'business_id', 'location_id', 'pos_machine_id', 'user_id', 'status', 'active_machine_key', 'opening_balance', 'opened_at',
@@ -121,6 +127,113 @@ class CashierShift extends Model
             ->addSelect(['cash_sales_total' => self::cashSalePayments()
                 ->selectRaw('SUM(sale_payments.amount)')
                 ->whereColumn('sales.cashier_shift_id', 'cashier_shifts.id')]);
+    }
+
+    /** @param  Builder<static>  $query */
+    public function scopeOpen(Builder $query): void
+    {
+        $query->where('status', self::STATUS_OPEN);
+    }
+
+    /** @param  Builder<static>  $query */
+    public function scopeClosed(Builder $query): void
+    {
+        $query->where('status', self::STATUS_CLOSED);
+    }
+
+    /** @param  Builder<static>  $query */
+    public function scopeOnMachine(Builder $query, int $machineId): void
+    {
+        $query->where('pos_machine_id', $machineId);
+    }
+
+    /** @param  Builder<static>  $query */
+    public function scopeRunBy(Builder $query, User $cashier, PosMachine $machine): void
+    {
+        $query->where('user_id', $cashier->id)->where('pos_machine_id', $machine->id);
+    }
+
+    /**
+     * What the cashier app's shift screen shows: totals, the last five sales and cash movements.
+     *
+     * @param  Builder<static>  $query
+     */
+    public function scopeWithOverview(Builder $query): void
+    {
+        $query->withCashTotals()->with([
+            'cashier',
+            'posMachine',
+            'movements' => fn ($movements) => $movements->with('user')->latest('occurred_at')->limit(5),
+            'sales' => fn ($sales) => $sales->where('status', '!=', Sale::STATUS_VOIDED)->with(['items', 'payments'])->latest('completed_at')->limit(5),
+        ]);
+    }
+
+    public function isRunBy(User $cashier, PosMachine $machine): bool
+    {
+        return (int) $this->user_id === (int) $cashier->id && (int) $this->pos_machine_id === (int) $machine->id;
+    }
+
+    /**
+     * Shifts that opened or closed on the local day, plus any opened earlier that are still running.
+     *
+     * @param  Builder<static>  $query
+     */
+    public function scopeActiveOnLocalDay(Builder $query, string $localDate): void
+    {
+        [$start, $end] = Timezone::localDayToUtcRange($localDate);
+        $query->where(fn (Builder $inner) => $inner
+            ->whereBetween('opened_at', [$start, $end])
+            ->orWhereBetween('closed_at', [$start, $end])
+            ->orWhere(fn (Builder $open) => $open->where('status', self::STATUS_OPEN)->where('opened_at', '<=', $end)));
+    }
+
+    /** Cash the drawer should hold: live while open, the figure frozen at close afterwards. */
+    public function getExpectedCashAttribute(): float
+    {
+        return $this->status === self::STATUS_OPEN
+            ? $this->expected_balance
+            : (float) $this->expected_closing_balance;
+    }
+
+    /** Requires withCashTotals(). */
+    public function getNetSalesAttribute(): float
+    {
+        return (float) $this->sales_total - (float) $this->refunded_total;
+    }
+
+    /**
+     * Net takings per payment method; refunds are spread across a sale's payments pro rata.
+     * Cash is listed first because it is what the drawer count is checked against.
+     *
+     * @return list<array{code: string, name: string, sale_count: int, total: float, total_formatted: string, affects_cash_drawer: bool}>
+     */
+    public function getPaymentTotalsAttribute(): array
+    {
+        $sales = $this->sales()->with('payments')->notVoided()->get(['id', 'total', 'refunded_amount']);
+
+        $grouped = [];
+        foreach ($sales as $sale) {
+            $total = (float) $sale->total;
+            foreach ($sale->payments as $payment) {
+                $code = $payment->method_code;
+                $grouped[$code] ??= [
+                    'code' => $code,
+                    'name' => $payment->method_name,
+                    'sale_count' => 0,
+                    'total' => 0.0,
+                    'affects_cash_drawer' => $code === Sale::PAYMENT_CASH,
+                ];
+                $amount = (float) $payment->amount;
+                $refundShare = $total > 0 ? (float) $sale->refunded_amount * $amount / $total : 0.0;
+                $grouped[$code]['sale_count']++;
+                $grouped[$code]['total'] += max(0, $amount - $refundShare);
+            }
+        }
+
+        return array_values(collect($grouped)
+            ->sortBy(fn (array $row): string => $row['affects_cash_drawer'] ? '0'.$row['name'] : '1'.$row['name'])
+            ->map(fn (array $row): array => [...$row, 'total_formatted' => self::formatRupiah($row['total'])])
+            ->all());
     }
 
     public function getExpectedBalanceAttribute(): float

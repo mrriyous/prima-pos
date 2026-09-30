@@ -6,11 +6,63 @@ use App\Models\CashierApiSession;
 use App\Models\PosMachine;
 use App\Models\User;
 use App\Services\Auth\AuthenticationRevocationService;
+use App\Services\Subscription\SubscriptionService;
+use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 class PosDeviceCredentialService
 {
+    /**
+     * Binds a fresh device token to the first installation that presents it;
+     * later calls from that installation are idempotent.
+     */
+    public function assign(string $plainToken, string $installationId): PosMachine
+    {
+        $tokenHash = hash('sha256', $plainToken);
+        $installationHash = hash('sha256', $installationId);
+
+        return DB::transaction(function () use ($tokenHash, $installationHash): PosMachine {
+            $machine = PosMachine::withoutGlobalScopes()
+                ->whereNull('deleted_at')
+                ->where('device_token_hash', $tokenHash)
+                ->where('is_active', true)
+                ->with(['business', 'location'])
+                ->lockForUpdate()
+                ->first();
+
+            if (! $machine) {
+                throw new HttpResponseException(response()->json([
+                    'code' => 'device_assignment_invalid',
+                    'message' => 'Kode perangkat tidak valid atau sudah dicabut.',
+                ], 401));
+            }
+            if (! $machine->business || ! app(SubscriptionService::class)->permitsPosOperations($machine->business)) {
+                throw new HttpResponseException(response()->json([
+                    'code' => 'subscription_required',
+                    'message' => 'Masa trial atau langganan bisnis sudah berakhir. Hubungi admin bisnis.',
+                ], 402));
+            }
+            if ($machine->device_installation_hash !== null
+                && ! hash_equals($machine->device_installation_hash, $installationHash)) {
+                throw new HttpResponseException(response()->json([
+                    'code' => 'device_already_assigned',
+                    'message' => 'Kode perangkat sudah digunakan pada perangkat lain.',
+                ], 409));
+            }
+
+            if ($machine->device_installation_hash === null || $machine->device_assigned_at === null) {
+                $machine->forceFill([
+                    'device_installation_hash' => $machine->device_installation_hash ?? $installationHash,
+                    'device_assigned_at' => now(),
+                    'device_last_used_at' => now(),
+                ])->save();
+            }
+
+            return $machine;
+        });
+    }
+
     public function rotate(User $actor, PosMachine $machine): string
     {
         return DB::transaction(function () use ($actor, $machine): string {

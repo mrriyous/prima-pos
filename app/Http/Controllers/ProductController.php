@@ -5,11 +5,12 @@ namespace App\Http\Controllers;
 use App\Http\Requests\BulkProductRequest;
 use App\Http\Requests\BulkProductStatusRequest;
 use App\Http\Requests\SaveProductRequest;
+use App\Http\Resources\Paginated;
 use App\Http\Resources\ProductCategoryOptionResource;
+use App\Http\Resources\ProductFormResource;
 use App\Http\Resources\ProductResource;
 use App\Models\Product;
 use App\Models\ProductCategory;
-use App\Models\ProductUnit;
 use App\Services\Catalog\ProductCatalogService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -39,13 +40,7 @@ class ProductController extends Controller
         }
 
         return Inertia::render('products/Index', [
-            'products' => [
-                'data' => ProductResource::collection($paginator->getCollection())->resolve($request),
-                'links' => $paginator->linkCollection(),
-                'from' => $paginator->firstItem(),
-                'to' => $paginator->lastItem(),
-                'total' => $paginator->total(),
-            ],
+            'products' => Paginated::make($paginator, ProductResource::class),
             'filters' => $filters,
             'categories' => $this->categories(),
         ]);
@@ -70,24 +65,7 @@ class ProductController extends Controller
 
         return Inertia::render('products/Form', [
             'categories' => $this->categories(),
-            'product' => [
-                'id' => $product->id, 'name' => $product->name, 'sku' => $product->sku,
-                'cost_price' => (float) $product->cost_price,
-                'product_category_id' => $product->product_category_id, 'minimum_stock' => (float) $product->minimum_stock,
-                'is_active' => $product->is_active,
-                'units' => $product->units->map(function (ProductUnit $unit): array {
-                    $price = $unit->activeRetailPrice();
-
-                    return [
-                        'id' => $unit->id, 'name' => $unit->name, 'abbreviation' => $unit->abbreviation,
-                        'conversion_quantity' => (float) $unit->conversion_quantity,
-                        'price' => (float) ($price ? $price->amount : 0),
-                        'barcode' => $unit->barcodes->isNotEmpty() ? $unit->barcodes->first()->barcode : '',
-                        'is_base_unit' => $unit->is_base_unit, 'is_default_sale_unit' => $unit->is_default_sale_unit,
-                        'is_default_purchase_unit' => $unit->is_default_purchase_unit,
-                    ];
-                }),
-            ],
+            'product' => ProductFormResource::make($product)->resolve(),
         ]);
     }
 

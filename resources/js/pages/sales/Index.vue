@@ -1,13 +1,12 @@
 <script setup lang="ts">
 import { Head, Link, router } from '@inertiajs/vue3';
 import {
-    CalendarDays,
     ChevronLeft,
     ChevronRight,
     ReceiptText,
     Search,
 } from '@lucide/vue';
-import { computed, reactive } from 'vue';
+import { computed, reactive, watch } from 'vue';
 import CustomSelect from '@/components/form/CustomSelect.vue';
 import { Button } from '@/components/ui/button';
 import { DatePicker } from '@/components/ui/date-picker';
@@ -18,7 +17,11 @@ type Sale = {
     id: number;
     invoice_number: string;
     completed_at: string;
+    local_date_formatted: string;
+    local_time_formatted: string;
     cashier: string;
+    pos_machine_code: string;
+    location_code: string | null;
     location: string | null;
     items_count: number;
     payment_method: string;
@@ -45,8 +48,10 @@ const props = defineProps<{
         to?: string;
         payment_method?: string;
         location_id?: number | null;
+        pos_machine_id?: number | null;
     };
     locations: Array<{ id: number; name: string; code: string }>;
+    machines: Array<{ id: number; location_id: number; option_label: string }>;
     payment_method_options?: Array<{ value: string; label: string }>;
 }>();
 
@@ -76,7 +81,27 @@ const filters = reactive({
     location: props.filters.location_id
         ? String(props.filters.location_id)
         : 'all',
+    machine: props.filters.pos_machine_id
+        ? String(props.filters.pos_machine_id)
+        : 'all',
 });
+
+const machineFilterOptions = computed(() => [
+    { value: 'all', label: 'Semua mesin POS' },
+    ...props.machines
+        .filter((machine) => String(machine.location_id) === filters.location)
+        .map((machine) => ({
+            value: String(machine.id),
+            label: machine.option_label,
+        })),
+]);
+
+watch(
+    () => filters.location,
+    () => {
+        filters.machine = 'all';
+    },
+);
 
 function applyFilters() {
     router.get(
@@ -91,6 +116,8 @@ function applyFilters() {
                     : filters.payment_method,
             location_id:
                 filters.location === 'all' ? undefined : filters.location,
+            pos_machine_id:
+                filters.machine === 'all' ? undefined : filters.machine,
         },
         { preserveState: true, preserveScroll: true, replace: true },
     );
@@ -102,6 +129,7 @@ function resetFilters() {
     filters.to = '';
     filters.payment_method = 'all';
     filters.location = 'all';
+    filters.machine = 'all';
     applyFilters();
 }
 
@@ -127,82 +155,67 @@ defineOptions({
                 Cari transaksi selesai dan buka kembali bukti pembayarannya.
             </p>
         </header>
-        <section class="app-card p-5">
-            <form
-                class="grid gap-4 lg:grid-cols-2 xl:grid-cols-[minmax(220px,1fr)_160px_160px_170px_180px_auto] xl:items-end"
-                @submit.prevent="applyFilters"
-            >
-                <div class="app-form-field">
-                    <Label for="sale-search">Cari transaksi</Label>
-                    <div class="relative">
-                        <Search
-                            class="text-muted-foreground absolute top-1/2 left-4 size-4 -translate-y-1/2"
-                        /><Input
-                            id="sale-search"
-                            v-model="filters.search"
-                            class="pl-10"
-                            placeholder="Nomor invoice atau nama produk"
-                        />
-                    </div>
+        <section class="app-card overflow-hidden">
+            <form class="app-card-header grid gap-3 sm:grid-cols-2 lg:grid-cols-4 2xl:grid-cols-[minmax(200px,1fr)_150px_150px_160px_170px_190px_auto]" @submit.prevent="applyFilters">
+                <div class="relative sm:col-span-2 2xl:col-span-1">
+                    <Label for="sale-search" class="sr-only">Cari transaksi</Label>
+                    <Search class="text-muted-foreground absolute top-1/2 left-4 size-4 -translate-y-1/2"/>
+                    <Input
+                        id="sale-search"
+                        v-model="filters.search"
+                        class="pl-10"
+                        placeholder="Nomor invoice atau nama produk"
+                    />
                 </div>
-                <div class="app-form-field">
-                    <Label>Dari tanggal</Label
-                    ><DatePicker v-model="filters.from" />
-                </div>
-                <div class="app-form-field">
-                    <Label>Sampai tanggal</Label
-                    ><DatePicker v-model="filters.to" />
-                </div>
-                <div class="app-form-field">
-                    <Label for="payment-method-filter">Metode bayar</Label>
+                <DatePicker v-model="filters.from" placeholder="Dari tanggal" />
+                <DatePicker v-model="filters.to" placeholder="Sampai tanggal" />
+                <div>
+                    <Label for="payment-method-filter" class="sr-only">Metode bayar</Label>
                     <CustomSelect
                         id="payment-method-filter"
                         v-model="filters.payment_method"
                         :options="paymentMethodOptions"
                     />
                 </div>
-                <div class="app-form-field">
-                    <Label for="sale-location-filter">Lokasi</Label>
+                <div>
+                    <Label for="sale-location-filter" class="sr-only">Lokasi</Label>
                     <CustomSelect
                         id="sale-location-filter"
                         v-model="filters.location"
                         :options="locationFilterOptions"
                     />
                 </div>
+                <div>
+                    <Label for="sale-machine-filter" class="sr-only">Mesin POS</Label>
+                    <CustomSelect
+                        id="sale-machine-filter"
+                        v-model="filters.machine"
+                        :options="machineFilterOptions"
+                        :disabled="filters.location === 'all'"
+                    />
+                </div>
                 <div class="app-filter-actions">
-                    <Button type="submit" size="field">Terapkan</Button
-                    ><Button
+                    <Button type="submit" size="field">Cari</Button>
+                    <Button
                         type="button"
                         size="field"
                         variant="outline"
                         @click="resetFilters"
-                        >Reset</Button
-                    >
+                    >Reset</Button>
                 </div>
             </form>
-        </section>
-
-        <section class="app-card overflow-hidden">
-            <div class="app-card-header flex items-center justify-between">
-                <div>
-                    <h2 class="font-semibold">Riwayat transaksi</h2>
-                    <p class="text-muted-foreground mt-1 text-sm">
-                        {{ sales.total }} transaksi ditemukan
-                    </p>
-                </div>
-                <CalendarDays class="text-primary size-5" />
-            </div>
             <div class="overflow-x-auto">
-                <table class="w-full min-w-[860px] text-sm">
+                <table class="w-full min-w-215 text-sm">
                     <thead class="bg-muted/50 text-muted-foreground">
                         <tr>
-                            <th class="px-5 py-3 text-left">Invoice</th>
-                            <th class="px-5 py-3 text-left">Waktu</th>
-                            <th class="px-5 py-3 text-left">Lokasi</th>
-                            <th class="px-5 py-3 text-left">Kasir</th>
-                            <th class="px-5 py-3 text-left">Pembayaran</th>
-                            <th class="px-5 py-3 text-left">Status</th>
-                            <th class="px-5 py-3 text-right">Total</th>
+                            <th class="px-5 py-2.5 text-left">Invoice</th>
+                            <th class="px-5 py-2.5 text-center">Jumlah Item</th>
+                            <th class="px-5 py-2.5 text-left">Waktu</th>
+                            <th class="px-5 py-2.5 text-left">Lokasi</th>
+                            <th class="px-5 py-2.5 text-left">Kasir</th>
+                            <th class="px-5 py-2.5 text-left">Pembayaran</th>
+                            <th class="px-5 py-2.5 text-left">Status</th>
+                            <th class="px-5 py-2.5 text-right">Total</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -211,72 +224,73 @@ defineOptions({
                             :key="sale.id"
                             class="hover:bg-muted/30 border-t"
                         >
-                            <td class="px-5 py-4">
+                            <td class="px-5 py-2 whitespace-nowrap">
                                 <Link
                                     :href="`/sales/${sale.invoice_number}`"
-                                    class="text-primary font-semibold hover:underline"
+                                    class="text-primary font-medium hover:underline"
                                     >{{ sale.invoice_number }}</Link
                                 >
-                                <p class="text-muted-foreground mt-1 text-xs">
-                                    {{ sale.items_count }} jenis barang
-                                </p>
                             </td>
-                            <td class="px-5 py-4">{{ sale.completed_at }}</td>
-                            <td class="px-5 py-4">{{ sale.location ?? '—' }}</td>
-                            <td class="px-5 py-4">{{ sale.cashier }}</td>
-                            <td class="px-5 py-4">
-                                <span
-                                    class="rounded-md bg-emerald-50 px-2 py-1 text-xs font-medium text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300"
-                                    >{{ sale.payment_label }}</span
-                                >
+                            <td class="px-5 py-2 text-center">{{ sale.items_count }}</td>
+                            <td class="px-5 py-2 whitespace-nowrap">
+                                <div class="flex flex-col">
+                                    <span>{{ sale.local_date_formatted }}</span>
+                                    <span class="text-muted-foreground text-xs">{{ sale.local_time_formatted }}</span>
+                                </div>
                             </td>
-                            <td class="px-5 py-4">
+                            <td class="px-5 py-2 whitespace-nowrap">
+                                <div class="flex flex-col">
+                                    <span>{{ sale.location ?? '—' }}</span>
+                                    <span class="text-muted-foreground text-xs">{{ sale.location_code }}</span>
+                                </div>
+                            </td>
+                            <td class="px-5 py-2 whitespace-nowrap">
+                                <div class="flex flex-col">
+                                    <span>{{ sale.cashier }}</span>
+                                    <span class="text-muted-foreground text-xs">{{ sale.pos_machine_code }}</span>
+                                </div>
+                            </td>
+                            <td class="px-5 py-2">
+                                <span class="rounded-md bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300">{{ sale.payment_label }}</span>
+                            </td>
+                            <td class="px-5 py-2">
                                 <span
-                                    class="rounded-full border px-2.5 py-1 text-xs font-semibold"
+                                    class="rounded-full border px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap"
                                     :class="
                                         sale.status === 'completed'
                                             ? 'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-300'
                                             : 'border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-300'
                                     "
-                                    >{{ sale.status_label }}</span
-                                >
+                                >{{ sale.status_label }}</span>
                             </td>
-                            <td class="px-5 py-4 text-right font-semibold">
+                            <td class="px-5 py-2 text-right font-semibold whitespace-nowrap">
                                 {{ sale.total_formatted }}
                                 <p
                                     v-if="sale.status !== 'completed'"
-                                    class="mt-1 text-xs font-normal text-amber-700 dark:text-amber-300"
+                                    class="text-xs font-normal text-amber-700 dark:text-amber-300"
                                 >
                                     Retur {{ sale.refunded_amount_formatted }}
                                 </p>
                             </td>
                         </tr>
                         <tr v-if="!sales.data.length">
-                            <td colspan="7" class="px-5 py-16 text-center">
-                                <ReceiptText
-                                    class="text-muted-foreground mx-auto size-8"
-                                />
-                                <h3 class="mt-3 font-semibold">
-                                    Transaksi tidak ditemukan
-                                </h3>
-                                <p class="text-muted-foreground mt-1 text-sm">
-                                    Ubah filter atau selesaikan transaksi baru
-                                    di kasir.
-                                </p>
+                            <td colspan="8" class="px-5 py-16 text-center">
+                                <ReceiptText class="text-muted-foreground mx-auto size-8"/>
+                                <h3 class="mt-3 font-semibold">Transaksi tidak ditemukan</h3>
                             </td>
                         </tr>
                     </tbody>
                 </table>
             </div>
             <div
-                v-if="sales.links.length > 3"
-                class="flex items-center justify-between border-t px-5 py-4"
+                v-if="sales.total"
+                class="flex items-center justify-between border-t px-5 py-3"
             >
                 <p class="text-muted-foreground text-sm">
                     Menampilkan {{ sales.from }}–{{ sales.to }} dari
-                    {{ sales.total }}
+                    {{ sales.total }} transaksi
                 </p>
-                <div class="flex gap-1">
+                <div v-if="sales.links.length > 3" class="flex gap-1">
                     <Button
                         v-for="link in sales.links"
                         :key="link.label"

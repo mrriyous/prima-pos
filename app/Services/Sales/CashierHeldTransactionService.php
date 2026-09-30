@@ -105,40 +105,6 @@ class CashierHeldTransactionService
         });
     }
 
-    /** @return array<string, mixed> */
-    public function summary(HeldTransaction $held): array
-    {
-        $state = is_array($held->cart_state) ? $held->cart_state : [];
-        $names = collect($state['items'] ?? [])
-            ->map(function (mixed $item): ?string {
-                if (! is_array($item)) {
-                    return null;
-                }
-                $product = $item['product'] ?? null;
-                if (is_array($product) && filled($product['name'] ?? null)) {
-                    return trim((string) $product['name']);
-                }
-                if (filled($item['name'] ?? null)) {
-                    return trim((string) $item['name']);
-                }
-
-                return null;
-            })
-            ->filter()
-            ->take(3)
-            ->values();
-
-        return [
-            'id' => $held->id,
-            'status' => $held->status,
-            'held_by' => $held->relationLoaded('heldBy') ? $held->heldBy?->name : null,
-            'item_count' => $held->item_count,
-            'item_names' => $names,
-            'total' => (float) $held->total,
-            'held_at' => $held->held_at?->toIso8601String(),
-        ];
-    }
-
     /**
      * @param  array<string, mixed>  $draft
      * @return array<string, mixed>

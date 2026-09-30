@@ -2,30 +2,31 @@
 
 namespace Tests\Feature;
 
+use App\Models\PosMachine;
 use App\Models\Product;
 use App\Models\Sale;
 use App\Models\SaleItem;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia as Assert;
+use Tests\Concerns\OperatesCashierShifts;
 use Tests\TestCase;
 
 class TransactionIntegrityTest extends TestCase
 {
+    use OperatesCashierShifts;
     use RefreshDatabase;
 
     public function test_replaying_the_same_checkout_only_creates_one_sale_and_one_stock_issue(): void
     {
-        $user = User::factory()->create();
         $product = $this->product();
-        $this->openShift($user);
-        $payload = $this->checkoutPayload($product);
+        $shift = $this->openShift(User::factory()->create());
 
-        $first = $this->actingAs($user)->postJson(route('pos.checkout'), $payload)->assertOk();
-        $second = $this->actingAs($user)->postJson(route('pos.checkout'), $payload)->assertOk();
+        $first = $this->checkout($shift, $product, 2, 30000, idempotencyKey: 'replayed-receipt');
+        $second = $this->checkout($shift, $product, 2, 30000, idempotencyKey: 'replayed-receipt');
+        $this->artisan('sales:process-stock')->assertSuccessful();
 
-        $second->assertJsonPath('sale.id', $first->json('sale.id'));
+        $this->assertSame($first->id, $second->id);
         $this->assertDatabaseCount('sales', 1);
         $this->assertDatabaseCount('invoice_sequences', 1);
         $this->assertDatabaseCount('inventory_transactions', 1);
@@ -34,32 +35,25 @@ class TransactionIntegrityTest extends TestCase
 
     public function test_an_idempotency_key_cannot_be_reused_for_a_different_payment(): void
     {
-        $user = User::factory()->create();
         $product = $this->product();
-        $this->openShift($user);
-        $payload = $this->checkoutPayload($product);
-        $this->actingAs($user)->postJson(route('pos.checkout'), $payload)->assertOk();
+        $shift = $this->openShift(User::factory()->create());
+        $this->checkout($shift, $product, 2, 30000, idempotencyKey: 'reused-receipt');
 
-        $payload['items'][0]['quantity'] = 1;
-        $this->actingAs($user)->postJson(route('pos.checkout'), $payload)
-            ->assertUnprocessable()
-            ->assertJsonValidationErrorFor('idempotency_key');
+        $this->assertRejected('idempotency_key', fn () => $this->checkout($shift, $product, 1, 30000, idempotencyKey: 'reused-receipt'));
 
         $this->assertDatabaseCount('sales', 1);
-        $this->assertSame(8, $product->refresh()->stock_quantity);
     }
 
     public function test_daily_invoice_sequence_assigns_distinct_numbers(): void
     {
-        $user = User::factory()->create();
         $product = $this->product();
-        $this->openShift($user);
+        $shift = $this->openShift(User::factory()->create());
 
-        $first = $this->actingAs($user)->postJson(route('pos.checkout'), $this->checkoutPayload($product))->assertOk();
-        $second = $this->actingAs($user)->postJson(route('pos.checkout'), $this->checkoutPayload($product))->assertOk();
+        $first = $this->checkout($shift, $product, 2, 30000);
+        $second = $this->checkout($shift, $product, 2, 30000);
 
-        $this->assertStringEndsWith('-0001', $first->json('sale.invoice_number'));
-        $this->assertStringEndsWith('-0002', $second->json('sale.invoice_number'));
+        $this->assertStringEndsWith('-0001', $first->invoice_number);
+        $this->assertStringEndsWith('-0002', $second->invoice_number);
         $this->assertDatabaseHas('invoice_sequences', ['current_value' => 2]);
     }
 
@@ -188,6 +182,22 @@ class TransactionIntegrityTest extends TestCase
         $this->assertSame(100000.0, $sale->shift->fresh()->expected_balance);
     }
 
+    public function test_void_uses_the_sales_own_shift_when_another_machine_is_open(): void
+    {
+        $manager = User::factory()->manager()->create();
+        $otherMachine = PosMachine::create(['name' => 'Kasir belakang', 'code' => 'POS-02', 'is_active' => true]);
+        $this->openShift(User::factory()->create(), machine: $otherMachine);
+        [$sale] = $this->completedSale();
+
+        $this->actingAs($manager)->get(route('sales.show', $sale))
+            ->assertInertia(fn (Assert $page) => $page->where('sale.can_void', true));
+        $this->actingAs($manager)->post(route('sales.void', $sale), ['reason' => 'Salah input.'])
+            ->assertRedirect(route('sales.show', $sale))
+            ->assertSessionHasNoErrors();
+
+        $this->assertSame(Sale::STATUS_VOIDED, $sale->refresh()->status);
+    }
+
     public function test_sales_detail_exposes_return_limits_and_audit_timeline(): void
     {
         $manager = User::factory()->manager()->create();
@@ -211,21 +221,11 @@ class TransactionIntegrityTest extends TestCase
     /** @return array{Sale, SaleItem, Product} */
     private function completedSale(): array
     {
-        $cashier = User::factory()->create();
         $product = $this->product();
-        $this->openShift($cashier);
-        $payload = $this->checkoutPayload($product);
-        $response = $this->actingAs($cashier)->postJson(route('pos.checkout'), $payload)->assertOk();
-        $sale = Sale::query()->findOrFail($response->json('sale.id'));
+        $sale = $this->checkout($this->openShift(User::factory()->create()), $product, 2, 30000);
+        $this->artisan('sales:process-stock')->assertSuccessful();
 
         return [$sale, $sale->items()->firstOrFail(), $product];
-    }
-
-    private function openShift(User $user): void
-    {
-        $this->actingAs($user)->postJson(route('store-operations.open'), [
-            'opening_balance' => 100000,
-        ])->assertOk();
     }
 
     private function product(): Product
@@ -235,17 +235,5 @@ class TransactionIntegrityTest extends TestCase
             'unit' => 'pcs', 'cost_price' => 9000, 'selling_price' => 12500,
             'stock_quantity' => 10, 'minimum_stock' => 2, 'is_active' => true,
         ]);
-    }
-
-    /** @return array<string, mixed> */
-    private function checkoutPayload(Product $product): array
-    {
-        return [
-            'idempotency_key' => (string) Str::uuid(),
-            'items' => [['product_id' => $product->id, 'product_unit_id' => $product->units()->value('id'), 'quantity' => 2]],
-            'discount' => 0,
-            'payment_method' => Sale::PAYMENT_CASH,
-            'amount_received' => 30000,
-        ];
     }
 }

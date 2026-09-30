@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Http\Requests\StoreOnboardingRequest;
 use App\Models\User;
 use App\Services\Business\StoreSetupService;
+use App\Support\Countries;
 use App\Support\StoreTimezone;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -22,13 +23,7 @@ class OnboardingController extends Controller
 
         return Inertia::render('onboarding/Index', [
             'timezones' => StoreTimezone::options(),
-            'countries' => collect(config('countries', []))
-                ->map(fn (array $country): array => [
-                    'value' => $country['name'],
-                    'label' => $country['name'],
-                ])
-                ->values()
-                ->all(),
+            'countries' => Countries::options(),
         ]);
     }
 

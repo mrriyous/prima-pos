@@ -441,29 +441,22 @@ function isNextLink(label: string): boolean {
         </nav>
 
         <template v-if="activeView === 'new'">
-            <section class="app-card p-5">
-                <div
-                    class="grid gap-4 lg:grid-cols-[minmax(180px,240px)_minmax(180px,240px)_1fr_auto] lg:items-end"
-                >
-                    <div class="app-form-field">
-                        <Label for="label-type">Jenis label</Label>
-                        <CustomSelect
-                            id="label-type"
-                            v-model="labelType"
-                            :options="labelTypes"
-                        />
-                    </div>
-                    <div class="app-form-field">
-                        <Label for="label-category">Kategori</Label>
-                        <CustomSelect
-                            id="label-category"
-                            v-model="category"
-                            :options="categoryOptions"
-                        />
-                    </div>
-                    <form class="app-form-field" @submit.prevent="applyFilters">
-                        <Label for="label-search">Cari produk</Label>
+            <div class="grid min-w-0 gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
+                <section class="app-card min-w-0 overflow-hidden">
+                    <form
+                        class="app-card-header grid gap-3 md:grid-cols-[200px_minmax(0,1fr)_auto]"
+                        @submit.prevent="applyFilters"
+                    >
+                        <div>
+                            <Label for="label-category" class="sr-only">Kategori</Label>
+                            <CustomSelect
+                                id="label-category"
+                                v-model="category"
+                                :options="categoryOptions"
+                            />
+                        </div>
                         <div class="relative">
+                            <Label for="label-search" class="sr-only">Cari produk</Label>
                             <Search
                                 class="text-muted-foreground absolute top-1/2 left-4 size-4 -translate-y-1/2"
                             />
@@ -474,35 +467,18 @@ function isNextLink(label: string): boolean {
                                 placeholder="Nama, SKU, unit, atau barcode"
                             />
                         </div>
-                    </form>
-                    <div class="app-filter-actions">
-                        <Button type="button" size="field" @click="applyFilters"
-                            >Cari</Button
-                        >
-                    </div>
-                </div>
-            </section>
-
-            <div class="grid min-w-0 gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
-                <section class="app-card min-w-0 overflow-hidden">
-                    <div class="app-card-header flex items-center justify-between gap-4">
-                        <div>
-                            <h2 class="font-semibold">
-                                Pilih produk dan satuan
-                            </h2>
-                            <p class="text-muted-foreground mt-1 text-sm">
-                                {{ units.total }} satuan tersedia
-                            </p>
+                        <div class="app-filter-actions">
+                            <Button type="submit" size="field">Cari</Button>
+                            <Button
+                                type="button"
+                                variant="outline"
+                                size="field"
+                                @click="selectPage"
+                            >
+                                Pilih halaman ini
+                            </Button>
                         </div>
-                        <Button
-                            type="button"
-                            variant="outline"
-                            size="sm"
-                            @click="selectPage"
-                        >
-                            Pilih halaman ini
-                        </Button>
-                    </div>
+                    </form>
                     <div class="overflow-x-auto">
                         <table class="w-full min-w-180 text-sm">
                             <thead class="bg-muted/50 text-muted-foreground">
@@ -622,14 +598,14 @@ function isNextLink(label: string): boolean {
                         </table>
                     </div>
                     <div
-                        v-if="units.links.length > 3"
-                        class="flex items-center justify-between border-t px-5 py-4"
+                        v-if="units.total"
+                        class="flex items-center justify-between border-t px-5 py-3"
                     >
                         <p class="text-muted-foreground text-sm">
                             Menampilkan {{ units.from }}–{{ units.to }} dari
-                            {{ units.total }}
+                            {{ units.total }} satuan
                         </p>
-                        <div class="flex gap-1">
+                        <div v-if="units.links.length > 3" class="flex gap-1">
                             <Button
                                 v-for="link in units.links"
                                 :key="link.label"
@@ -672,6 +648,14 @@ function isNextLink(label: string): boolean {
                         </p>
                     </div>
                     <div class="app-card-body app-form-stack">
+                        <div class="app-form-field">
+                            <Label for="label-type">Jenis label</Label>
+                            <CustomSelect
+                                id="label-type"
+                                v-model="labelType"
+                                :options="labelTypes"
+                            />
+                        </div>
                         <div class="app-form-field">
                             <Label for="label-template">Template</Label>
                             <CustomSelect
@@ -850,27 +834,25 @@ function isNextLink(label: string): boolean {
         </template>
 
         <template v-else>
-            <section class="app-card p-5">
+            <section class="app-card overflow-hidden">
                 <form
-                    class="grid gap-4 md:grid-cols-[minmax(240px,1fr)_240px_auto] md:items-end"
+                    class="app-card-header grid gap-3 md:grid-cols-[minmax(240px,1fr)_240px_auto]"
                     @submit.prevent="applyFilters"
                 >
-                    <div class="app-form-field">
-                        <Label for="history-search">Cari riwayat</Label>
-                        <div class="relative">
-                            <Search
-                                class="text-muted-foreground absolute top-1/2 left-4 size-4 -translate-y-1/2"
-                            />
-                            <Input
-                                id="history-search"
-                                v-model="historySearch"
-                                class="pl-10"
-                                placeholder="Nomor batch, produk, SKU, atau barcode"
-                            />
-                        </div>
+                    <div class="relative">
+                        <Label for="history-search" class="sr-only">Cari riwayat</Label>
+                        <Search
+                            class="text-muted-foreground absolute top-1/2 left-4 size-4 -translate-y-1/2"
+                        />
+                        <Input
+                            id="history-search"
+                            v-model="historySearch"
+                            class="pl-10"
+                            placeholder="Nomor batch, produk, SKU, atau barcode"
+                        />
                     </div>
-                    <div class="app-form-field">
-                        <Label for="history-type">Jenis label</Label>
+                    <div>
+                        <Label for="history-type" class="sr-only">Jenis label</Label>
                         <CustomSelect
                             id="history-type"
                             v-model="historyType"
@@ -881,15 +863,6 @@ function isNextLink(label: string): boolean {
                         <Button type="submit" size="field">Cari</Button>
                     </div>
                 </form>
-            </section>
-
-            <section class="app-card overflow-hidden">
-                <div class="app-card-header">
-                    <h2 class="font-semibold">Riwayat cetak</h2>
-                    <p class="text-muted-foreground mt-1 text-sm">
-                        {{ history.total }} batch tersimpan
-                    </p>
-                </div>
                 <div class="overflow-x-auto">
                     <table class="w-full min-w-205 text-sm">
                         <thead class="bg-muted/50 text-muted-foreground">
@@ -1011,14 +984,14 @@ function isNextLink(label: string): boolean {
                     </table>
                 </div>
                 <div
-                    v-if="history.links.length > 3"
-                    class="flex items-center justify-between border-t px-5 py-4"
+                    v-if="history.total"
+                    class="flex items-center justify-between border-t px-5 py-3"
                 >
                     <p class="text-muted-foreground text-sm">
                         Menampilkan {{ history.from }}–{{ history.to }} dari
-                        {{ history.total }}
+                        {{ history.total }} batch
                     </p>
-                    <div class="flex gap-1">
+                    <div v-if="history.links.length > 3" class="flex gap-1">
                         <Button
                             v-for="link in history.links"
                             :key="link.label"

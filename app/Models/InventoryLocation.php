@@ -26,4 +26,18 @@ class InventoryLocation extends Model
     {
         return $this->hasMany(InventoryBalance::class);
     }
+
+    /** The active stock location a store sells from; null when no store is selected. */
+    public static function defaultIdFor(?int $locationId): ?int
+    {
+        if ($locationId === null) {
+            return null;
+        }
+
+        return self::query()
+            ->where('location_id', $locationId)
+            ->where('is_active', true)
+            ->orderByDesc('is_default')
+            ->value('id');
+    }
 }

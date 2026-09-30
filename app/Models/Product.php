@@ -13,7 +13,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
-/** @property int $id @property string $name @property string $sku @property string|null $barcode @property string $unit @property string $cost_price @property string $average_cost_price @property string $selling_price @property int $stock_quantity @property string $minimum_stock @property int|null $product_category_id @property ProductCategory|null $category @property ProductUnit|null $defaultSaleUnit @property \Illuminate\Database\Eloquent\Collection<int, ProductUnit> $units @property \Illuminate\Database\Eloquent\Collection<int, InventoryBalance> $inventoryBalances */
+/** @property int $id @property string $name @property string $sku @property string|null $barcode @property string $unit @property string $cost_price @property string $average_cost_price @property string $selling_price @property int $stock_quantity @property string $minimum_stock @property int|null $product_category_id @property ProductCategory|null $category @property ProductUnit|null $defaultSaleUnit @property \Illuminate\Database\Eloquent\Collection<int, ProductUnit> $units @property \Illuminate\Database\Eloquent\Collection<int, InventoryBalance> $inventoryBalances @property InventoryBalance|null $inventoryBalance */
 #[Fillable([
     'business_id', 'product_category_id', 'name', 'sku', 'barcode', 'unit', 'cost_price',
     'average_cost_price', 'selling_price', 'stock_quantity', 'minimum_stock', 'is_active',
@@ -89,13 +89,31 @@ class Product extends Model
     /** @return HasOne<ProductUnit, $this> */
     public function defaultSaleUnit(): HasOne
     {
-        return $this->hasOne(ProductUnit::class)->where('is_default_sale_unit', true);
+        return $this->hasOne(ProductUnit::class)->defaultForSale();
     }
 
     /** @return HasMany<ProductBarcode, $this> */
     public function barcodes(): HasMany
     {
         return $this->hasMany(ProductBarcode::class);
+    }
+
+    /** @param  Builder<static>  $query */
+    public function scopeActive(Builder $query): void
+    {
+        $query->where('is_active', true);
+    }
+
+    /**
+     * Active products as offered in stock screens, with their on-hand balance and active units.
+     *
+     * @param  Builder<static>  $query
+     */
+    public function scopeStockPicker(Builder $query): void
+    {
+        $query->active()
+            ->with(['inventoryBalance', 'units' => fn ($units) => $units->active()->ordered()])
+            ->orderBy('name');
     }
 
     /** @param  Builder<static>  $query */
@@ -132,7 +150,7 @@ class Product extends Model
 
     public function getMainBarcodeAttribute(): ?string
     {
-        return $this->defaultSaleUnit?->activeBarcode()?->barcode ?: $this->barcode;
+        return $this->defaultSaleUnit?->activeBarcode()?->barcode;
     }
 
     public function getSalePriceLabelAttribute(): string
@@ -154,6 +172,27 @@ class Product extends Model
         return $this->hasMany(InventoryBalance::class);
     }
 
+    /**
+     * Balance at the current location (balances are location-scoped).
+     *
+     * @return HasOne<InventoryBalance, $this>
+     */
+    public function inventoryBalance(): HasOne
+    {
+        return $this->hasOne(InventoryBalance::class);
+    }
+
+    /** No balance row means stock has never moved at this location. */
+    public function getStockOnHandAttribute(): float
+    {
+        return (float) ($this->inventoryBalance->quantity ?? 0);
+    }
+
+    public function getAverageCostOnHandAttribute(): float
+    {
+        return (float) ($this->inventoryBalance->average_cost ?? $this->average_cost_price);
+    }
+
     public function getPriceFormattedAttribute(): string
     {
         return CashierShift::formatRupiah($this->selling_price);
@@ -166,7 +205,7 @@ class Product extends Model
 
     public function getIsLowStockAttribute(): bool
     {
-        return $this->stock_quantity <= $this->minimum_stock;
+        return $this->stock_on_hand <= (float) $this->minimum_stock;
     }
 
     public function getStatusLabelAttribute(): string

@@ -32,9 +32,13 @@ class SaleReturnService
     {
         return DB::transaction(function () use ($user, $sale, $reason): SaleReturn {
             $lockedSale = Sale::query()->lockForUpdate()->findOrFail($sale->id);
-            $shift = $this->lockedOpenShift();
+            $shift = CashierShift::query()
+                ->whereKey($lockedSale->cashier_shift_id)
+                ->where('status', CashierShift::STATUS_OPEN)
+                ->lockForUpdate()
+                ->first();
 
-            if ($lockedSale->cashier_shift_id !== $shift->id) {
+            if (! $shift) {
                 throw ValidationException::withMessages([
                     'sale' => 'Transaksi hanya dapat dibatalkan saat shift asal masih berjalan.',
                 ]);

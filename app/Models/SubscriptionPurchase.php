@@ -2,8 +2,10 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Carbon;
 
@@ -25,6 +27,8 @@ use Illuminate\Support\Carbon;
  * @property string $currency
  * @property string $status
  * @property string $transaction_number
+ * @property Carbon|null $created_at
+ * @property SubscriptionPurchasePayment|null $reusablePayment
  */
 class SubscriptionPurchase extends Model
 {
@@ -106,14 +110,66 @@ class SubscriptionPurchase extends Model
     public function getCreatedAtDisplayAttribute(): string
     {
         return $this->created_at
-            ? $this->created_at->locale('id')->translatedFormat('j F Y')
+            ? $this->created_at->translatedFormat('j F Y')
             : '—';
+    }
+
+    public function getBillingPeriodEndsAtDisplayAttribute(): ?string
+    {
+        return $this->billing_period_ends_at?->translatedFormat('j F Y');
     }
 
     /** @return HasMany<SubscriptionPurchasePayment, $this> */
     public function payments(): HasMany
     {
         return $this->hasMany(SubscriptionPurchasePayment::class);
+    }
+
+    /**
+     * The newest pending payment link that has not expired, so the owner is
+     * sent back to the same Mayar checkout instead of a duplicate invoice.
+     *
+     * @return HasOne<SubscriptionPurchasePayment, $this>
+     */
+    public function reusablePayment(): HasOne
+    {
+        return $this->hasOne(SubscriptionPurchasePayment::class)
+            ->where('status', SubscriptionPurchasePayment::STATUS_PENDING)
+            ->where('expired_at', '>', now())
+            ->whereNotNull('mayar_link')
+            ->latestOfMany();
+    }
+
+    /** @param  Builder<static>  $query */
+    public function scopeForBusiness(Builder $query, int $businessId): void
+    {
+        $query->where('business_id', $businessId);
+    }
+
+    /** @param  Builder<static>  $query */
+    public function scopeNumbered(Builder $query, string $transactionNumber): void
+    {
+        $query->where('transaction_number', $transactionNumber);
+    }
+
+    /**
+     * A pending purchase from the last day with the exact same quote, reused
+     * when the owner submits checkout twice.
+     *
+     * @param  Builder<static>  $query
+     * @param  array{purchase_type: string, seat_quantity: int, seat_delta: int, price: int, billing_cycle: string, proration_days: int|null, billing_period_ends_at: Carbon|null}  $quote
+     */
+    public function scopeMatchingPendingQuote(Builder $query, array $quote): void
+    {
+        $query->where('status', self::STATUS_PENDING)
+            ->where('purchase_type', $quote['purchase_type'])
+            ->where('seat_quantity', $quote['seat_quantity'])
+            ->where('seat_delta', $quote['seat_delta'])
+            ->where('price', $quote['price'])
+            ->where('billing_cycle', $quote['billing_cycle'])
+            ->where('proration_days', $quote['proration_days'])
+            ->where('billing_period_ends_at', $quote['billing_period_ends_at'])
+            ->where('created_at', '>', now()->subDay());
     }
 
     public function isPending(): bool

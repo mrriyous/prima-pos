@@ -13,12 +13,10 @@ use Illuminate\Validation\ValidationException;
 
 class StoreOperationService
 {
-    public function openShift(User $user, float $openingBalance): CashierShift
+    public function openShift(User $user, PosMachine $machine, float $openingBalance): CashierShift
     {
         try {
-            return DB::transaction(function () use ($user, $openingBalance): CashierShift {
-                $machine = $this->currentPosMachine();
-
+            return DB::transaction(function () use ($user, $machine, $openingBalance): CashierShift {
                 $existingShift = CashierShift::query()
                     ->where('pos_machine_id', $machine->id)
                     ->where('status', CashierShift::STATUS_OPEN)
@@ -41,49 +39,19 @@ class StoreOperationService
                 ]);
             });
         } catch (QueryException $exception) {
-            if (CashierShift::query()->where('status', CashierShift::STATUS_OPEN)->exists()) {
-                throw ValidationException::withMessages(['opening_balance' => 'Mesin POS Utama baru saja dibuka oleh operator lain.']);
+            if (CashierShift::query()->where('pos_machine_id', $machine->id)->where('status', CashierShift::STATUS_OPEN)->exists()) {
+                throw ValidationException::withMessages(['opening_balance' => $machine->name.' baru saja dibuka oleh operator lain.']);
             }
 
             throw $exception;
         }
     }
 
-    public function currentPosMachine(): PosMachine
-    {
-        $requestMachine = request()->attributes->get('pos_machine');
-        if ($requestMachine instanceof PosMachine && $requestMachine->is_active) {
-            return $requestMachine;
-        }
-
-        $selectedMachineId = session('pos_machine_id');
-
-        if ($selectedMachineId !== null) {
-            $machine = PosMachine::query()
-                ->whereKey($selectedMachineId)
-                ->where('is_active', true)
-                ->first();
-
-            if (! $machine) {
-                throw ValidationException::withMessages([
-                    'pos_machine' => 'Mesin POS tidak lagi aktif. Keluar lalu masuk kembali.',
-                ]);
-            }
-
-            return $machine;
-        }
-
-        return PosMachine::withTrashed()->firstOrCreate(
-            ['code' => 'POS1'],
-            ['name' => 'POS1', 'is_active' => true],
-        );
-    }
-
     /** @param array{type: string, amount: int|float|string, reason: string, client_movement_id?: string, occurred_at?: string} $data */
-    public function addMovement(User $user, array $data): CashMovement
+    public function addMovement(User $user, PosMachine $machine, array $data): CashMovement
     {
-        return DB::transaction(function () use ($user, $data): CashMovement {
-            $shift = $this->lockOpenShift($user);
+        return DB::transaction(function () use ($user, $machine, $data): CashMovement {
+            $shift = $this->lockOpenShift($user, $machine);
             $clientMovementId = $data['client_movement_id'] ?? null;
             if ($clientMovementId !== null) {
                 $existing = CashMovement::query()->where('client_movement_id', $clientMovementId)->first();
@@ -157,10 +125,10 @@ class StoreOperationService
         });
     }
 
-    public function closeShift(User $user, float $countedBalance, ?string $notes, ?string $revision = null, int $width = 32): CashierShift
+    public function closeShift(User $user, PosMachine $machine, float $countedBalance, ?string $notes, ?string $revision = null, int $width = 32): CashierShift
     {
-        return DB::transaction(function () use ($user, $countedBalance, $notes, $revision, $width): CashierShift {
-            $shift = $this->lockOpenShift($user);
+        return DB::transaction(function () use ($user, $machine, $countedBalance, $notes, $revision, $width): CashierShift {
+            $shift = $this->lockOpenShift($user, $machine);
             $reports = app(ZReportService::class);
             $snapshot = $reports->snapshot($shift);
             if ($revision !== null && ! hash_equals($reports->revision($snapshot), $revision)) {
@@ -195,15 +163,14 @@ class StoreOperationService
         });
     }
 
-    private function lockOpenShift(User $user): CashierShift
+    private function lockOpenShift(User $user, PosMachine $machine): CashierShift
     {
-        $machine = $this->currentPosMachine();
-        $query = CashierShift::query()
+        $shift = CashierShift::query()
             ->where('status', CashierShift::STATUS_OPEN)
             ->where('user_id', $user->id)
             ->where('pos_machine_id', $machine->id)
-            ->lockForUpdate();
-        $shift = $query->first();
+            ->lockForUpdate()
+            ->first();
 
         if (! $shift) {
             throw ValidationException::withMessages(['shift' => 'Buka Shift dulu.']);

@@ -2,12 +2,12 @@
 
 namespace App\Http\Controllers;
 
-use App\Facades\Timezone;
 use App\Http\Requests\ForceCloseCashierShiftRequest;
 use App\Http\Requests\ShiftReportIndexRequest;
+use App\Http\Resources\RecentSaleResource;
+use App\Http\Resources\ShiftReportResource;
 use App\Models\CashierShift;
 use App\Models\User;
-use App\Services\Shifts\ShiftReportService;
 use App\Services\Shifts\StoreOperationService;
 use Illuminate\Http\RedirectResponse;
 use Inertia\Inertia;
@@ -15,27 +15,32 @@ use Inertia\Response;
 
 class ShiftReportController extends Controller
 {
-    public function __construct(
-        private readonly ShiftReportService $reports,
-        private readonly StoreOperationService $storeOperations,
-    ) {}
+    public function __construct(private readonly StoreOperationService $storeOperations) {}
 
     public function index(ShiftReportIndexRequest $request): Response
     {
-        $offset = Timezone::getCurrentBusinessTimeoffset();
-        $localDate = $request->validated('date')
-            ?? Timezone::convertToLocalTime(now(), $offset, 'Y-m-d');
-        $report = $this->reports->forDate($localDate, $request->validated('shift') ? (int) $request->validated('shift') : null);
+        $date = $request->localDate();
+        $shifts = CashierShift::query()
+            ->with(['cashier', 'posMachine'])
+            ->withCashTotals()
+            ->activeOnLocalDay($date)
+            ->orderByDesc('opened_at')
+            ->get();
+        $selected = $shifts->firstWhere('id', $request->shiftId()) ?? $shifts->first();
+        $sales = $selected?->sales()
+            ->with(['cashier', 'payments'])
+            ->notVoided()
+            ->latest('completed_at')
+            ->limit(50)
+            ->get() ?? collect();
 
         return Inertia::render('shifts/Index', [
-            'z_report' => $request->user()->role === User::ROLE_ADMIN && $report['selected_shift_id'] !== null
-                ? CashierShift::query()->find($report['selected_shift_id'])?->z_report
-                : null,
-            ...$report,
-            'filters' => [
-                'date' => $report['date'],
-                'shift' => $report['selected_shift_id'],
-            ],
+            'z_report' => $request->user()->role === User::ROLE_ADMIN ? $selected?->z_report : null,
+            'date' => $date,
+            'shifts' => ShiftReportResource::collection($shifts)->resolve($request),
+            'selected_shift_id' => $selected?->id,
+            'sales' => RecentSaleResource::collection($sales)->resolve($request),
+            'filters' => ['date' => $date, 'shift' => $selected?->id],
         ]);
     }
 

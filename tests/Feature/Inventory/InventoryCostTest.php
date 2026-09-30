@@ -6,16 +6,16 @@ use App\Models\InventoryBalance;
 use App\Models\Product;
 use App\Models\ProductCategory;
 use App\Models\ProductUnit;
-use App\Models\Sale;
 use App\Models\User;
 use App\Services\Inventory\InventoryService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia as Assert;
+use Tests\Concerns\OperatesCashierShifts;
 use Tests\TestCase;
 
 class InventoryCostTest extends TestCase
 {
+    use OperatesCashierShifts;
     use RefreshDatabase;
 
     public function test_receiving_stock_updates_moving_average_cost_and_ledger(): void
@@ -106,18 +106,12 @@ class InventoryCostTest extends TestCase
             10000,
             'stock_receipt',
         );
-        $this->actingAs($cashier)->postJson(route('store-operations.open'), ['opening_balance' => 100000])->assertOk();
-        $this->actingAs($cashier)->postJson(route('pos.checkout'), [
-            'idempotency_key' => (string) Str::uuid(),
-            'items' => [['product_id' => $product->id, 'product_unit_id' => $unit->id, 'quantity' => 2]],
-            'discount' => 0,
-            'payment_method' => Sale::PAYMENT_CASH,
-            'amount_received' => 30000,
-        ])->assertOk();
+        $this->checkout($this->openShift($cashier), $product, 2, 30000);
+        $this->artisan('sales:process-stock')->assertSuccessful();
 
         $this->assertDatabaseHas('sale_items', [
             'product_id' => $product->id,
-            'base_quantity' => 2,
+            'quantity_in_base_unit' => 2,
             'unit_cost' => 9000,
             'cost_total' => 18000,
             'gross_profit' => 7000,
@@ -252,6 +246,27 @@ class InventoryCostTest extends TestCase
             ->assertOk()
             ->assertJsonCount(1, 'data')
             ->assertJsonPath('data.0.units.1.name', 'Karton');
+    }
+
+    public function test_product_search_judges_low_stock_from_the_ledger_balance(): void
+    {
+        $user = User::factory()->manager()->create();
+        $product = $this->createProduct(stock: 20, cost: 8000);
+        InventoryBalance::query()->where('product_id', $product->id)->update(['quantity' => 2.5]);
+        $product->update(['stock_quantity' => 2]);
+
+        $this->actingAs($user)
+            ->getJson(route('inventory.products.search', ['q' => 'Biskuit']))
+            ->assertOk()
+            ->assertJsonPath('data.0.stock', 2.5)
+            ->assertJsonPath('data.0.is_low_stock', false);
+
+        InventoryBalance::query()->where('product_id', $product->id)->update(['quantity' => 2]);
+
+        $this->actingAs($user)
+            ->getJson(route('inventory.products.search', ['q' => 'Biskuit']))
+            ->assertOk()
+            ->assertJsonPath('data.0.is_low_stock', true);
     }
 
     public function test_issuing_stock_reduces_balance_and_records_the_ledger(): void

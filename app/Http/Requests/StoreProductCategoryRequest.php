@@ -45,6 +45,13 @@ class StoreProductCategoryRequest extends FormRequest
         ];
     }
 
+    /** @return array{name: string, code: string, parent_id?: int|null, description?: string|null} */
+    public function categoryData(): array
+    {
+        /** @var array{name: string, code: string, parent_id?: int|null, description?: string|null} */
+        return $this->validated();
+    }
+
     /** @return array<string, string> */
     public function attributes(): array
     {

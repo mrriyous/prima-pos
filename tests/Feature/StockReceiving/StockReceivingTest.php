@@ -11,6 +11,7 @@ use App\Models\StockReceiving;
 use App\Models\User;
 use App\Services\Inventory\StockReceivingService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
 
 class StockReceivingTest extends TestCase
@@ -220,6 +221,32 @@ class StockReceivingTest extends TestCase
 
         $this->assertSame(8.0, (float) InventoryBalance::query()->where('product_id', $product->id)->value('quantity'));
         $this->assertSame(1, InventoryTransaction::query()->count());
+    }
+
+    public function test_a_draft_with_a_deleted_product_cannot_be_completed_but_still_shows_it(): void
+    {
+        $user = User::factory()->manager()->create();
+        $product = $this->createProduct(stock: 5, cost: 2000, name: 'Teh Lama');
+        $unit = $product->units()->where('is_base_unit', true)->firstOrFail();
+        $this->actingAs($user)->post(route('stock-receivings.store'), [
+            'received_at' => '2026-09-24',
+            'reason' => StockReceiving::REASON_BONUS,
+            'items' => [['product_id' => $product->id, 'unit_id' => $unit->id, 'quantity' => 3, 'unit_cost' => 0]],
+        ])->assertRedirect();
+        $receiving = StockReceiving::query()->firstOrFail();
+        $product->delete();
+
+        $this->actingAs($user)->get(route('stock-receivings.show', $receiving))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('receiving.items.0.product_name', 'Teh Lama')
+                ->where('receiving.branch', 'Toko Utama'));
+        $this->actingAs($user)->from(route('stock-receivings.show', $receiving))
+            ->post(route('stock-receivings.complete', $receiving))
+            ->assertSessionHasErrors('items');
+
+        $this->assertSame(StockReceiving::STATUS_DRAFT, $receiving->refresh()->status);
+        $this->assertSame(0, InventoryTransaction::query()->where('type', 'stock_receipt')->count());
     }
 
     public function test_invalid_or_zero_quantities_are_rejected(): void

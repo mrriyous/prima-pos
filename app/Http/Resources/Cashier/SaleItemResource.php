@@ -1,0 +1,29 @@
+<?php
+
+namespace App\Http\Resources\Cashier;
+
+use App\Models\SaleItem;
+use Illuminate\Http\Request;
+use Illuminate\Http\Resources\Json\JsonResource;
+
+/** @mixin SaleItem */
+class SaleItemResource extends JsonResource
+{
+    /** @return array<string, mixed> */
+    public function toArray(Request $request): array
+    {
+        return [
+            'id' => $this->id,
+            'name' => $this->product_name,
+            'unit' => $this->unit_name,
+            'quantity' => (float) $this->quantity,
+            'returned_quantity' => $this->returned_quantity,
+            'returnable_quantity' => $this->returnable_quantity,
+            'subtotal' => (float) $this->subtotal,
+            'discount' => (float) $this->discount_amount,
+            'discount_percentage' => $this->discount_percentage === null ? null : (float) $this->discount_percentage,
+            'unit_price' => (float) $this->unit_price,
+            'net_subtotal' => (float) $this->net_subtotal,
+        ];
+    }
+}

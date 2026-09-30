@@ -108,40 +108,33 @@ defineOptions({
             </Button>
         </header>
 
-        <section class="app-card p-5">
+        <section class="app-card overflow-hidden">
             <form
-                class="grid gap-4 lg:grid-cols-[minmax(220px,1fr)_160px_160px_160px_auto] lg:items-end"
+                class="app-card-header grid gap-3 lg:grid-cols-[minmax(220px,1fr)_160px_160px_160px_auto]"
                 @submit.prevent="applyFilters"
             >
-                <div class="app-form-field">
-                    <Label for="receiving-search">Cari</Label>
-                    <div class="relative">
-                        <Search
-                            class="text-muted-foreground absolute top-1/2 left-4 size-4 -translate-y-1/2"
-                        />
-                        <Input
-                            id="receiving-search"
-                            v-model="filters.search"
-                            class="pl-10"
-                            placeholder="Nomor, produk, atau pembuat"
-                        />
-                    </div>
+                <div class="relative">
+                    <Label for="receiving-search" class="sr-only">Cari</Label>
+                    <Search
+                        class="text-muted-foreground absolute top-1/2 left-4 size-4 -translate-y-1/2"
+                    />
+                    <Input
+                        id="receiving-search"
+                        v-model="filters.search"
+                        class="pl-10"
+                        placeholder="Nomor, produk, atau pembuat"
+                    />
                 </div>
-                <div class="app-form-field">
-                    <Label>Status</Label>
+                <div>
+                    <Label for="receiving-status-filter" class="sr-only">Status</Label>
                     <CustomSelect
+                        id="receiving-status-filter"
                         v-model="filters.status"
                         :options="statusOptions"
                     />
                 </div>
-                <div class="app-form-field">
-                    <Label>Dari tanggal</Label>
-                    <DatePicker v-model="filters.from" />
-                </div>
-                <div class="app-form-field">
-                    <Label>Sampai tanggal</Label>
-                    <DatePicker v-model="filters.to" />
-                </div>
+                <DatePicker v-model="filters.from" placeholder="Dari tanggal" />
+                <DatePicker v-model="filters.to" placeholder="Sampai tanggal" />
                 <div class="app-filter-actions">
                     <Button type="submit" size="field">Cari</Button>
                     <Button
@@ -154,18 +147,6 @@ defineOptions({
                     </Button>
                 </div>
             </form>
-        </section>
-
-        <section class="app-card overflow-hidden">
-            <div class="app-card-header flex items-center justify-between">
-                <div>
-                    <h2 class="font-semibold">Daftar penerimaan</h2>
-                    <p class="text-muted-foreground mt-1 text-sm">
-                        {{ receivings.total }} dokumen ditemukan
-                    </p>
-                </div>
-                <PackagePlus class="text-primary size-5" />
-            </div>
             <div class="overflow-x-auto">
                 <table class="w-full min-w-[880px] text-sm">
                     <thead class="bg-muted/50 text-muted-foreground">
@@ -245,14 +226,14 @@ defineOptions({
                 </table>
             </div>
             <div
-                v-if="receivings.links.length > 3"
-                class="flex items-center justify-between border-t px-5 py-4"
+                v-if="receivings.total"
+                class="flex items-center justify-between border-t px-5 py-3"
             >
                 <p class="text-muted-foreground text-sm">
                     Menampilkan {{ receivings.from }}–{{ receivings.to }} dari
-                    {{ receivings.total }}
+                    {{ receivings.total }} dokumen
                 </p>
-                <div class="flex gap-1">
+                <div v-if="receivings.links.length > 3" class="flex gap-1">
                     <Button
                         v-for="link in receivings.links"
                         :key="link.label"

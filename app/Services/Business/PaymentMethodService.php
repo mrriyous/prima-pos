@@ -98,6 +98,15 @@ class PaymentMethodService
             ->all());
     }
 
+    /** @return list<array{value: string, label: string}> */
+    public function filterOptions(): array
+    {
+        return [
+            ['value' => 'all', 'label' => 'Semua metode'],
+            ...$this->all()->map(fn (PaymentMethod $method): array => ['value' => $method->code, 'label' => $method->name])->values()->all(),
+        ];
+    }
+
     public function findActiveByCode(string $code): ?PaymentMethod
     {
         $this->ensureDefaults();

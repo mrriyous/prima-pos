@@ -2,8 +2,10 @@
 
 namespace App\Models;
 
+use App\Support\TenantContext;
 use App\Traits\AppActivityLog;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -18,6 +20,9 @@ use Illuminate\Support\Carbon;
  * @property string $abbreviation
  * @property string $conversion_quantity
  * @property bool $is_base_unit
+ * @property bool $is_default_sale_unit
+ * @property bool $is_default_purchase_unit
+ * @property bool $is_active
  * @property Collection<int, ProductBarcode> $barcodes
  * @property Collection<int, ProductPrice> $prices
  */
@@ -47,6 +52,151 @@ class ProductUnit extends Model
     public function prices(): HasMany
     {
         return $this->hasMany(ProductPrice::class);
+    }
+
+    /** @param  Builder<static>  $query */
+    public function scopeActive(Builder $query): void
+    {
+        $query->where('is_active', true);
+    }
+
+    /**
+     * An active unit of an active product.
+     *
+     * @param  Builder<static>  $query
+     */
+    public function scopeAvailable(Builder $query): void
+    {
+        $query->active()->whereRelation('product', 'is_active', true);
+    }
+
+    /** @param  Builder<static>  $query */
+    public function scopeDefaultForSale(Builder $query): void
+    {
+        $query->where('is_default_sale_unit', true);
+    }
+
+    /**
+     * Units the cashier app can sell, with the stock of the store's own inventory location.
+     *
+     * @param  Builder<static>  $query
+     */
+    public function scopeForCashier(Builder $query): void
+    {
+        $inventoryLocationId = InventoryLocation::defaultIdFor(app(TenantContext::class)->locationId());
+
+        $query->available()
+            ->whereHas('prices', fn (Builder $prices) => $prices->where('price_type', 'retail')->where('is_active', true))
+            ->with([
+                'product.inventoryBalances' => fn ($balances) => $balances->where('inventory_location_id', $inventoryLocationId),
+                'barcodes',
+                'prices',
+            ]);
+    }
+
+    /**
+     * An active barcode or the product SKU equal to the scanned code.
+     *
+     * @param  Builder<static>  $query
+     */
+    public function scopeMatchingCode(Builder $query, string $code): void
+    {
+        $query->where(fn (Builder $inner) => $inner
+            ->whereHas('barcodes', fn (Builder $barcodes) => $barcodes->where('barcode', $code)->where('is_active', true))
+            ->orWhereHas('product', fn (Builder $product) => $product->where('sku', $code)));
+    }
+
+    /**
+     * Barcode and SKU contain the whole query; the name must contain every word
+     * in any order, so "beras premium" finds "Beras Ramos Premium".
+     *
+     * @param  Builder<static>  $query
+     */
+    public function scopeMatchingText(Builder $query, string $text): void
+    {
+        $words = preg_split('/\s+/', $text, -1, PREG_SPLIT_NO_EMPTY) ?: [];
+
+        $query->where(fn (Builder $inner) => $inner
+            ->whereHas('barcodes', fn (Builder $barcodes) => $barcodes->where('barcode', 'like', '%'.$text.'%')->where('is_active', true))
+            ->orWhereHas('product', fn (Builder $product) => $product
+                ->where('sku', 'like', '%'.$text.'%')
+                ->orWhere(function (Builder $name) use ($words): void {
+                    foreach ($words as $word) {
+                        $name->where('name', 'like', '%'.$word.'%');
+                    }
+                })));
+    }
+
+    /** The active barcode containing what the cashier typed, so the app shows the code they scanned. */
+    public function barcodeMatching(string $text): ?string
+    {
+        if ($text === '') {
+            return null;
+        }
+
+        return $this->barcodes->first(fn (ProductBarcode $barcode): bool => $barcode->is_active && str_contains($barcode->barcode, $text))?->barcode;
+    }
+
+    /**
+     * Base unit first, then from the smallest to the largest pack.
+     *
+     * @param  Builder<static>  $query
+     */
+    public function scopeOrdered(Builder $query): void
+    {
+        $query->orderByDesc('is_base_unit')->orderBy('conversion_quantity')->orderBy('name');
+    }
+
+    /** @param  Builder<static>  $query */
+    public function scopeOrderByProductName(Builder $query): void
+    {
+        $query->orderBy(Product::query()->select('name')->whereColumn('products.id', 'product_units.product_id'))
+            ->orderBy('name');
+    }
+
+    /**
+     * Matches the unit itself, its own barcodes, or its product's name and SKU.
+     *
+     * @param  Builder<static>  $query
+     */
+    public function scopeSearch(Builder $query, ?string $term): void
+    {
+        if (blank($term)) {
+            return;
+        }
+
+        $like = '%'.addcslashes($term, '%_\\').'%';
+        $query->where(fn (Builder $inner) => $inner
+            ->where('name', 'like', $like)
+            ->orWhere('abbreviation', 'like', $like)
+            ->orWhereIn('product_id', Product::query()
+                ->where(fn (Builder $product) => $product->where('name', 'like', $like)->orWhere('sku', 'like', $like))
+                ->select('id'))
+            ->orWhereHas('barcodes', fn (Builder $barcodes) => $barcodes->where('barcode', 'like', $like)));
+    }
+
+    /**
+     * @param  Builder<static>  $query
+     * @param  string|null  $category  Category id; null or "all" leaves the query unfiltered.
+     */
+    public function scopeInCategory(Builder $query, ?string $category): void
+    {
+        if ($category === null || $category === 'all') {
+            return;
+        }
+
+        $query->whereIn('product_id', Product::query()->inCategory($category)->select('id'));
+    }
+
+    /**
+     * @param  Builder<static>  $query
+     * @param  list<int>  $productIds
+     */
+    public function scopeOfProducts(Builder $query, array $productIds): void
+    {
+        if ($productIds !== []) {
+            $query->whereIn('product_id', $productIds);
+        }
     }
 
     public function activeRetailPrice(): ?ProductPrice
@@ -84,8 +234,6 @@ class ProductUnit extends Model
 
     public function activeBarcode(): ?ProductBarcode
     {
-        $active = $this->barcodes->where('is_active', true);
-
-        return $active->firstWhere('is_primary', true) ?? $active->first();
+        return $this->barcodes->first(fn (ProductBarcode $barcode): bool => $barcode->is_active && $barcode->is_primary);
     }
 }

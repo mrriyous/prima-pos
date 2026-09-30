@@ -38,7 +38,7 @@ type CategoryRow = {
     products_count: number;
     children_count: number;
 };
-type ParentOption = { id: number; name: string; code: string; parent_label: string };
+type ParentOption = { id: number; name: string; code: string; option_label: string };
 type LinkItem = { url: string | null; label: string; active: boolean };
 
 const props = defineProps<{
@@ -63,7 +63,7 @@ const parentSelectOptions = computed(() => [
         .filter((category) => category.id !== selectedCategory.value?.id)
         .map((category) => ({
             value: String(category.id),
-            label: category.parent_label,
+            label: category.option_label,
         })),
 ]);
 
@@ -151,24 +151,22 @@ async function deleteCategory(category: CategoryRow): Promise<void> {
             <Button @click="openCreate"><Plus />Tambah kategori</Button>
         </header>
 
-        <section class="app-card p-5">
+        <section class="app-card overflow-hidden">
             <form
-                class="grid gap-4 md:grid-cols-[minmax(220px,1fr)_auto] md:items-end"
+                class="app-card-header grid gap-3 md:grid-cols-[minmax(220px,1fr)_auto]"
                 @submit.prevent="applyFilters"
             >
-                <div class="app-form-field">
-                    <Label for="category-search">Cari</Label>
-                    <div class="relative">
-                        <Search
-                            class="text-muted-foreground absolute top-1/2 left-4 size-4 -translate-y-1/2"
-                        />
-                        <Input
-                            id="category-search"
-                            v-model="filters.search"
-                            class="pl-10"
-                            placeholder="Nama, kode, induk, atau deskripsi"
-                        />
-                    </div>
+                <div class="relative">
+                    <Label for="category-search" class="sr-only">Cari</Label>
+                    <Search
+                        class="text-muted-foreground absolute top-1/2 left-4 size-4 -translate-y-1/2"
+                    />
+                    <Input
+                        id="category-search"
+                        v-model="filters.search"
+                        class="pl-10"
+                        placeholder="Nama, kode, induk, atau deskripsi"
+                    />
                 </div>
                 <div class="app-filter-actions">
                     <Button type="submit" size="field">Cari</Button>
@@ -177,25 +175,13 @@ async function deleteCategory(category: CategoryRow): Promise<void> {
                     >
                 </div>
             </form>
-        </section>
-
-        <section class="app-card overflow-hidden">
-            <div class="app-card-header flex items-center justify-between gap-4">
-                <div>
-                    <h2 class="font-semibold">Daftar kategori</h2>
-                    <p class="text-muted-foreground mt-1 text-sm">
-                        {{ categories.total }} kategori aktif
-                    </p>
-                </div>
-                <FolderTree class="text-primary size-5" />
-            </div>
             <div class="overflow-x-auto">
                 <table class="w-full min-w-225 text-sm">
                     <thead class="bg-muted/50 text-muted-foreground">
                         <tr>
                             <th class="px-5 py-3 text-left">Kategori</th>
                             <th class="px-5 py-3 text-left">Kode</th>
-                            <th class="px-5 py-3 text-left">Kategori induk</th>
+                            <th class="px-5 py-3 text-left">Kategori Induk</th>
                             <th class="px-5 py-3 text-left">Deskripsi</th>
                             <th class="px-5 py-3 text-left">Isi</th>
                             <th class="px-5 py-3 text-right">Tindakan</th>
@@ -270,14 +256,14 @@ async function deleteCategory(category: CategoryRow): Promise<void> {
                 </table>
             </div>
             <div
-                v-if="categories.links.length > 3"
-                class="flex items-center justify-between border-t px-5 py-4"
+                v-if="categories.total"
+                class="flex items-center justify-between border-t px-5 py-3"
             >
                 <p class="text-muted-foreground text-sm">
                     Menampilkan {{ categories.from }}–{{ categories.to }} dari
-                    {{ categories.total }}
+                    {{ categories.total }} kategori
                 </p>
-                <div class="flex gap-1">
+                <div v-if="categories.links.length > 3" class="flex gap-1">
                     <Button
                         v-for="link in categories.links"
                         :key="link.label"
@@ -338,7 +324,7 @@ async function deleteCategory(category: CategoryRow): Promise<void> {
                         </div>
                     </div>
                     <div class="app-form-field">
-                        <Label for="category-parent">Kategori induk</Label>
+                        <Label for="category-parent">Kategori Induk</Label>
                         <CustomSelect
                             id="category-parent"
                             v-model="form.parent_id"

@@ -7,12 +7,13 @@ use App\Models\Product;
 use App\Models\Sale;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia as Assert;
+use Tests\Concerns\OperatesCashierShifts;
 use Tests\TestCase;
 
 class PaymentMethodSettingsTest extends TestCase
 {
+    use OperatesCashierShifts;
     use RefreshDatabase;
 
     public function test_cashier_cannot_manage_payment_methods(): void
@@ -121,14 +122,7 @@ class PaymentMethodSettingsTest extends TestCase
             'minimum_stock' => 1,
             'is_active' => true,
         ]);
-        $this->actingAs($cashier)->postJson(route('store-operations.open'), ['opening_balance' => 50000])->assertOk();
-        $this->actingAs($cashier)->postJson(route('pos.checkout'), [
-            'idempotency_key' => (string) Str::uuid(),
-            'items' => [['product_id' => $product->id, 'product_unit_id' => $product->units()->value('id'), 'quantity' => 1]],
-            'discount' => 0,
-            'payment_method' => 'ovo',
-            'amount_received' => 0,
-        ])->assertOk();
+        $this->checkout($this->openShift($cashier, 50000), $product, 1, method: 'ovo');
 
         $this->actingAs($admin)->delete(route('payment-methods.destroy', $method))
             ->assertRedirect(route('payment-methods.index'));
@@ -159,16 +153,9 @@ class PaymentMethodSettingsTest extends TestCase
             'minimum_stock' => 1,
             'is_active' => true,
         ]);
-        $this->actingAs($cashier)->postJson(route('store-operations.open'), ['opening_balance' => 50000])->assertOk();
-        foreach ([['cash', 5000, 2], ['gopay', 0, 3]] as [$code, $received, $qty]) {
-            $this->actingAs($cashier)->postJson(route('pos.checkout'), [
-                'idempotency_key' => (string) Str::uuid(),
-                'items' => [['product_id' => $product->id, 'product_unit_id' => $product->units()->value('id'), 'quantity' => $qty]],
-                'discount' => 0,
-                'payment_method' => $code,
-                'amount_received' => $received,
-            ])->assertOk();
-        }
+        $shift = $this->openShift($cashier, 50000);
+        $this->checkout($shift, $product, 2, 5000);
+        $this->checkout($shift, $product, 3, method: 'gopay');
 
         $this->actingAs($admin)->get(route('shifts.index'))
             ->assertOk()

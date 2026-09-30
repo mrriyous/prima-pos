@@ -115,6 +115,23 @@ class SubscriptionPaymentTest extends TestCase
             ->post(route('subscription.purchase.pay', $purchase->transaction_number))
             ->assertRedirect('https://mayar.id/pay/abc');
 
+        $this->actingAs($owner)
+            ->get(route('subscription.purchase', $purchase->transaction_number))
+            ->assertInertia(fn (Assert $page) => $page->where('purchase.payment_ready', true));
+        $this->actingAs($owner)
+            ->post(route('subscription.purchase.pay', $purchase->transaction_number))
+            ->assertRedirect('https://mayar.id/pay/abc');
+        $this->assertCount(1, Http::recorded(fn ($request): bool => $request->url() === 'https://api.mayar.id/hl/v2/payments/create'));
+        $this->assertSame(1, $purchase->payments()->count());
+        $this->actingAs($owner)
+            ->get(route('subscription.edit'))
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('billing.email', 'pemilik-bayar@example.com')
+                ->has('invoices', 1)
+                ->where('invoices.0.transaction_number', $purchase->transaction_number)
+                ->where('invoices.0.price_formatted', 'Rp 1.980.000')
+                ->where('invoices.0.status_label', 'Menunggu'));
+
         $this->postJson(route('webhooks.mayar', ['token' => 'secret-token']), [
             'event' => 'payment.received',
             'data' => [

@@ -3,15 +3,15 @@
 namespace Tests\Feature;
 
 use App\Models\Product;
-use App\Models\Sale;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia as Assert;
+use Tests\Concerns\OperatesCashierShifts;
 use Tests\TestCase;
 
 class DashboardTest extends TestCase
 {
+    use OperatesCashierShifts;
     use RefreshDatabase;
 
     public function test_guests_are_redirected_to_the_login_page()
@@ -44,14 +44,8 @@ class DashboardTest extends TestCase
             'minimum_stock' => 8,
             'is_active' => true,
         ]);
-        $this->actingAs($cashier)->postJson(route('store-operations.open'), ['opening_balance' => 100000])->assertOk();
-        $this->actingAs($cashier)->postJson(route('pos.checkout'), [
-            'idempotency_key' => (string) Str::uuid(),
-            'items' => [['product_id' => $product->id, 'product_unit_id' => $product->units()->value('id'), 'quantity' => 2]],
-            'discount' => 0,
-            'payment_method' => Sale::PAYMENT_CASH,
-            'amount_received' => 30000,
-        ])->assertOk();
+        $this->checkout($this->openShift($cashier), $product, 2, 30000);
+        $this->artisan('sales:process-stock')->assertSuccessful();
 
         $this->actingAs($manager)->get(route('dashboard'))
             ->assertOk()

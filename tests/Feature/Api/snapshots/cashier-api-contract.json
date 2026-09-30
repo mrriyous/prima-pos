@@ -1,0 +1,829 @@
+{
+    "device.assign": {
+        "status": 200,
+        "body": {
+            "pos_machine": {
+                "id": 1,
+                "name": "Kasir depan",
+                "code": "POS-01"
+            },
+            "business": {
+                "id": 1,
+                "name": "Toko Utama",
+                "slug": "toko-utama"
+            },
+            "location": {
+                "id": 1,
+                "name": "Toko Utama",
+                "code": "UTAMA",
+                "address": "",
+                "phone": null,
+                "email": null,
+                "receipt_footer": "Terima kasih sudah berbelanja.",
+                "timezone": "Asia/Jakarta",
+                "timezone_offset": 420
+            },
+            "assigned_at": "2026-09-22T03:00:00+00:00"
+        }
+    },
+    "health": {
+        "status": 200,
+        "body": {
+            "status": "ok",
+            "pos_machine": {
+                "id": 1,
+                "name": "Kasir depan",
+                "code": "POS-01"
+            },
+            "business": {
+                "id": 1,
+                "name": "Toko Utama",
+                "slug": "toko-utama"
+            },
+            "location": {
+                "id": 1,
+                "name": "Toko Utama",
+                "code": "UTAMA",
+                "address": "",
+                "phone": null,
+                "email": null,
+                "receipt_footer": "Terima kasih sudah berbelanja.",
+                "timezone": "Asia/Jakarta",
+                "timezone_offset": 420
+            },
+            "assigned_at": "2026-09-22T03:00:00+00:00",
+            "server_time": "2026-09-22T03:00:00+00:00"
+        }
+    },
+    "bootstrap": {
+        "status": 200,
+        "body": {
+            "generated_at": "2026-09-22T03:00:00+00:00",
+            "business": {
+                "id": 1,
+                "name": "Toko Utama",
+                "slug": "toko-utama"
+            },
+            "location": {
+                "id": 1,
+                "name": "Toko Utama",
+                "code": "UTAMA",
+                "address": "",
+                "phone": null,
+                "email": null,
+                "receipt_footer": "Terima kasih sudah berbelanja.",
+                "timezone": "Asia/Jakarta",
+                "timezone_offset": 420
+            },
+            "receipt": {
+                "header": [
+                    {
+                        "text": "Toko Utama",
+                        "center": true
+                    }
+                ],
+                "footer": [
+                    {
+                        "text": "Terima kasih sudah berbelanja.",
+                        "center": true
+                    }
+                ]
+            },
+            "pos_machine": {
+                "id": 1,
+                "name": "Kasir depan",
+                "code": "POS-01",
+                "assigned_at": "2026-09-22T03:00:00+00:00"
+            },
+            "subscription": {
+                "status": "active",
+                "status_label": "Aktif",
+                "seat_quantity": 2,
+                "active_seats": 1,
+                "price_per_seat": 99000,
+                "annual_price_per_seat": 990000,
+                "annual_discount_percent": 17,
+                "billing_cycle": "monthly",
+                "billing_cycle_period": "bulan",
+                "renewal_price": 99000,
+                "renewal_price_formatted": "Rp 99.000",
+                "trial_ends_at": null,
+                "current_period_ends_at": "2027-09-22T03:00:00+00:00",
+                "period_ends_at_display": "22 September 2027",
+                "has_period_end": true,
+                "cycle_labels": {
+                    "monthly": {
+                        "name": "Bulanan",
+                        "period": "bulan",
+                        "per": "per bulan"
+                    },
+                    "yearly": {
+                        "name": "Tahunan",
+                        "period": "tahun",
+                        "per": "per tahun"
+                    }
+                },
+                "can_prorate_seat_addition": true,
+                "permits_pos_operations": true
+            },
+            "payment_methods": [
+                {
+                    "id": 1,
+                    "code": "cash",
+                    "name": "Tunai",
+                    "affects_cash_drawer": true,
+                    "sort_order": 1,
+                    "fields": []
+                },
+                {
+                    "id": 2,
+                    "code": "qris",
+                    "name": "QRIS",
+                    "affects_cash_drawer": false,
+                    "sort_order": 2,
+                    "fields": [
+                        {
+                            "key": "referensi",
+                            "label": "Referensi",
+                            "required": true
+                        }
+                    ]
+                },
+                {
+                    "id": 3,
+                    "code": "transfer",
+                    "name": "Transfer",
+                    "affects_cash_drawer": false,
+                    "sort_order": 3,
+                    "fields": [
+                        {
+                            "key": "referensi",
+                            "label": "Referensi",
+                            "required": true
+                        }
+                    ]
+                }
+            ],
+            "payment_methods_version": "3a461ea74fb2c01a58bc1fc02cc48d0c71b29418a729bc2677c07b612ff4201b"
+        }
+    },
+    "payment_methods": {
+        "status": 200,
+        "body": {
+            "version": "3a461ea74fb2c01a58bc1fc02cc48d0c71b29418a729bc2677c07b612ff4201b",
+            "generated_at": "2026-09-22T03:00:00+00:00",
+            "payment_methods": [
+                {
+                    "id": 1,
+                    "code": "cash",
+                    "name": "Tunai",
+                    "affects_cash_drawer": true,
+                    "sort_order": 1,
+                    "fields": []
+                },
+                {
+                    "id": 2,
+                    "code": "qris",
+                    "name": "QRIS",
+                    "affects_cash_drawer": false,
+                    "sort_order": 2,
+                    "fields": [
+                        {
+                            "key": "referensi",
+                            "label": "Referensi",
+                            "required": true
+                        }
+                    ]
+                },
+                {
+                    "id": 3,
+                    "code": "transfer",
+                    "name": "Transfer",
+                    "affects_cash_drawer": false,
+                    "sort_order": 3,
+                    "fields": [
+                        {
+                            "key": "referensi",
+                            "label": "Referensi",
+                            "required": true
+                        }
+                    ]
+                }
+            ]
+        }
+    },
+    "login": {
+        "status": 200,
+        "body": {
+            "token": "<token>",
+            "expires_at": "2026-09-23T03:00:00+00:00",
+            "user": {
+                "id": 1,
+                "name": "Siti",
+                "username": "Kasir01"
+            },
+            "store_code": "UTAMA",
+            "shift": null
+        }
+    },
+    "shifts.open": {
+        "status": 200,
+        "body": {
+            "message": "Shift berhasil dibuka.",
+            "shift": {
+                "id": 1,
+                "opened_at": "2026-09-22T03:00:00+00:00",
+                "opening_balance": 100000,
+                "status": "open"
+            }
+        }
+    },
+    "products.export": {
+        "status": 200,
+        "lines": [
+            {
+                "type": "metadata",
+                "generated_at": "2026-09-22T03:00:00+00:00"
+            },
+            {
+                "product_id": 1,
+                "product_unit_id": 1,
+                "name": "Biskuit Kelapa",
+                "sku": "BSK-001",
+                "unit_name": "pcs",
+                "unit_abbreviation": "pcs",
+                "unit_conversion": 1,
+                "barcode": "8991001001",
+                "price": 12500,
+                "stock": 10,
+                "updated_at": "2026-09-22T03:00:00+00:00"
+            }
+        ]
+    },
+    "products.search": {
+        "status": 200,
+        "body": {
+            "products": [
+                {
+                    "product_id": 1,
+                    "product_unit_id": 1,
+                    "name": "Biskuit Kelapa",
+                    "sku": "BSK-001",
+                    "unit_name": "pcs",
+                    "unit_abbreviation": "pcs",
+                    "unit_conversion": 1,
+                    "barcode": "8991001001",
+                    "price": 12500,
+                    "stock": 10,
+                    "updated_at": "2026-09-22T03:00:00+00:00"
+                }
+            ]
+        }
+    },
+    "products.lookup.barcode": {
+        "status": 200,
+        "body": {
+            "product": {
+                "product_id": 1,
+                "product_unit_id": 1,
+                "name": "Biskuit Kelapa",
+                "sku": "BSK-001",
+                "unit_name": "pcs",
+                "unit_abbreviation": "pcs",
+                "unit_conversion": 1,
+                "barcode": "8991001001",
+                "price": 12500,
+                "stock": 10,
+                "updated_at": "2026-09-22T03:00:00+00:00"
+            }
+        }
+    },
+    "products.lookup.missing": {
+        "status": 404,
+        "body": {
+            "message": "Produk tidak ditemukan."
+        }
+    },
+    "sales.sync": {
+        "status": 200,
+        "body": {
+            "message": "Penjualan tersinkron.",
+            "sale_id": 1,
+            "invoice_number": "UTAMAPOS012609220001"
+        }
+    },
+    "sales.index": {
+        "status": 200,
+        "body": {
+            "sales": [
+                {
+                    "id": 1,
+                    "invoice_number": "UTAMAPOS012609220001",
+                    "completed_at": "2026-09-22T02:59:00+00:00",
+                    "local_date": "2026-09-22",
+                    "local_time": "09:59:00",
+                    "cashier": "Siti",
+                    "items_count": 1,
+                    "payment_method": "cash",
+                    "payment_label": "Tunai",
+                    "payment_reference": null,
+                    "payment_fields": [],
+                    "subtotal": 25000,
+                    "item_discount": 0,
+                    "receipt_discount": 0,
+                    "receipt_discount_percentage": null,
+                    "total": 25000,
+                    "amount_paid": 30000,
+                    "change": 5000,
+                    "refunded_amount": 0,
+                    "status": "completed",
+                    "status_label": "Selesai",
+                    "can_refund": true,
+                    "items": [
+                        {
+                            "id": 1,
+                            "name": "Biskuit Kelapa",
+                            "unit": "pcs",
+                            "quantity": 2,
+                            "returned_quantity": 0,
+                            "returnable_quantity": 2,
+                            "subtotal": 25000,
+                            "discount": 0,
+                            "discount_percentage": null,
+                            "unit_price": 12500,
+                            "net_subtotal": 25000
+                        }
+                    ]
+                }
+            ]
+        }
+    },
+    "sales.index.filtered": {
+        "status": 200,
+        "body": {
+            "sales": [
+                {
+                    "id": 1,
+                    "invoice_number": "UTAMAPOS012609220001",
+                    "completed_at": "2026-09-22T02:59:00+00:00",
+                    "local_date": "2026-09-22",
+                    "local_time": "09:59:00",
+                    "cashier": "Siti",
+                    "items_count": 1,
+                    "payment_method": "cash",
+                    "payment_label": "Tunai",
+                    "payment_reference": null,
+                    "payment_fields": [],
+                    "subtotal": 25000,
+                    "item_discount": 0,
+                    "receipt_discount": 0,
+                    "receipt_discount_percentage": null,
+                    "total": 25000,
+                    "amount_paid": 30000,
+                    "change": 5000,
+                    "refunded_amount": 0,
+                    "status": "completed",
+                    "status_label": "Selesai",
+                    "can_refund": true,
+                    "items": [
+                        {
+                            "id": 1,
+                            "name": "Biskuit Kelapa",
+                            "unit": "pcs",
+                            "quantity": 2,
+                            "returned_quantity": 0,
+                            "returnable_quantity": 2,
+                            "subtotal": 25000,
+                            "discount": 0,
+                            "discount_percentage": null,
+                            "unit_price": 12500,
+                            "net_subtotal": 25000
+                        }
+                    ]
+                }
+            ]
+        }
+    },
+    "sales.index.other_day": {
+        "status": 200,
+        "body": {
+            "sales": []
+        }
+    },
+    "invoice_sequence": {
+        "status": 200,
+        "body": {
+            "date": "2026-09-22",
+            "last_sequence": 1,
+            "prefix": "UTAMAPOS01260922"
+        }
+    },
+    "shifts.movements": {
+        "status": 200,
+        "body": {
+            "message": "Pergerakan kas berhasil dicatat.",
+            "movement_id": 1
+        }
+    },
+    "held.store": {
+        "status": 201,
+        "body": {
+            "held_transaction": {
+                "id": 1,
+                "status": "held",
+                "held_by": "Siti",
+                "item_count": 1,
+                "item_names": [
+                    "Biskuit Kelapa"
+                ],
+                "total": 12500,
+                "held_at": "2026-09-22T03:00:00+00:00"
+            }
+        }
+    },
+    "held.index": {
+        "status": 200,
+        "body": {
+            "data": [
+                {
+                    "id": 1,
+                    "status": "held",
+                    "held_by": "Siti",
+                    "item_count": 1,
+                    "item_names": [
+                        "Biskuit Kelapa"
+                    ],
+                    "total": 12500,
+                    "held_at": "2026-09-22T03:00:00+00:00"
+                }
+            ]
+        }
+    },
+    "held.recall": {
+        "status": 200,
+        "body": {
+            "held_transaction": {
+                "id": 1,
+                "status": "recalled",
+                "held_by": "Siti",
+                "item_count": 1,
+                "item_names": [
+                    "Biskuit Kelapa"
+                ],
+                "total": 12500,
+                "held_at": "2026-09-22T03:00:00+00:00",
+                "cart_state": {
+                    "version": 1,
+                    "items": [
+                        {
+                            "product": {
+                                "product_id": 1,
+                                "product_unit_id": 1,
+                                "name": "Biskuit Kelapa",
+                                "sku": "BSK-001",
+                                "unit_name": "Pcs",
+                                "unit_abbreviation": "pcs",
+                                "barcode": "8991001001",
+                                "price": 12500,
+                                "stock": 10,
+                                "updated_at": "2026-09-22T00:00:00Z",
+                                "unit_conversion": 1
+                            },
+                            "quantity": 1,
+                            "discount_mode": "amount",
+                            "discount_value": 0,
+                            "discount_reason": ""
+                        }
+                    ],
+                    "receipt_discount": {
+                        "mode": "amount",
+                        "value": 0,
+                        "reason": ""
+                    },
+                    "summary": {
+                        "total": 12500
+                    }
+                }
+            }
+        }
+    },
+    "sales.refund": {
+        "status": 200,
+        "body": {
+            "message": "Pengembalian berhasil diproses.",
+            "refund": {
+                "id": 1,
+                "receipt_number": "RETUTAMAPOS0126092200010001",
+                "amount": 12500,
+                "method": "cash"
+            },
+            "sale": {
+                "id": 1,
+                "invoice_number": "UTAMAPOS012609220001",
+                "completed_at": "2026-09-22T02:59:00+00:00",
+                "local_date": "2026-09-22",
+                "local_time": "09:59:00",
+                "cashier": "Siti",
+                "items_count": 1,
+                "payment_method": "cash",
+                "payment_label": "Tunai",
+                "payment_reference": null,
+                "payment_fields": [],
+                "subtotal": 25000,
+                "item_discount": 0,
+                "receipt_discount": 0,
+                "receipt_discount_percentage": null,
+                "total": 25000,
+                "amount_paid": 30000,
+                "change": 5000,
+                "refunded_amount": 12500,
+                "status": "partially_refunded",
+                "status_label": "Dikembalikan sebagian",
+                "can_refund": true,
+                "items": [
+                    {
+                        "id": 1,
+                        "name": "Biskuit Kelapa",
+                        "unit": "pcs",
+                        "quantity": 2,
+                        "returned_quantity": 1,
+                        "returnable_quantity": 1,
+                        "subtotal": 25000,
+                        "discount": 0,
+                        "discount_percentage": null,
+                        "unit_price": 12500,
+                        "net_subtotal": 25000
+                    }
+                ]
+            }
+        }
+    },
+    "sales.refund.bad_manager": {
+        "status": 422,
+        "body": {
+            "message": "Persetujuan manager tidak berhasil. Periksa username dan kata sandi.",
+            "errors": {
+                "manager_username": [
+                    "Persetujuan manager tidak berhasil. Periksa username dan kata sandi."
+                ]
+            }
+        }
+    },
+    "shifts.overview.open": {
+        "status": 200,
+        "body": {
+            "current_shift": {
+                "id": 1,
+                "status": "open",
+                "cashier_name": "Siti",
+                "pos_machine_name": "Kasir depan",
+                "opened_at": "2026-09-22T03:00:00+00:00",
+                "closed_at": null,
+                "opening_cash": 100000,
+                "transaction_count": 1,
+                "total_sales": 12500,
+                "cash_sales": 25000,
+                "non_cash_sales": 0,
+                "cash_in": 20000,
+                "cash_out": 0,
+                "cash_refunds": 12500,
+                "expected_cash": 132500,
+                "actual_closing_cash": null,
+                "closing_difference": null,
+                "closing_note": null,
+                "recent_transactions": [
+                    {
+                        "receipt_number": "UTAMAPOS012609220001",
+                        "occurred_at": "2026-09-22T02:59:00+00:00",
+                        "item_count": 1,
+                        "total": 25000,
+                        "payment_method": "Tunai"
+                    }
+                ],
+                "movements": [
+                    {
+                        "id": 1,
+                        "type": "cash_in",
+                        "amount": 20000,
+                        "reason": "Tambah uang kembalian",
+                        "occurred_at": "2026-09-22T03:00:00+00:00",
+                        "user_name": "Siti"
+                    }
+                ]
+            },
+            "previous_shift": null
+        }
+    },
+    "shifts.z_report_preview": {
+        "status": 200,
+        "body": {
+            "report": {
+                "report_number": "Z-00000001",
+                "template_version": 2,
+                "characters_per_line": 32,
+                "revision": "53e5b91f4c8b4b185c380643f4c779b573a4b2cf3da45060af8bb174298c7f2b",
+                "closed_at": null,
+                "counted_cash": 132500,
+                "difference": 0,
+                "notes": null,
+                "snapshot": {
+                    "shift_id": 1,
+                    "business": "Toko Utama",
+                    "location": "Toko Utama",
+                    "address": "",
+                    "phone": null,
+                    "timezone_offset": 420,
+                    "cashier": "Siti",
+                    "machine": "Kasir depan",
+                    "opened_at": "2026-09-22T03:00:00+00:00",
+                    "transaction_count": 1,
+                    "voided_count": 0,
+                    "first_invoice": "UTAMAPOS012609220001",
+                    "last_invoice": "UTAMAPOS012609220001",
+                    "gross_sales": 25000,
+                    "discounts": 0,
+                    "sales": 25000,
+                    "refunds": 12500,
+                    "net_sales": 12500,
+                    "opening_cash": 100000,
+                    "cash_sales": 25000,
+                    "cash_refunds": 12500,
+                    "cash_in": 20000,
+                    "cash_out": 0,
+                    "expected_cash": 132500,
+                    "payments": {
+                        "cash": {
+                            "name": "Tunai",
+                            "received": 25000,
+                            "refunded": 12500
+                        }
+                    }
+                },
+                "receipt_text": "================================\n           Toko Utama\n================================\n        *** Z-REPORT ***\n================================\nNo. laporan           Z-00000001\nMesin POS            Kasir depan\nKasir                       Siti\nBuka        22-09-2026 10:00 WIB\nDicetak     22-09-2026 10:00 WIB\nStatus             BELUM DITUTUP\n--------------------------------\n\n[ RINGKASAN PENJUALAN ]\nPenjualan bruto           25.000\nDiskon                         0\nRetur                    -12.500\n--------------------------------\nPenjualan neto            12.500\n\n[ RINCIAN PEMBAYARAN ]\nTunai                     25.000\n  Retur                  -12.500\n--------------------------------\nTotal pembayaran          12.500\n\n[ REKONSILIASI KAS ]\nModal awal               100.000\n+ Penjualan tunai         25.000\n+ Kas masuk               20.000\n- Kas keluar                   0\n- Retur tunai            -12.500\n--------------------------------\nKas seharusnya           132.500\nKas dihitung             132.500\n--------------------------------\nSelisih                        0\n\n[ AUDIT ]\nInvoice pertama\n            UTAMAPOS012609220001\nInvoice terakhir\n            UTAMAPOS012609220001\nTotal transaksi                1\nTransaksi batal                0\n================================\n   CEK STRUK - BELUM DITUTUP\n================================"
+            }
+        }
+    },
+    "shifts.close": {
+        "status": 200,
+        "body": {
+            "message": "Shift berhasil ditutup.",
+            "shift": {
+                "id": 1,
+                "opened_at": "2026-09-22T03:00:00+00:00",
+                "opening_balance": 100000,
+                "status": "closed"
+            },
+            "report": {
+                "report_number": "Z-00000001",
+                "template_version": 2,
+                "characters_per_line": 32,
+                "revision": "53e5b91f4c8b4b185c380643f4c779b573a4b2cf3da45060af8bb174298c7f2b",
+                "closed_at": "2026-09-22T03:00:00+00:00",
+                "counted_cash": 132500,
+                "difference": 0,
+                "notes": null,
+                "snapshot": {
+                    "shift_id": 1,
+                    "business": "Toko Utama",
+                    "location": "Toko Utama",
+                    "address": "",
+                    "phone": null,
+                    "timezone_offset": 420,
+                    "cashier": "Siti",
+                    "machine": "Kasir depan",
+                    "opened_at": "2026-09-22T03:00:00+00:00",
+                    "transaction_count": 1,
+                    "voided_count": 0,
+                    "first_invoice": "UTAMAPOS012609220001",
+                    "last_invoice": "UTAMAPOS012609220001",
+                    "gross_sales": 25000,
+                    "discounts": 0,
+                    "sales": 25000,
+                    "refunds": 12500,
+                    "net_sales": 12500,
+                    "opening_cash": 100000,
+                    "cash_sales": 25000,
+                    "cash_refunds": 12500,
+                    "cash_in": 20000,
+                    "cash_out": 0,
+                    "expected_cash": 132500,
+                    "payments": {
+                        "cash": {
+                            "name": "Tunai",
+                            "received": 25000,
+                            "refunded": 12500
+                        }
+                    }
+                },
+                "receipt_text": "================================\n           Toko Utama\n================================\n        *** Z-REPORT ***\n================================\nNo. laporan           Z-00000001\nMesin POS            Kasir depan\nKasir                       Siti\nBuka        22-09-2026 10:00 WIB\nTutup       22-09-2026 10:00 WIB\nStatus                   DITUTUP\n--------------------------------\n\n[ RINGKASAN PENJUALAN ]\nPenjualan bruto           25.000\nDiskon                         0\nRetur                    -12.500\n--------------------------------\nPenjualan neto            12.500\n\n[ RINCIAN PEMBAYARAN ]\nTunai                     25.000\n  Retur                  -12.500\n--------------------------------\nTotal pembayaran          12.500\n\n[ REKONSILIASI KAS ]\nModal awal               100.000\n+ Penjualan tunai         25.000\n+ Kas masuk               20.000\n- Kas keluar                   0\n- Retur tunai            -12.500\n--------------------------------\nKas seharusnya           132.500\nKas dihitung             132.500\n--------------------------------\nSelisih                        0\n\n[ AUDIT ]\nInvoice pertama\n            UTAMAPOS012609220001\nInvoice terakhir\n            UTAMAPOS012609220001\nTotal transaksi                1\nTransaksi batal                0\n================================\n     SHIFT BERHASIL DITUTUP\nTERIMA KASIH, SELAMAT ISTIRAHAT\n================================"
+            }
+        }
+    },
+    "shifts.close.again": {
+        "status": 200,
+        "body": {
+            "message": "Shift sudah ditutup.",
+            "shift": {
+                "id": 1,
+                "opened_at": "2026-09-22T03:00:00+00:00",
+                "opening_balance": 100000,
+                "status": "closed"
+            },
+            "report": {
+                "report_number": "Z-00000001",
+                "template_version": 2,
+                "characters_per_line": 32,
+                "revision": "53e5b91f4c8b4b185c380643f4c779b573a4b2cf3da45060af8bb174298c7f2b",
+                "closed_at": "2026-09-22T03:00:00+00:00",
+                "counted_cash": 132500,
+                "difference": 0,
+                "notes": null,
+                "snapshot": {
+                    "shift_id": 1,
+                    "business": "Toko Utama",
+                    "location": "Toko Utama",
+                    "address": "",
+                    "phone": null,
+                    "timezone_offset": 420,
+                    "cashier": "Siti",
+                    "machine": "Kasir depan",
+                    "opened_at": "2026-09-22T03:00:00+00:00",
+                    "transaction_count": 1,
+                    "voided_count": 0,
+                    "first_invoice": "UTAMAPOS012609220001",
+                    "last_invoice": "UTAMAPOS012609220001",
+                    "gross_sales": 25000,
+                    "discounts": 0,
+                    "sales": 25000,
+                    "refunds": 12500,
+                    "net_sales": 12500,
+                    "opening_cash": 100000,
+                    "cash_sales": 25000,
+                    "cash_refunds": 12500,
+                    "cash_in": 20000,
+                    "cash_out": 0,
+                    "expected_cash": 132500,
+                    "payments": {
+                        "cash": {
+                            "name": "Tunai",
+                            "received": 25000,
+                            "refunded": 12500
+                        }
+                    }
+                },
+                "receipt_text": "================================\n           Toko Utama\n================================\n        *** Z-REPORT ***\n================================\nNo. laporan           Z-00000001\nMesin POS            Kasir depan\nKasir                       Siti\nBuka        22-09-2026 10:00 WIB\nTutup       22-09-2026 10:00 WIB\nStatus                   DITUTUP\n--------------------------------\n\n[ RINGKASAN PENJUALAN ]\nPenjualan bruto           25.000\nDiskon                         0\nRetur                    -12.500\n--------------------------------\nPenjualan neto            12.500\n\n[ RINCIAN PEMBAYARAN ]\nTunai                     25.000\n  Retur                  -12.500\n--------------------------------\nTotal pembayaran          12.500\n\n[ REKONSILIASI KAS ]\nModal awal               100.000\n+ Penjualan tunai         25.000\n+ Kas masuk               20.000\n- Kas keluar                   0\n- Retur tunai            -12.500\n--------------------------------\nKas seharusnya           132.500\nKas dihitung             132.500\n--------------------------------\nSelisih                        0\n\n[ AUDIT ]\nInvoice pertama\n            UTAMAPOS012609220001\nInvoice terakhir\n            UTAMAPOS012609220001\nTotal transaksi                1\nTransaksi batal                0\n================================\n     SHIFT BERHASIL DITUTUP\nTERIMA KASIH, SELAMAT ISTIRAHAT\n================================"
+            }
+        }
+    },
+    "shifts.overview.closed": {
+        "status": 200,
+        "body": {
+            "current_shift": null,
+            "previous_shift": {
+                "id": 1,
+                "status": "closed",
+                "cashier_name": "Siti",
+                "pos_machine_name": "Kasir depan",
+                "opened_at": "2026-09-22T03:00:00+00:00",
+                "closed_at": "2026-09-22T03:00:00+00:00",
+                "opening_cash": 100000,
+                "transaction_count": 1,
+                "total_sales": 12500,
+                "cash_sales": 25000,
+                "non_cash_sales": 0,
+                "cash_in": 20000,
+                "cash_out": 0,
+                "cash_refunds": 12500,
+                "expected_cash": 132500,
+                "actual_closing_cash": 132500,
+                "closing_difference": 0,
+                "closing_note": null,
+                "recent_transactions": [
+                    {
+                        "receipt_number": "UTAMAPOS012609220001",
+                        "occurred_at": "2026-09-22T02:59:00+00:00",
+                        "item_count": 1,
+                        "total": 25000,
+                        "payment_method": "Tunai"
+                    }
+                ],
+                "movements": [
+                    {
+                        "id": 1,
+                        "type": "cash_in",
+                        "amount": 20000,
+                        "reason": "Tambah uang kembalian",
+                        "occurred_at": "2026-09-22T03:00:00+00:00",
+                        "user_name": "Siti"
+                    }
+                ]
+            }
+        }
+    },
+    "shifts.z_reports.cashier": {
+        "status": 403,
+        "body": {
+            "message": ""
+        }
+    }
+}

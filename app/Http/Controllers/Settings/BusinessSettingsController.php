@@ -5,10 +5,11 @@ namespace App\Http\Controllers\Settings;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Settings\UpdateBusinessSettingsRequest;
 use App\Http\Requests\Settings\UpdateReceiptSettingsRequest;
+use App\Http\Resources\BusinessLocationResource;
 use App\Models\Location;
 use App\Services\Business\BusinessSettingsService;
 use App\Services\Business\ReceiptTemplateService;
-use App\Support\LocationOpeningHours;
+use App\Support\Countries;
 use App\Support\StoreTimezone;
 use App\Support\TenantContext;
 use Illuminate\Http\RedirectResponse;
@@ -68,42 +69,14 @@ class BusinessSettingsController extends Controller
 
     private function page(string $section): Response
     {
-        $locations = Location::query()
-            ->withCount(['users', 'posMachines'])
-            ->orderBy('name')
-            ->get()
-            ->map(fn (Location $location): array => [
-                'id' => $location->id,
-                'name' => $location->name,
-                'code' => $location->code,
-                'address' => $location->address,
-                'city' => $location->city,
-                'zip_code' => $location->zip_code,
-                'country' => $location->country,
-                'phone' => $location->phone,
-                'email' => $location->email,
-                'timezone' => $location->timezone,
-                'opening_hours' => LocationOpeningHours::normalize($location->opening_hours),
-                'is_active' => $location->is_active,
-                'status_label' => $location->status_label,
-                'address_line' => $location->address_line,
-                'initial' => $location->initial,
-                'users_count' => $location->users_count,
-                'pos_machines_count' => $location->pos_machines_count,
-            ]);
-
         return Inertia::render('settings/Business', [
             'business' => $this->businessSettings->current()->toSharedArray(),
             'section' => $section,
-            'locations' => $locations,
+            'locations' => BusinessLocationResource::collection(
+                Location::query()->withCount(['users', 'posMachines'])->orderBy('name')->get()
+            )->resolve(),
             'timezones' => StoreTimezone::options(),
-            'countries' => collect(config('countries', []))
-                ->map(fn (array $country): array => [
-                    'value' => $country['name'],
-                    'label' => $country['name'],
-                ])
-                ->values()
-                ->all(),
+            'countries' => Countries::options(),
             'phoneCountries' => config('countries', []),
         ]);
     }

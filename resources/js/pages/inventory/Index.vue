@@ -352,27 +352,25 @@ function submitAdjust(): void {
             </button>
         </div>
 
-        <section class="app-card p-5">
+        <section class="app-card overflow-hidden">
             <form
-                class="grid gap-4 md:grid-cols-[minmax(220px,1fr)_220px_auto] md:items-end"
+                class="app-card-header grid gap-3 md:grid-cols-[minmax(220px,1fr)_220px_auto]"
                 @submit.prevent="applyFilters"
             >
-                <div class="app-form-field">
-                    <Label for="inventory-search">Cari</Label>
-                    <div class="relative">
-                        <Search
-                            class="text-muted-foreground absolute top-1/2 left-4 size-4 -translate-y-1/2"
-                        />
-                        <Input
-                            id="inventory-search"
-                            v-model="filters.search"
-                            class="pl-10"
-                            placeholder="Nama, SKU, atau barcode"
-                        />
-                    </div>
+                <div class="relative">
+                    <Label for="inventory-search" class="sr-only">Cari</Label>
+                    <Search
+                        class="text-muted-foreground absolute top-1/2 left-4 size-4 -translate-y-1/2"
+                    />
+                    <Input
+                        id="inventory-search"
+                        v-model="filters.search"
+                        class="pl-10"
+                        placeholder="Nama, SKU, atau barcode"
+                    />
                 </div>
-                <div class="app-form-field">
-                    <Label for="stock-filter">Status stok</Label>
+                <div>
+                    <Label for="stock-filter" class="sr-only">Status stok</Label>
                     <CustomSelect
                         id="stock-filter"
                         v-model="filters.stock"
@@ -390,15 +388,6 @@ function submitAdjust(): void {
                     >
                 </div>
             </form>
-        </section>
-
-        <section class="app-card overflow-hidden">
-            <div class="app-card-header">
-                <h2 class="font-semibold">Saldo stok</h2>
-                <p class="text-muted-foreground mt-1 text-sm">
-                    {{ balances.total }} produk
-                </p>
-            </div>
             <div class="overflow-x-auto">
                 <table class="w-full min-w-[880px] text-sm">
                     <thead class="bg-muted/50 text-muted-foreground">
@@ -485,14 +474,14 @@ function submitAdjust(): void {
                 </table>
             </div>
             <div
-                v-if="balances.links.length > 3"
-                class="flex items-center justify-between border-t px-5 py-4"
+                v-if="balances.total"
+                class="flex items-center justify-between border-t px-5 py-3"
             >
                 <p class="text-muted-foreground text-sm">
                     Menampilkan {{ balances.from }}–{{ balances.to }} dari
-                    {{ balances.total }}
+                    {{ balances.total }} produk
                 </p>
-                <div class="flex gap-1">
+                <div v-if="balances.links.length > 3" class="flex gap-1">
                     <Button
                         v-for="link in balances.links"
                         :key="link.label"

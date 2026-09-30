@@ -154,40 +154,33 @@ defineOptions({
             </p>
         </header>
 
-        <section class="app-card p-5">
+        <section class="app-card overflow-hidden">
             <form
-                class="grid gap-4 lg:grid-cols-[minmax(220px,1fr)_180px_160px_160px_auto] lg:items-end"
+                class="app-card-header grid gap-3 lg:grid-cols-[minmax(220px,1fr)_180px_160px_160px_auto]"
                 @submit.prevent="applyFilters"
             >
-                <div class="app-form-field">
-                    <Label for="movement-search">Cari</Label>
-                    <div class="relative">
-                        <Search
-                            class="text-muted-foreground absolute top-1/2 left-4 size-4 -translate-y-1/2"
-                        />
-                        <Input
-                            id="movement-search"
-                            v-model="filters.search"
-                            class="pl-10"
-                            placeholder="Nomor, produk, SKU, atau catatan"
-                        />
-                    </div>
+                <div class="relative">
+                    <Label for="movement-search" class="sr-only">Cari</Label>
+                    <Search
+                        class="text-muted-foreground absolute top-1/2 left-4 size-4 -translate-y-1/2"
+                    />
+                    <Input
+                        id="movement-search"
+                        v-model="filters.search"
+                        class="pl-10"
+                        placeholder="Nomor, produk, SKU, atau catatan"
+                    />
                 </div>
-                <div class="app-form-field">
-                    <Label>Tipe</Label>
+                <div>
+                    <Label for="movement-type-filter" class="sr-only">Tipe</Label>
                     <CustomSelect
+                        id="movement-type-filter"
                         v-model="filters.type"
                         :options="typeOptions"
                     />
                 </div>
-                <div class="app-form-field">
-                    <Label>Dari tanggal</Label>
-                    <DatePicker v-model="filters.from" />
-                </div>
-                <div class="app-form-field">
-                    <Label>Sampai tanggal</Label>
-                    <DatePicker v-model="filters.to" />
-                </div>
+                <DatePicker v-model="filters.from" placeholder="Dari tanggal" />
+                <DatePicker v-model="filters.to" placeholder="Sampai tanggal" />
                 <div class="app-filter-actions">
                     <Button type="submit" size="field">Cari</Button>
                     <Button
@@ -200,18 +193,6 @@ defineOptions({
                     </Button>
                 </div>
             </form>
-        </section>
-
-        <section class="app-card overflow-hidden">
-            <div class="app-card-header flex items-center justify-between">
-                <div>
-                    <h2 class="font-semibold">Daftar mutasi</h2>
-                    <p class="text-muted-foreground mt-1 text-sm">
-                        {{ movements.total }} pergerakan ditemukan
-                    </p>
-                </div>
-                <ArrowLeftRight class="text-primary size-5" />
-            </div>
             <div class="overflow-x-auto">
                 <table class="w-full min-w-240 text-sm">
                     <thead class="bg-muted/50 text-muted-foreground">
@@ -330,14 +311,14 @@ defineOptions({
                 </table>
             </div>
             <div
-                v-if="movements.links.length > 3"
-                class="flex items-center justify-between border-t px-5 py-4"
+                v-if="movements.total"
+                class="flex items-center justify-between border-t px-5 py-3"
             >
                 <p class="text-muted-foreground text-sm">
                     Menampilkan {{ movements.from }}–{{ movements.to }} dari
-                    {{ movements.total }}
+                    {{ movements.total }} pergerakan
                 </p>
-                <div class="flex gap-1">
+                <div v-if="movements.links.length > 3" class="flex gap-1">
                     <Button
                         v-for="link in movements.links"
                         :key="link.label"

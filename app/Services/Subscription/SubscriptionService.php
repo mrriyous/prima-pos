@@ -3,11 +3,14 @@
 namespace App\Services\Subscription;
 
 use App\Models\Business;
+use App\Models\BusinessSetting;
 use App\Models\CashierShift;
 use App\Models\PosMachine;
 use App\Models\Subscription;
 use App\Models\SubscriptionPurchase;
+use App\Models\User;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 class SubscriptionService
@@ -194,6 +197,40 @@ class SubscriptionService
             'billing_period_starts_at' => $periodStart,
             'billing_period_ends_at' => $periodEnd,
         ];
+    }
+
+    /**
+     * Who the invoice is addressed to: the store's own receipt identity when set, else the business.
+     *
+     * @return array{name: string, email: string|null, address: string|null}
+     */
+    public function billingContact(Business $business, User $user): array
+    {
+        $setting = BusinessSetting::query()->orderBy('id')->first();
+
+        return [
+            'name' => $setting?->name ?: $business->name,
+            'email' => $user->email,
+            'address' => $setting?->address,
+        ];
+    }
+
+    public function checkout(User $user, Business $business, int $seats, string $billingCycle): SubscriptionPurchase
+    {
+        $quote = $this->quotePurchase($business, $seats, $billingCycle);
+
+        return DB::transaction(fn (): SubscriptionPurchase => SubscriptionPurchase::query()
+            ->forBusiness($business->id)
+            ->matchingPendingQuote($quote)
+            ->latest('id')
+            ->first()
+            ?? SubscriptionPurchase::query()->create([
+                'business_id' => $business->id,
+                'user_id' => $user->id,
+                ...$quote,
+                'currency' => 'IDR',
+                'status' => SubscriptionPurchase::STATUS_PENDING,
+            ]));
     }
 
     public function startTrial(Business $business): Subscription
