@@ -27,13 +27,13 @@ type Staff = StaffFormValue & {
 type LinkItem = { url: string | null; label: string; active: boolean };
 
 const roleFilterOptions = [
-    { value: 'all', label: 'Semua peran' },
+    { value: 'all', label: 'Semua Akses' },
     { value: 'cashier', label: 'Kasir' },
     { value: 'manager', label: 'Manager' },
     { value: 'admin', label: 'Admin' },
 ];
 const statusFilterOptions = [
-    { value: 'all', label: 'Semua status' },
+    { value: 'all', label: 'Semua Status' },
     { value: 'active', label: 'Aktif' },
     { value: 'inactive', label: 'Nonaktif' },
 ];

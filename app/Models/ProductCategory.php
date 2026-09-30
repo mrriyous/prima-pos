@@ -33,6 +33,26 @@ class ProductCategory extends Model
         $query->orderBy('code')->orderBy('name');
     }
 
+    /**
+     * @param  Builder<static>  $query
+     * @param  string|null  $parent  Parent category id, "none" for top-level categories, or null for all.
+     */
+    public function scopeUnderParent(Builder $query, ?string $parent): void
+    {
+        if ($parent === null) {
+            return;
+        }
+        $parent === 'none'
+            ? $query->whereNull('parent_id')
+            : $query->where('parent_id', (int) $parent);
+    }
+
+    /** @param  Builder<static>  $query */
+    public function scopeWithChildren(Builder $query): void
+    {
+        $query->whereHas('children');
+    }
+
     /** @param  Builder<static>  $query */
     public function scopeSearch(Builder $query, ?string $term): void
     {

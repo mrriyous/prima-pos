@@ -119,11 +119,11 @@ const mainNavigation = computed(() =>
             ],
         },
         {
-            title: "Stok",
+            title: "Inventaris",
             icon: Warehouse,
             children: [
                 {
-                    title: "Saldo Stok",
+                    title: "Stok Produk",
                     href: "/inventory",
                     icon: Warehouse,
                     ability: "inventory.manage",

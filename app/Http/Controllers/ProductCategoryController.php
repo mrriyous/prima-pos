@@ -23,21 +23,26 @@ class ProductCategoryController extends Controller
     {
         $filters = $request->validate([
             'search' => ['nullable', 'string', 'max:100'],
+            'parent' => ['nullable', 'regex:/^(none|[0-9]+)$/'],
         ]);
 
         $paginator = ProductCategory::query()
             ->with('parent:id,name,code')
             ->withCount(['products', 'children'])
             ->search($filters['search'] ?? null)
-            ->orderBy('name')
+            ->underParent($filters['parent'] ?? null)
+            ->ordered()
             ->paginate(15)
             ->withQueryString();
 
         return Inertia::render('product-categories/Index', [
             'categories' => Paginated::make($paginator, ProductCategoryResource::class),
-            'filters' => ['search' => $filters['search'] ?? ''],
+            'filters' => ['search' => $filters['search'] ?? '', 'parent' => $filters['parent'] ?? null],
             'parentOptions' => ProductCategoryOptionResource::collection(
                 ProductCategory::query()->orderBy('name')->get()
+            )->resolve($request),
+            'parentFilterOptions' => ProductCategoryOptionResource::collection(
+                ProductCategory::query()->withChildren()->ordered()->get()
             )->resolve($request),
         ]);
     }

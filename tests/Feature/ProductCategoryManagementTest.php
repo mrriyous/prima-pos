@@ -73,6 +73,40 @@ class ProductCategoryManagementTest extends TestCase
                 ->has('parentOptions', 1));
     }
 
+    public function test_category_index_filters_by_parent_category(): void
+    {
+        $manager = User::factory()->manager()->create();
+        $drinks = ProductCategory::query()->create([
+            'name' => 'Minuman', 'code' => 'MIN', 'slug' => 'minuman', 'is_active' => true,
+        ]);
+        ProductCategory::query()->create([
+            'name' => 'Makanan', 'code' => 'MKN', 'slug' => 'makanan', 'is_active' => true,
+        ]);
+        ProductCategory::query()->create([
+            'parent_id' => $drinks->id,
+            'name' => 'Minuman Dingin', 'code' => 'MND', 'slug' => 'minuman-dingin', 'is_active' => true,
+        ]);
+
+        $this->actingAs($manager)->get(route('product-categories.index', ['parent' => $drinks->id]))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('categories.total', 1)
+                ->where('categories.data.0.code', 'MND')
+                ->where('filters.parent', (string) $drinks->id)
+                ->has('parentFilterOptions', 1)
+                ->where('parentFilterOptions.0.id', $drinks->id));
+
+        $this->actingAs($manager)->get(route('product-categories.index', ['parent' => 'none']))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('categories.total', 2)
+                ->where('categories.data.0.code', 'MIN')
+                ->where('categories.data.1.code', 'MKN'));
+
+        $this->actingAs($manager)->get(route('product-categories.index', ['parent' => 'drop table']))
+            ->assertSessionHasErrors('parent');
+    }
+
     public function test_category_hierarchy_cannot_form_a_cycle(): void
     {
         $manager = User::factory()->manager()->create();

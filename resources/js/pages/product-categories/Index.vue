@@ -3,12 +3,12 @@ import { Head, Link, router, useForm } from "@inertiajs/vue3";
 import {
     ChevronLeft,
     ChevronRight,
-    FolderTree,
+    EllipsisVertical,
     Pencil,
     Plus,
     Save,
     Search,
-    Trash,
+    Trash2,
 } from "@lucide/vue";
 import { computed, reactive, ref } from "vue";
 import { toast } from "vue-sonner";
@@ -23,6 +23,13 @@ import {
     DialogHeader,
     DialogTitle,
 } from "@/components/ui/dialog";
+import {
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuItem,
+    DropdownMenuSeparator,
+    DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -49,11 +56,23 @@ const props = defineProps<{
         to: number | null;
         total: number;
     };
-    filters: { search?: string };
+    filters: { search?: string; parent?: string | null };
     parentOptions: ParentOption[];
+    parentFilterOptions: ParentOption[];
 }>();
 
-const filters = reactive({ search: props.filters.search ?? "" });
+const filters = reactive({
+    search: props.filters.search ?? "",
+    parent: props.filters.parent ?? "all",
+});
+const parentFilterSelectOptions = computed(() => [
+    { value: "all", label: "Semua kategori induk" },
+    { value: "none", label: "Tanpa kategori induk" },
+    ...props.parentFilterOptions.map((category) => ({
+        value: String(category.id),
+        label: category.option_label,
+    })),
+]);
 const dialogOpen = ref(false);
 const selectedCategory = ref<CategoryRow | null>(null);
 const form = useForm({ name: "", code: "", parent_id: "", description: "" });
@@ -82,12 +101,16 @@ function isNextLink(label: string): boolean {
 function applyFilters(): void {
     router.get(
         "/product-categories",
-        { search: filters.search || undefined },
+        {
+            search: filters.search || undefined,
+            parent: filters.parent === "all" ? undefined : filters.parent,
+        },
         { preserveState: true, preserveScroll: true, replace: true },
     );
 }
 function resetFilters(): void {
     filters.search = "";
+    filters.parent = "all";
     applyFilters();
 }
 function openCreate(): void {
@@ -153,7 +176,7 @@ async function deleteCategory(category: CategoryRow): Promise<void> {
 
         <section class="app-card overflow-hidden">
             <form
-                class="app-card-header grid gap-3 md:grid-cols-[minmax(220px,1fr)_auto]"
+                class="app-card-header grid gap-3 md:grid-cols-[minmax(220px,1fr)_240px_auto]"
                 @submit.prevent="applyFilters"
             >
                 <div class="relative">
@@ -168,6 +191,14 @@ async function deleteCategory(category: CategoryRow): Promise<void> {
                         placeholder="Nama, kode, induk, atau deskripsi"
                     />
                 </div>
+                <div>
+                    <Label for="parent-filter" class="sr-only">Kategori Induk</Label>
+                    <CustomSelect
+                        id="parent-filter"
+                        v-model="filters.parent"
+                        :options="parentFilterSelectOptions"
+                    />
+                </div>
                 <div class="app-filter-actions">
                     <Button type="submit" size="field">Cari</Button>
                     <Button type="button" size="field" variant="outline" @click="resetFilters"
@@ -176,79 +207,72 @@ async function deleteCategory(category: CategoryRow): Promise<void> {
                 </div>
             </form>
             <div class="overflow-x-auto">
-                <table class="w-full min-w-225 text-sm">
+                <table class="w-full min-w-200 text-sm">
                     <thead class="bg-muted/50 text-muted-foreground">
                         <tr>
-                            <th class="px-5 py-3 text-left">Kategori</th>
-                            <th class="px-5 py-3 text-left">Kode</th>
-                            <th class="px-5 py-3 text-left">Kategori Induk</th>
-                            <th class="px-5 py-3 text-left">Deskripsi</th>
-                            <th class="px-5 py-3 text-left">Isi</th>
-                            <th class="px-5 py-3 text-right">Tindakan</th>
+                            <th class="px-5 py-2.5 text-left">Kode</th>
+                            <th class="px-5 py-2.5 text-left">Nama Kategori</th>
+                            <th class="px-5 py-2.5 text-left">Kategori Induk</th>
+                            <th class="px-5 py-2.5 text-left">Deskripsi</th>
+                            <th class="px-5 py-2.5 text-right">Jumlah Produk</th>
+                            <th class="w-16 px-5 py-2.5 text-right">Aksi</th>
                         </tr>
                     </thead>
                     <tbody>
                         <tr
                             v-for="category in categories.data"
                             :key="category.id"
-                            class="hover:bg-muted/30 border-t align-top"
+                            class="hover:bg-muted/30 border-t"
                         >
-                            <td class="px-5 py-4">
-                                <div class="flex items-center gap-3">
-                                    <div
-                                        class="bg-primary/10 text-primary flex size-9 shrink-0 items-center justify-center rounded-lg"
-                                    >
-                                        <FolderTree class="size-4" />
-                                    </div>
-                                    <p class="font-semibold">{{ category.name }}</p>
-                                </div>
+                            <td class="px-5 py-2 font-medium whitespace-nowrap">
+                                {{ category.code }}
                             </td>
-                            <td class="px-5 py-4">
-                                <span
-                                    class="border-primary/20 bg-primary/5 text-primary rounded-full border px-2.5 py-1 text-xs font-semibold tracking-wide"
-                                    >{{ category.code }}</span
-                                >
-                            </td>
-                            <td class="text-muted-foreground px-5 py-4">
+                            <td class="px-5 py-2 font-medium">{{ category.name }}</td>
+                            <td class="text-muted-foreground px-5 py-2">
                                 {{ category.parent_name ?? "—" }}
                             </td>
-                            <td class="text-muted-foreground max-w-80 px-5 py-4">
-                                <p class="line-clamp-2 leading-5">
-                                    {{ category.description || "—" }}
-                                </p>
+                            <td class="text-muted-foreground max-w-80 px-5 py-2">
+                                <p class="truncate">{{ category.description || "—" }}</p>
                             </td>
-                            <td class="text-muted-foreground px-5 py-4">
-                                <p>{{ category.products_count }} produk</p>
-                                <p v-if="category.children_count" class="mt-1 text-xs">
-                                    {{ category.children_count }} kategori turunan
-                                </p>
+                            <td class="px-5 py-2 text-right tabular-nums">
+                                {{ category.products_count }}
                             </td>
-                            <td class="px-5 py-4">
-                                <div class="flex justify-end gap-2">
-                                    <Button
-                                        variant="outline"
-                                        size="icon"
-                                        :aria-label="`Ubah ${category.name}`"
-                                        @click="openEdit(category)"
-                                        ><Pencil
-                                    /></Button>
-                                    <Button
-                                        variant="outline"
-                                        size="icon"
-                                        class="border-destructive/30 text-destructive"
-                                        :aria-label="`Hapus ${category.name}`"
-                                        @click="deleteCategory(category)"
-                                        ><Trash
-                                    /></Button>
+                            <td class="px-5 py-1.5">
+                                <div class="flex justify-end">
+                                    <DropdownMenu>
+                                        <DropdownMenuTrigger as-child>
+                                            <Button
+                                                variant="ghost"
+                                                size="icon-sm"
+                                                :aria-label="`Aksi untuk ${category.name}`"
+                                                ><EllipsisVertical
+                                            /></Button>
+                                        </DropdownMenuTrigger>
+                                        <DropdownMenuContent align="end" class="w-44 rounded-lg">
+                                            <DropdownMenuItem
+                                                class="cursor-pointer"
+                                                @select="openEdit(category)"
+                                            >
+                                                <Pencil />Edit
+                                            </DropdownMenuItem>
+                                            <DropdownMenuSeparator />
+                                            <DropdownMenuItem
+                                                variant="destructive"
+                                                class="cursor-pointer"
+                                                @select="deleteCategory(category)"
+                                            >
+                                                <Trash2 />Hapus
+                                            </DropdownMenuItem>
+                                        </DropdownMenuContent>
+                                    </DropdownMenu>
                                 </div>
                             </td>
                         </tr>
                         <tr v-if="!categories.data.length">
-                            <td colspan="6" class="px-5 py-16 text-center">
-                                <FolderTree class="text-muted-foreground mx-auto size-8" />
-                                <p class="mt-3 font-semibold">Kategori tidak ditemukan</p>
+                            <td colspan="6" class="px-5 py-12 text-center">
+                                <p class="font-semibold">Kategori tidak ditemukan</p>
                                 <p class="text-muted-foreground mt-1 text-sm">
-                                    Ubah pencarian atau tambahkan kategori baru.
+                                    Ubah filter atau tambahkan kategori baru.
                                 </p>
                             </td>
                         </tr>
