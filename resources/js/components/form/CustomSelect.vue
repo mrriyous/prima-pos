@@ -255,7 +255,7 @@ defineExpose({ close, open });
                 v-if="isOpen"
                 ref="dropdownRef"
                 data-custom-select-dropdown
-                class="bg-popover text-popover-foreground pointer-events-auto fixed z-[200] flex max-h-72 min-w-0 flex-col overflow-hidden rounded-lg border shadow-xl"
+                class="bg-popover text-popover-foreground pointer-events-auto fixed z-200 flex max-h-72 min-w-0 flex-col overflow-hidden rounded-lg border shadow-xl"
                 :style="dropdownStyle"
                 @mousedown.stop
                 @pointerdown.stop
