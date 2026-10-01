@@ -3,54 +3,64 @@
 namespace App\Http\Controllers;
 
 use App\Http\Requests\AdjustStockRequest;
+use App\Http\Requests\InventoryIndexRequest;
 use App\Http\Requests\IssueStockRequest;
 use App\Http\Resources\InventoryBalanceResource;
 use App\Http\Resources\InventoryProductResource;
 use App\Http\Resources\InventoryTransactionResource;
 use App\Http\Resources\Paginated;
+use App\Http\Resources\ProductCategoryOptionResource;
 use App\Models\InventoryBalance;
 use App\Models\InventoryTransaction;
 use App\Models\Product;
+use App\Models\ProductCategory;
 use App\Models\ProductUnit;
+use App\Services\Inventory\InventoryExportService;
+use App\Services\Inventory\InventoryOverviewService;
 use App\Services\Inventory\InventoryService;
+use App\Support\Access;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class InventoryController extends Controller
 {
-    public function __construct(private readonly InventoryService $inventory) {}
+    public function __construct(
+        private readonly InventoryService $inventory,
+        private readonly InventoryOverviewService $overview,
+        private readonly InventoryExportService $export,
+    ) {}
 
-    public function index(Request $request): Response
+    public function index(InventoryIndexRequest $request): Response
     {
-        $filters = $request->validate([
-            'search' => ['nullable', 'string', 'max:100'],
-            'stock' => ['nullable', 'in:all,low,out'],
-        ]);
-        $stockFilter = $filters['stock'] ?? 'all';
+        $filters = $request->filters();
 
         $paginator = InventoryBalance::query()
-            ->with(['location', 'product.units' => fn ($units) => $units->active()->ordered()])
-            ->forProducts($filters['search'] ?? null)
-            ->withStockStatus($stockFilter)
-            ->orderByProductName()
-            ->paginate(15)
+            ->listed($filters)
+            ->with(['product.units' => fn ($units) => $units->active()->ordered()])
+            ->paginate($request->perPage())
             ->withQueryString();
 
         return Inertia::render('inventory/Index', [
             'balances' => Paginated::make($paginator, InventoryBalanceResource::class),
-            'filters' => [
-                'search' => $filters['search'] ?? '',
-                'stock' => $stockFilter,
-            ],
-            'stats' => [
-                'product_count' => InventoryBalance::query()->count(),
-                'total_value' => (float) InventoryBalance::query()->sum('stock_value'),
-                'low_stock_count' => InventoryBalance::query()->needsRestock()->count(),
+            'filters' => [...$filters, 'per_page' => $request->perPage()],
+            'stats' => $this->overview->stats(),
+            'statusTabs' => $this->overview->statusTabs($filters['search'], $filters['category']),
+            'categories' => ProductCategoryOptionResource::collection(ProductCategory::query()->active()->ordered()->get())->resolve(),
+            'perPageOptions' => InventoryBalance::PER_PAGE_OPTIONS,
+            'idleDays' => InventoryBalance::IDLE_DAYS,
+            'can' => [
+                'create_receiving' => $request->user()->can(Access::CREATE_STOCK_RECEIVING),
             ],
         ]);
+    }
+
+    public function export(InventoryIndexRequest $request): StreamedResponse
+    {
+        return $this->export->download($request->filters());
     }
 
     public function movements(Request $request): Response

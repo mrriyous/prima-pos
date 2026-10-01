@@ -65,6 +65,7 @@ Route::middleware(['auth', 'verified', 'active', 'tenant', 'store.ready'])->grou
 
         Route::middleware('can:'.Access::MANAGE_INVENTORY)->group(function () {
             Route::get('inventory', [InventoryController::class, 'index'])->name('inventory.index');
+            Route::get('inventory/export', [InventoryController::class, 'export'])->name('inventory.export');
             Route::get('inventory/movements', [InventoryController::class, 'movements'])->name('inventory.movements');
             Route::get('inventory/products', [InventoryController::class, 'searchProducts'])->name('inventory.products.search');
             Route::post('inventory/issues', [InventoryController::class, 'issue'])->name('inventory.issues.store');

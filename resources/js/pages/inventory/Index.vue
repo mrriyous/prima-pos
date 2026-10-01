@@ -1,48 +1,59 @@
 <script setup lang="ts">
-import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3';
+import { Head, Link, router, usePage } from '@inertiajs/vue3';
 import {
     AlertTriangle,
+    ArrowDown,
+    ArrowUp,
+    ArrowUpDown,
     Boxes,
     ChevronLeft,
     ChevronRight,
     ClipboardCheck,
+    Download,
+    History,
+    Hourglass,
     PackageMinus,
+    PackagePlus,
+    PackageX,
     Search,
-    TrendingUp,
+    Wallet,
 } from '@lucide/vue';
 import { computed, reactive, ref, watch } from 'vue';
 import CustomSelect from '@/components/form/CustomSelect.vue';
-import InputError from '@/components/form/InputError.vue';
-import ProductSearchCombobox from '@/components/products/ProductSearchCombobox.vue';
+import AdjustStockModal from '@/components/modal/Inventory/AdjustStockModal.vue';
+import IssueStockModal from '@/components/modal/Inventory/IssueStockModal.vue';
 import { Button } from '@/components/ui/button';
-import {
-    Dialog,
-    DialogContent,
-    DialogDescription,
-    DialogFooter,
-    DialogHeader,
-    DialogTitle,
-} from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Textarea } from '@/components/ui/textarea';
 import type { InventoryProductOption } from '@/services/api/inventory';
 
+type StockStatus = 'ok' | 'low' | 'out' | 'inactive';
 type Balance = {
     id: number;
     product_id: number;
     product: string;
     sku: string;
-    location: string;
-    quantity: number;
-    unit: string;
-    average_cost: number;
-    stock_value: number;
-    minimum_stock: number;
-    is_low_stock: boolean;
+    category: string;
+    category_code: string | null;
+    quantity_label: string;
+    minimum_stock_label: string;
+    stock_status: StockStatus;
+    stock_status_label: string;
+    average_cost_label: string;
+    stock_value_label: string;
+    movements_url: string;
     product_option: InventoryProductOption;
 };
 type LinkItem = { url: string | null; label: string; active: boolean };
+type SortKey = 'product' | 'quantity' | 'stock_value';
+type Filters = {
+    search: string | null;
+    category: string | null;
+    status: string;
+    sort: SortKey;
+    direction: 'asc' | 'desc';
+    per_page: number;
+};
 
 const props = defineProps<{
     balances: {
@@ -52,70 +63,99 @@ const props = defineProps<{
         to: number | null;
         total: number;
     };
-    filters: { search?: string; stock?: string };
+    filters: Filters;
     stats: {
         product_count: number;
-        total_value: number;
+        total_value_label: string;
         low_stock_count: number;
+        out_of_stock_count: number;
     };
+    statusTabs: Array<{ value: string; label: string; count: number }>;
+    categories: Array<{ id: number; option_label: string }>;
+    perPageOptions: number[];
+    idleDays: number;
+    can: { create_receiving: boolean };
 }>();
+
+defineOptions({
+    layout: {
+        breadcrumbs: [
+            { title: 'Stok', href: '/inventory' },
+            { title: 'Stok Produk', href: '/inventory' },
+        ],
+    },
+});
 
 const filters = reactive({
     search: props.filters.search ?? '',
-    stock: props.filters.stock ?? 'all',
+    category: props.filters.category ?? 'all',
+    perPage: String(props.filters.per_page),
 });
-const stockOptions = [
-    { value: 'all', label: 'Semua stok' },
-    { value: 'low', label: 'Stok menipis' },
-    { value: 'out', label: 'Stok habis' },
-];
+
+const categoryOptions = computed(() => [
+    { value: 'all', label: 'Semua kategori' },
+    { value: 'none', label: 'Tanpa kategori' },
+    ...props.categories.map((category) => ({
+        value: String(category.id),
+        label: category.option_label,
+    })),
+]);
+const perPageOptions = computed(() =>
+    props.perPageOptions.map((option) => ({
+        value: String(option),
+        label: String(option),
+    })),
+);
+const isFiltered = computed(
+    () => Boolean(props.filters.search) || props.filters.category !== null,
+);
+const exportUrl = computed(() =>
+    urlWith('/inventory/export', { ...listQuery({}), per_page: undefined }),
+);
+const emptyMessage = computed(() => {
+    if (isFiltered.value) return 'Produk tidak ditemukan';
+    switch (props.filters.status) {
+        case 'low':
+            return 'Tidak ada stok menipis';
+        case 'out':
+            return 'Tidak ada stok habis';
+        case 'idle':
+            return 'Semua produk terjual dalam periode ini';
+        default:
+            return 'Belum ada saldo stok';
+    }
+});
+
+const statusChipClass: Record<StockStatus, string> = {
+    ok: 'border-emerald-200 bg-emerald-50 text-emerald-700',
+    low: 'border-amber-200 bg-amber-50 text-amber-800',
+    out: 'border-red-200 bg-red-50 text-red-700',
+    inactive: 'border-slate-200 bg-slate-100 text-slate-600',
+};
+const statusDotClass: Record<StockStatus, string> = {
+    ok: 'bg-emerald-500',
+    low: 'bg-amber-500',
+    out: 'bg-red-500',
+    inactive: 'bg-slate-400',
+};
+const rowClass: Record<StockStatus, string> = {
+    ok: 'hover:bg-muted/30',
+    low: 'bg-amber-50/40 hover:bg-amber-50/80',
+    out: 'bg-red-50/50 hover:bg-red-50',
+    inactive: 'hover:bg-muted/30',
+};
 
 const page = usePage();
 const issueOpen = ref(false);
 const adjustOpen = ref(false);
 const issueProduct = ref<InventoryProductOption | null>(null);
 const adjustProduct = ref<InventoryProductOption | null>(null);
-const issueUnitId = ref('');
 
-const issueForm = useForm({
-    product_unit_id: 0,
-    quantity: undefined as number | undefined,
-    notes: '',
-});
-const adjustForm = useForm({
-    product_id: 0,
-    counted_quantity: undefined as number | undefined,
-    reason: '',
-});
-
-const issueUnit = computed(() =>
-    unitById(issueProduct.value, issueUnitId.value),
-);
-const issueBaseQuantity = computed(() =>
-    convertedQuantity(issueForm.quantity, issueUnit.value?.conversion_quantity),
-);
-const issueAvailable = computed(() => {
-    if (!issueProduct.value || !issueUnit.value) return 0;
-    return issueProduct.value.stock / issueUnit.value.conversion_quantity;
-});
-
-watch(issueProduct, (product) => {
-    issueUnitId.value = product ? defaultUnitId(product) : '';
-});
-watch(adjustProduct, (product) => {
-    adjustForm.counted_quantity = product ? product.stock : undefined;
-});
 watch(issueOpen, (open) => {
-    if (!open) {
-        resetIssue();
-        clearPanel('issue');
-    }
+    if (!open) clearPanel('issue');
 });
 watch(adjustOpen, (open) => {
-    if (!open) {
-        resetAdjust();
-        clearPanel('opname');
-    }
+    if (!open) clearPanel('opname');
 });
 watch(
     () => page.url,
@@ -123,186 +163,140 @@ watch(
     { immediate: true },
 );
 
-defineOptions({
-    layout: {
-        breadcrumbs: [
-            { title: 'Stok', href: '/inventory' },
-            { title: 'Saldo Stok', href: '/inventory' },
-        ],
-    },
-});
+function listQuery(
+    overrides: Partial<Record<keyof Filters, string>>,
+): Record<string, string | undefined> {
+    const query = {
+        search: props.filters.search ?? '',
+        category: props.filters.category ?? 'all',
+        status: props.filters.status,
+        sort: props.filters.sort,
+        direction: props.filters.direction,
+        per_page: String(props.filters.per_page),
+        ...overrides,
+    };
 
-const money = (value: number) =>
-    new Intl.NumberFormat('id-ID', {
-        style: 'currency',
-        currency: 'IDR',
-        maximumFractionDigits: 0,
-    }).format(value);
-const qty = (value: number) =>
-    new Intl.NumberFormat('id-ID', { maximumFractionDigits: 4 }).format(value);
+    return {
+        search: query.search || undefined,
+        category: query.category === 'all' ? undefined : query.category,
+        status: query.status === 'all' ? undefined : query.status,
+        sort: query.sort === 'product' ? undefined : query.sort,
+        direction: query.direction === 'asc' ? undefined : query.direction,
+        per_page:
+            query.per_page === String(props.perPageOptions[0])
+                ? undefined
+                : query.per_page,
+    };
+}
 
-function defaultUnitId(product: InventoryProductOption): string {
-    const preferred = product.units.find((unit) => unit.is_base_unit);
-    return String((preferred ?? product.units[0])?.id ?? '');
+function visit(
+    overrides: Partial<Record<keyof Filters, string>>,
+    panel?: string,
+): void {
+    router.get(
+        '/inventory',
+        { ...listQuery(overrides), panel },
+        { preserveState: true, preserveScroll: true, replace: true },
+    );
 }
-function unitById(product: InventoryProductOption | null, unitId: string) {
-    return product?.units.find((unit) => String(unit.id) === unitId) ?? null;
+
+function applyFilters(): void {
+    visit(
+        { search: filters.search, category: filters.category },
+        currentPanel(),
+    );
 }
-function unitOptions(product: InventoryProductOption | null) {
-    if (!product) return [];
-    return product.units.map((unit) => ({
-        value: String(unit.id),
-        label: unit.is_base_unit
-            ? `${unit.name} (satuan dasar)`
-            : `${unit.name} · ${qty(unit.conversion_quantity)} ${product.unit}`,
-    }));
+function resetFilters(): void {
+    filters.search = '';
+    filters.category = 'all';
+    visit({ search: '', category: 'all' });
 }
-function convertedQuantity(
-    quantity: number | null | undefined,
-    conversion: number | undefined,
-): number {
-    if (!quantity || !conversion) return 0;
-    return quantity * conversion;
+function changePerPage(value: string): void {
+    filters.perPage = value;
+    visit({ per_page: value });
 }
+function sortBy(key: SortKey): void {
+    const direction =
+        props.filters.sort === key
+            ? props.filters.direction === 'asc'
+                ? 'desc'
+                : 'asc'
+            : key === 'product'
+              ? 'asc'
+              : 'desc';
+    visit({ sort: key, direction });
+}
+function ariaSort(key: SortKey): 'ascending' | 'descending' | 'none' {
+    if (props.filters.sort !== key) return 'none';
+    return props.filters.direction === 'asc' ? 'ascending' : 'descending';
+}
+function statusHref(status: string): string {
+    return urlWith('/inventory', listQuery({ status }));
+}
+function urlWith(
+    path: string,
+    query: Record<string, string | undefined>,
+): string {
+    const params = new URLSearchParams();
+    for (const [key, value] of Object.entries(query)) {
+        if (value !== undefined) params.set(key, value);
+    }
+    const search = params.toString();
+    return search ? `${path}?${search}` : path;
+}
+
+function currentPanel(): string | undefined {
+    return (
+        new URL(page.url, 'http://localhost').searchParams.get('panel') ??
+        undefined
+    );
+}
+function clearPanel(panel: string): void {
+    if (currentPanel() === panel) visit({});
+}
+function rememberPanel(panel: 'issue' | 'opname'): void {
+    if (currentPanel() !== panel) visit({}, panel);
+}
+function syncPanel(): void {
+    const panel = currentPanel();
+    if (panel === 'issue' && !issueOpen.value) issueProduct.value = null;
+    if (panel === 'opname' && !adjustOpen.value) adjustProduct.value = null;
+    issueOpen.value = panel === 'issue';
+    adjustOpen.value = panel === 'opname';
+}
+function openIssue(product?: InventoryProductOption): void {
+    issueProduct.value = product ?? null;
+    issueOpen.value = true;
+    rememberPanel('issue');
+}
+function openAdjust(product?: InventoryProductOption): void {
+    adjustProduct.value = product ?? null;
+    adjustOpen.value = true;
+    rememberPanel('opname');
+}
+
 function isPrevLink(label: string): boolean {
     return /previous|sebelumnya|«/i.test(label);
 }
 function isNextLink(label: string): boolean {
     return /next|selanjutnya|»/i.test(label);
 }
-function currentPanel(): string | undefined {
-    return new URL(page.url, 'http://localhost').searchParams.get('panel') ?? undefined;
-}
-
-function inventoryQuery(includePanel: boolean): Record<string, string | undefined> {
-    return {
-        search: filters.search || undefined,
-        stock: filters.stock === 'all' ? undefined : filters.stock,
-        panel: includePanel ? currentPanel() : undefined,
-    };
-}
-
-function clearPanel(panel: string): void {
-    if (currentPanel() !== panel) {
-        return;
-    }
-
-    router.get('/inventory', inventoryQuery(false), {
-        preserveState: true,
-        preserveScroll: true,
-        replace: true,
-    });
-}
-
-function rememberPanel(panel: 'issue' | 'opname'): void {
-    if (currentPanel() === panel) {
-        return;
-    }
-
-    router.get(
-        '/inventory',
-        { ...inventoryQuery(false), panel },
-        { preserveState: true, preserveScroll: true, replace: true },
-    );
-}
-function syncPanel(): void {
-    const panel = currentPanel();
-
-    if (panel === 'issue') {
-        if (adjustOpen.value) adjustOpen.value = false;
-        if (!issueOpen.value) openIssue();
-        return;
-    }
-
-    if (panel === 'opname') {
-        if (issueOpen.value) issueOpen.value = false;
-        if (!adjustOpen.value) openAdjust();
-        return;
-    }
-
-    if (issueOpen.value) issueOpen.value = false;
-    if (adjustOpen.value) adjustOpen.value = false;
-}
-
-function applyFilters(): void {
-    router.get('/inventory', inventoryQuery(true), {
-        preserveState: true,
-        preserveScroll: true,
-        replace: true,
-    });
-}
-function resetFilters(): void {
-    filters.search = '';
-    filters.stock = 'all';
-    router.get('/inventory', inventoryQuery(false), {
-        preserveState: true,
-        preserveScroll: true,
-        replace: true,
-    });
-}
-function filterLowStock(): void {
-    filters.stock = 'low';
-    applyFilters();
-}
-function resetIssue(): void {
-    issueProduct.value = null;
-    issueUnitId.value = '';
-    issueForm.reset();
-    issueForm.clearErrors();
-}
-function resetAdjust(): void {
-    adjustProduct.value = null;
-    adjustForm.reset();
-    adjustForm.clearErrors();
-}
-function openIssue(product?: InventoryProductOption): void {
-    resetIssue();
-    issueProduct.value = product ?? null;
-    issueOpen.value = true;
-    rememberPanel('issue');
-}
-function openAdjust(product?: InventoryProductOption): void {
-    resetAdjust();
-    adjustProduct.value = product ?? null;
-    if (product) {
-        adjustForm.counted_quantity = product.stock;
-    }
-    adjustOpen.value = true;
-    rememberPanel('opname');
-}
-function submitIssue(): void {
-    issueForm.product_unit_id = Number(issueUnitId.value);
-    issueForm.post('/inventory/issues', {
-        preserveScroll: true,
-        onSuccess: () => {
-            issueOpen.value = false;
-        },
-    });
-}
-function submitAdjust(): void {
-    adjustForm.product_id = adjustProduct.value?.id ?? 0;
-    adjustForm.post('/inventory/adjustments', {
-        preserveScroll: true,
-        onSuccess: () => {
-            adjustOpen.value = false;
-        },
-    });
-}
 </script>
 
 <template>
-    <Head title="Saldo Stok" />
+    <Head title="Stok Produk" />
     <main class="app-page">
         <header
-            class="app-page-header sm:flex-row sm:items-center sm:justify-between"
+            class="app-page-header sm:flex-row sm:items-end sm:justify-between"
         >
             <div class="min-w-0">
-                <h1 class="app-page-title">Saldo Stok</h1>
+                <h1 class="app-page-title">Stok Produk</h1>
                 <p class="text-muted-foreground mt-2 max-w-2xl">
-                    Pantau saldo produk. Penerimaan dan riwayat ada di menu Stok.
+                    Pantau saldo, nilai persediaan, dan produk yang perlu
+                    tindakan di lokasi ini.
                 </p>
             </div>
-            <div class="flex shrink-0 items-center gap-2">
+            <div class="flex shrink-0 flex-wrap items-center gap-2">
                 <Button
                     type="button"
                     variant="outline"
@@ -321,40 +315,149 @@ function submitAdjust(): void {
                     <ClipboardCheck class="size-4" />
                     Stok opname
                 </Button>
+                <Button v-if="can.create_receiving" as-child size="field">
+                    <Link href="/stock-receivings/create">
+                        <PackagePlus class="size-4" />
+                        Penerimaan stok
+                    </Link>
+                </Button>
             </div>
         </header>
 
-        <div class="grid gap-4 sm:grid-cols-3">
-            <div class="app-card p-5">
-                <Boxes class="text-primary size-5" />
-                <p class="text-muted-foreground mt-3 text-sm">Produk</p>
-                <p class="mt-1 text-2xl font-semibold">
-                    {{ stats.product_count }}
-                </p>
+        <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            <div class="app-card flex items-start gap-4 p-5">
+                <span
+                    class="bg-accent text-primary flex size-11 shrink-0 items-center justify-center rounded-xl"
+                >
+                    <Boxes class="size-5" />
+                </span>
+                <div class="min-w-0">
+                    <p class="text-muted-foreground text-sm">Total produk</p>
+                    <p class="mt-1 text-2xl font-semibold tabular-nums">
+                        {{ stats.product_count }}
+                    </p>
+                    <p class="text-muted-foreground mt-1 text-xs">
+                        Tercatat di lokasi ini
+                    </p>
+                </div>
             </div>
-            <div class="app-card p-5">
-                <TrendingUp class="text-primary size-5" />
-                <p class="text-muted-foreground mt-3 text-sm">Nilai stok</p>
-                <p class="mt-1 text-2xl font-semibold">
-                    {{ money(stats.total_value) }}
-                </p>
+            <div class="app-card flex items-start gap-4 p-5">
+                <span
+                    class="bg-accent text-primary flex size-11 shrink-0 items-center justify-center rounded-xl"
+                >
+                    <Wallet class="size-5" />
+                </span>
+                <div class="min-w-0">
+                    <p class="text-muted-foreground text-sm">
+                        Nilai persediaan
+                    </p>
+                    <p
+                        class="mt-1 truncate text-2xl font-semibold tabular-nums"
+                    >
+                        {{ stats.total_value_label }}
+                    </p>
+                    <p class="text-muted-foreground mt-1 text-xs">
+                        Berdasarkan modal rata-rata (MAV)
+                    </p>
+                </div>
             </div>
-            <button
-                type="button"
-                class="app-card hover:border-primary/40 p-5 text-left transition"
-                @click="filterLowStock"
+            <Link
+                :href="statusHref('low')"
+                preserve-scroll
+                class="app-card focus-visible:ring-ring/50 flex items-start gap-4 p-5 outline-none focus-visible:ring-[3px]"
+                :class="props.filters.status === 'low' && 'border-amber-300'"
             >
-                <AlertTriangle class="size-5 text-amber-600" />
-                <p class="text-muted-foreground mt-3 text-sm">Stok menipis</p>
-                <p class="mt-1 text-2xl font-semibold">
-                    {{ stats.low_stock_count }}
-                </p>
-            </button>
+                <span
+                    class="flex size-11 shrink-0 items-center justify-center rounded-xl bg-amber-50 text-amber-600"
+                >
+                    <AlertTriangle class="size-5" />
+                </span>
+                <div class="min-w-0">
+                    <p class="text-muted-foreground text-sm">Stok menipis</p>
+                    <p class="mt-1 text-2xl font-semibold tabular-nums">
+                        {{ stats.low_stock_count }}
+                    </p>
+                    <p class="text-muted-foreground mt-1 text-xs">
+                        Di bawah stok minimum
+                    </p>
+                </div>
+            </Link>
+            <Link
+                :href="statusHref('out')"
+                preserve-scroll
+                class="app-card focus-visible:ring-ring/50 flex items-start gap-4 p-5 outline-none focus-visible:ring-[3px]"
+                :class="props.filters.status === 'out' && 'border-red-300'"
+            >
+                <span
+                    class="flex size-11 shrink-0 items-center justify-center rounded-xl bg-red-50 text-red-600"
+                >
+                    <PackageX class="size-5" />
+                </span>
+                <div class="min-w-0">
+                    <p class="text-muted-foreground text-sm">Stok habis</p>
+                    <p class="mt-1 text-2xl font-semibold tabular-nums">
+                        {{ stats.out_of_stock_count }}
+                    </p>
+                    <p class="text-muted-foreground mt-1 text-xs">
+                        Perlu segera restock
+                    </p>
+                </div>
+            </Link>
         </div>
 
         <section class="app-card overflow-hidden">
+            <div
+                class="flex flex-col gap-3 border-b px-5 sm:flex-row sm:items-center sm:justify-between"
+            >
+                <nav
+                    class="-mb-px flex gap-6 overflow-x-auto"
+                    aria-label="Status stok"
+                >
+                    <Link
+                        v-for="tab in statusTabs"
+                        :key="tab.value"
+                        :href="statusHref(tab.value)"
+                        preserve-scroll
+                        preserve-state
+                        :aria-current="
+                            props.filters.status === tab.value
+                                ? 'page'
+                                : undefined
+                        "
+                        class="focus-visible:ring-ring/50 flex h-13 shrink-0 items-center gap-2 border-b-2 text-sm font-medium whitespace-nowrap transition-colors outline-none focus-visible:ring-[3px]"
+                        :class="
+                            props.filters.status === tab.value
+                                ? 'border-primary text-primary'
+                                : 'text-muted-foreground hover:text-foreground border-transparent'
+                        "
+                    >
+                        {{ tab.label }}
+                        <span
+                            class="rounded-full px-2 py-0.5 text-xs font-semibold tabular-nums"
+                            :class="
+                                props.filters.status === tab.value
+                                    ? 'bg-primary/10 text-primary'
+                                    : 'bg-muted text-muted-foreground'
+                            "
+                            >{{ tab.count }}</span
+                        >
+                    </Link>
+                </nav>
+                <Button
+                    as-child
+                    variant="outline"
+                    size="sm"
+                    class="mb-3 self-start sm:mb-0 sm:self-center"
+                >
+                    <a :href="exportUrl" download>
+                        <Download class="size-4" />
+                        Ekspor CSV
+                    </a>
+                </Button>
+            </div>
+
             <form
-                class="app-card-header grid gap-3 md:grid-cols-[minmax(220px,1fr)_220px_auto]"
+                class="app-card-header grid gap-3 md:grid-cols-[minmax(220px,1fr)_240px_auto]"
                 @submit.prevent="applyFilters"
             >
                 <div class="relative">
@@ -366,15 +469,17 @@ function submitAdjust(): void {
                         id="inventory-search"
                         v-model="filters.search"
                         class="pl-10"
-                        placeholder="Nama, SKU, atau barcode"
+                        placeholder="Cari nama produk, SKU, atau barcode"
                     />
                 </div>
                 <div>
-                    <Label for="stock-filter" class="sr-only">Status stok</Label>
+                    <Label for="category-filter" class="sr-only"
+                        >Kategori</Label
+                    >
                     <CustomSelect
-                        id="stock-filter"
-                        v-model="filters.stock"
-                        :options="stockOptions"
+                        id="category-filter"
+                        v-model="filters.category"
+                        :options="categoryOptions"
                     />
                 </div>
                 <div class="app-filter-actions">
@@ -388,99 +493,261 @@ function submitAdjust(): void {
                     >
                 </div>
             </form>
+
+            <div
+                v-if="props.filters.status === 'idle'"
+                class="bg-muted/40 text-muted-foreground flex items-start gap-2 border-b px-5 py-3 text-sm"
+            >
+                <Hourglass class="mt-0.5 size-4 shrink-0" />
+                <p>
+                    Produk yang masih punya stok tetapi tidak terjual dalam
+                    {{ idleDays }} hari terakhir. Modal tertahan di sini;
+                    pertimbangkan promo, bundling, atau retur ke pemasok.
+                </p>
+            </div>
+
             <div class="overflow-x-auto">
-                <table class="w-full min-w-[880px] text-sm">
+                <table class="w-full min-w-[960px] text-sm">
                     <thead class="bg-muted/50 text-muted-foreground">
                         <tr>
-                            <th class="px-5 py-3 text-left">Produk</th>
-                            <th class="px-5 py-3 text-left">Lokasi</th>
-                            <th class="px-5 py-3 text-right">Stok</th>
-                            <th class="px-5 py-3 text-right">MAV/unit</th>
-                            <th class="px-5 py-3 text-right">Nilai stok</th>
-                            <th class="w-40 px-5 py-3 text-right">Aksi</th>
+                            <th
+                                class="px-5 py-1.5 text-left"
+                                :aria-sort="ariaSort('product')"
+                            >
+                                <Button
+                                    type="button"
+                                    variant="ghost"
+                                    size="sm"
+                                    class="-ml-3 font-medium"
+                                    @click="sortBy('product')"
+                                >
+                                    Produk
+                                    <ArrowUp
+                                        v-if="
+                                            ariaSort('product') === 'ascending'
+                                        "
+                                        class="size-3.5"
+                                    />
+                                    <ArrowDown
+                                        v-else-if="
+                                            ariaSort('product') === 'descending'
+                                        "
+                                        class="size-3.5"
+                                    />
+                                    <ArrowUpDown
+                                        v-else
+                                        class="size-3.5 opacity-50"
+                                    />
+                                </Button>
+                            </th>
+                            <th class="px-5 py-2.5 text-left font-medium">
+                                Kategori
+                            </th>
+                            <th
+                                class="px-5 py-1.5 text-left"
+                                :aria-sort="ariaSort('quantity')"
+                            >
+                                <Button
+                                    type="button"
+                                    variant="ghost"
+                                    size="sm"
+                                    class="-ml-3 font-medium"
+                                    @click="sortBy('quantity')"
+                                >
+                                    Stok
+                                    <ArrowUp
+                                        v-if="
+                                            ariaSort('quantity') === 'ascending'
+                                        "
+                                        class="size-3.5"
+                                    />
+                                    <ArrowDown
+                                        v-else-if="
+                                            ariaSort('quantity') ===
+                                            'descending'
+                                        "
+                                        class="size-3.5"
+                                    />
+                                    <ArrowUpDown
+                                        v-else
+                                        class="size-3.5 opacity-50"
+                                    />
+                                </Button>
+                            </th>
+                            <th class="px-5 py-2.5 text-left font-medium">
+                                Status
+                            </th>
+                            <th class="px-5 py-2.5 text-right font-medium">
+                                MAV/unit
+                            </th>
+                            <th
+                                class="px-5 py-1.5 text-right"
+                                :aria-sort="ariaSort('stock_value')"
+                            >
+                                <Button
+                                    type="button"
+                                    variant="ghost"
+                                    size="sm"
+                                    class="-mr-3 font-medium"
+                                    @click="sortBy('stock_value')"
+                                >
+                                    Nilai stok
+                                    <ArrowUp
+                                        v-if="
+                                            ariaSort('stock_value') ===
+                                            'ascending'
+                                        "
+                                        class="size-3.5"
+                                    />
+                                    <ArrowDown
+                                        v-else-if="
+                                            ariaSort('stock_value') ===
+                                            'descending'
+                                        "
+                                        class="size-3.5"
+                                    />
+                                    <ArrowUpDown
+                                        v-else
+                                        class="size-3.5 opacity-50"
+                                    />
+                                </Button>
+                            </th>
+                            <th class="w-36 px-5 py-2.5 text-right font-medium">
+                                Aksi
+                            </th>
                         </tr>
                     </thead>
                     <tbody>
                         <tr
                             v-for="row in balances.data"
                             :key="row.id"
-                            class="hover:bg-muted/30 border-t"
+                            class="border-t transition-colors"
+                            :class="rowClass[row.stock_status]"
                         >
-                            <td class="px-5 py-4">
+                            <td class="px-5 py-3">
                                 <p class="font-semibold">{{ row.product }}</p>
                                 <p class="text-muted-foreground text-xs">
                                     {{ row.sku }}
                                 </p>
                             </td>
-                            <td class="px-5 py-4">{{ row.location }}</td>
-                            <td class="px-5 py-4 text-right">
-                                <p
-                                    class="font-semibold"
-                                    :class="
-                                        row.is_low_stock ? 'text-amber-600' : ''
-                                    "
+                            <td class="px-5 py-3">
+                                <span
+                                    class="bg-muted text-foreground/80 inline-flex max-w-48 items-center gap-1.5 truncate rounded-md px-2 py-0.5 text-xs font-medium"
                                 >
-                                    {{ qty(row.quantity) }} {{ row.unit }}
+                                    <span
+                                        v-if="row.category_code"
+                                        class="text-muted-foreground font-semibold"
+                                        >{{ row.category_code }}</span
+                                    >
+                                    {{ row.category }}
+                                </span>
+                            </td>
+                            <td class="px-5 py-3 whitespace-nowrap">
+                                <p class="font-semibold tabular-nums">
+                                    {{ row.quantity_label }}
                                 </p>
                                 <p
-                                    v-if="row.is_low_stock"
-                                    class="text-xs text-amber-700"
+                                    class="text-muted-foreground text-xs tabular-nums"
                                 >
-                                    Min. {{ qty(row.minimum_stock) }}
-                                    {{ row.unit }}
+                                    {{ row.minimum_stock_label }}
                                 </p>
-                            </td>
-                            <td class="px-5 py-4 text-right">
-                                {{ money(row.average_cost) }}
-                            </td>
-                            <td class="px-5 py-4 text-right font-semibold">
-                                {{ money(row.stock_value) }}
                             </td>
                             <td class="px-5 py-3">
+                                <span
+                                    class="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap"
+                                    :class="statusChipClass[row.stock_status]"
+                                >
+                                    <span
+                                        class="size-1.5 rounded-full"
+                                        :class="
+                                            statusDotClass[row.stock_status]
+                                        "
+                                    />
+                                    {{ row.stock_status_label }}
+                                </span>
+                            </td>
+                            <td
+                                class="px-5 py-3 text-right whitespace-nowrap tabular-nums"
+                            >
+                                {{ row.average_cost_label }}
+                            </td>
+                            <td
+                                class="px-5 py-3 text-right font-semibold whitespace-nowrap tabular-nums"
+                            >
+                                {{ row.stock_value_label }}
+                            </td>
+                            <td class="px-5 py-2">
                                 <div class="flex justify-end gap-1">
                                     <Button
+                                        as-child
                                         variant="ghost"
-                                        size="icon"
-                                        :aria-label="`Stok keluar ${row.product}`"
-                                        @click="openIssue(row.product_option)"
+                                        size="icon-sm"
                                     >
-                                        <PackageMinus class="size-4" />
+                                        <Link
+                                            :href="row.movements_url"
+                                            :aria-label="`Riwayat mutasi ${row.product}`"
+                                            title="Riwayat mutasi"
+                                        >
+                                            <History class="size-4" />
+                                        </Link>
                                     </Button>
                                     <Button
+                                        type="button"
                                         variant="ghost"
-                                        size="icon"
+                                        size="icon-sm"
                                         :aria-label="`Stok opname ${row.product}`"
+                                        title="Stok opname"
                                         @click="openAdjust(row.product_option)"
                                     >
                                         <ClipboardCheck class="size-4" />
+                                    </Button>
+                                    <Button
+                                        type="button"
+                                        variant="ghost"
+                                        size="icon-sm"
+                                        :aria-label="`Stok keluar ${row.product}`"
+                                        title="Stok keluar"
+                                        @click="openIssue(row.product_option)"
+                                    >
+                                        <PackageMinus class="size-4" />
                                     </Button>
                                 </div>
                             </td>
                         </tr>
                         <tr v-if="!balances.data.length">
-                            <td
-                                colspan="6"
-                                class="text-muted-foreground px-5 py-16 text-center"
-                            >
-                                <Boxes class="mx-auto mb-3 size-8" />
-                                {{
-                                    filters.search || filters.stock !== 'all'
-                                        ? 'Produk tidak ditemukan'
-                                        : 'Belum ada saldo stok'
-                                }}
+                            <td colspan="7" class="px-5 py-16 text-center">
+                                <Boxes
+                                    class="text-muted-foreground mx-auto size-8"
+                                />
+                                <p class="mt-3 font-semibold">
+                                    {{ emptyMessage }}
+                                </p>
                             </td>
                         </tr>
                     </tbody>
                 </table>
             </div>
+
             <div
                 v-if="balances.total"
-                class="flex items-center justify-between border-t px-5 py-3"
+                class="flex flex-col gap-3 border-t px-5 py-3 sm:flex-row sm:items-center sm:justify-between"
             >
-                <p class="text-muted-foreground text-sm">
-                    Menampilkan {{ balances.from }}–{{ balances.to }} dari
-                    {{ balances.total }} produk
-                </p>
+                <div class="flex items-center gap-3">
+                    <Label for="inventory-per-page" class="sr-only"
+                        >Baris per halaman</Label
+                    >
+                    <CustomSelect
+                        id="inventory-per-page"
+                        :model-value="filters.perPage"
+                        :options="perPageOptions"
+                        class="w-24"
+                        @update:model-value="changePerPage"
+                    />
+                    <p class="text-muted-foreground text-sm">
+                        Menampilkan {{ balances.from }}–{{ balances.to }} dari
+                        {{ balances.total }} produk
+                    </p>
+                </div>
                 <div v-if="balances.links.length > 3" class="flex gap-1">
                     <Button
                         v-for="link in balances.links"
@@ -489,7 +756,10 @@ function submitAdjust(): void {
                         variant="outline"
                         size="icon"
                         :disabled="!link.url"
-                        :class="link.active && 'border-primary text-primary'"
+                        :class="
+                            link.active &&
+                            'border-primary bg-primary text-primary-foreground hover:bg-primary/90 hover:text-primary-foreground'
+                        "
                     >
                         <Link v-if="link.url" :href="link.url" preserve-scroll>
                             <ChevronLeft
@@ -507,184 +777,24 @@ function submitAdjust(): void {
                                 v-if="isPrevLink(link.label)"
                                 class="size-4"
                             />
-                            <ChevronRight v-else class="size-4" />
+                            <ChevronRight
+                                v-else-if="isNextLink(link.label)"
+                                class="size-4"
+                            />
+                            <span v-else v-html="link.label" />
                         </span>
                     </Button>
                 </div>
             </div>
         </section>
 
-        <Dialog v-model:open="issueOpen">
-            <DialogContent class="sm:max-w-lg">
-                <DialogHeader>
-                    <DialogTitle>Stok keluar</DialogTitle>
-                    <DialogDescription>
-                        Untuk rusak, kadaluarsa, atau pemakaian internal. Stok
-                        tidak boleh minus.
-                    </DialogDescription>
-                </DialogHeader>
-                <form class="app-form-stack" @submit.prevent="submitIssue">
-                    <div class="app-form-field">
-                        <Label for="issue-product" required>Produk</Label>
-                        <ProductSearchCombobox
-                            id="issue-product"
-                            v-model="issueProduct"
-                            :disabled="issueForm.processing"
-                            :autofocus="!issueProduct"
-                        />
-                    </div>
-                    <div class="app-form-field">
-                        <Label for="issue-unit" required>Satuan</Label>
-                        <CustomSelect
-                            id="issue-unit"
-                            v-model="issueUnitId"
-                            :options="unitOptions(issueProduct)"
-                            :disabled="!issueProduct"
-                            placeholder="Pilih satuan"
-                            :search-threshold="5"
-                        />
-                        <p
-                            v-if="issueProduct && issueUnit"
-                            class="text-muted-foreground text-xs"
-                        >
-                            Tersedia {{ qty(issueAvailable) }}
-                            {{ issueUnit.name }} dari
-                            {{ qty(issueProduct.stock) }}
-                            {{ issueProduct.unit }}
-                        </p>
-                        <InputError
-                            :message="issueForm.errors.product_unit_id"
-                        />
-                    </div>
-                    <div class="app-form-field">
-                        <Label for="issue-quantity" required
-                            >Jumlah keluar</Label
-                        >
-                        <Input
-                            id="issue-quantity"
-                            v-model="issueForm.quantity"
-                            type="number"
-                            min="0.0001"
-                            step="0.0001"
-                        />
-                        <p
-                            v-if="
-                                issueBaseQuantity &&
-                                issueUnit &&
-                                !issueUnit.is_base_unit
-                            "
-                            class="text-muted-foreground text-xs"
-                        >
-                            Setara {{ qty(issueBaseQuantity) }}
-                            {{ issueProduct?.unit }}
-                        </p>
-                        <InputError :message="issueForm.errors.quantity" />
-                    </div>
-                    <div class="app-form-field">
-                        <Label for="issue-notes" required>Alasan</Label>
-                        <Textarea
-                            id="issue-notes"
-                            v-model="issueForm.notes"
-                            placeholder="Contoh: kemasan rusak saat kirim, kadaluarsa, atau pemakaian toko"
-                        />
-                        <InputError :message="issueForm.errors.notes" />
-                    </div>
-                    <DialogFooter>
-                        <Button
-                            type="button"
-                            variant="outline"
-                            @click="issueOpen = false"
-                            >Batal</Button
-                        >
-                        <Button
-                            type="submit"
-                            :disabled="
-                                issueForm.processing ||
-                                !issueProduct ||
-                                !issueUnitId
-                            "
-                        >
-                            <PackageMinus class="size-4" />
-                            {{
-                                issueForm.processing
-                                    ? 'Menyimpan…'
-                                    : 'Simpan stok keluar'
-                            }}
-                        </Button>
-                    </DialogFooter>
-                </form>
-            </DialogContent>
-        </Dialog>
-
-        <Dialog v-model:open="adjustOpen">
-            <DialogContent class="sm:max-w-lg">
-                <DialogHeader>
-                    <DialogTitle>Stok opname</DialogTitle>
-                    <DialogDescription>
-                        Masukkan jumlah fisik dalam satuan dasar. Selisih
-                        dicatat permanen di ledger.
-                    </DialogDescription>
-                </DialogHeader>
-                <form class="app-form-stack" @submit.prevent="submitAdjust">
-                    <div class="app-form-field">
-                        <Label for="adjust-product" required>Produk</Label>
-                        <ProductSearchCombobox
-                            id="adjust-product"
-                            v-model="adjustProduct"
-                            :disabled="adjustForm.processing"
-                            :autofocus="!adjustProduct"
-                        />
-                        <p
-                            v-if="adjustProduct"
-                            class="text-muted-foreground text-xs"
-                        >
-                            Stok sistem {{ qty(adjustProduct.stock) }}
-                            {{ adjustProduct.unit }}
-                        </p>
-                        <InputError :message="adjustForm.errors.product_id" />
-                    </div>
-                    <div class="app-form-field">
-                        <Label for="counted-quantity" required
-                            >Jumlah terhitung</Label
-                        >
-                        <Input
-                            id="counted-quantity"
-                            v-model="adjustForm.counted_quantity"
-                            type="number"
-                            min="0"
-                            step="0.0001"
-                        />
-                        <InputError
-                            :message="adjustForm.errors.counted_quantity"
-                        />
-                    </div>
-                    <div class="app-form-field">
-                        <Label for="adjustment-reason" required
-                            >Alasan selisih</Label
-                        >
-                        <Input
-                            id="adjustment-reason"
-                            v-model="adjustForm.reason"
-                            placeholder="Contoh: hasil stok opname bulanan"
-                        />
-                        <InputError :message="adjustForm.errors.reason" />
-                    </div>
-                    <DialogFooter>
-                        <Button
-                            type="button"
-                            variant="outline"
-                            @click="adjustOpen = false"
-                            >Batal</Button
-                        >
-                        <Button
-                            type="submit"
-                            :disabled="adjustForm.processing || !adjustProduct"
-                        >
-                            <ClipboardCheck class="size-4" />Simpan penyesuaian
-                        </Button>
-                    </DialogFooter>
-                </form>
-            </DialogContent>
-        </Dialog>
+        <IssueStockModal
+            v-model:open="issueOpen"
+            :initial-product="issueProduct"
+        />
+        <AdjustStockModal
+            v-model:open="adjustOpen"
+            :initial-product="adjustProduct"
+        />
     </main>
 </template>

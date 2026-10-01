@@ -119,7 +119,7 @@ const mainNavigation = computed(() =>
             ],
         },
         {
-            title: "Inventaris",
+            title: "Inventory",
             icon: Warehouse,
             children: [
                 {

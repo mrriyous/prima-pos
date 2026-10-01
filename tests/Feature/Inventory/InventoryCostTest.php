@@ -166,7 +166,7 @@ class InventoryCostTest extends TestCase
                 ->has('balances.data', 1)
                 ->where('balances.data.0.product', 'Biskuit Kelapa')
                 ->has('balances.data.0.product_option.units')
-                ->has('stats.total_value')
+                ->has('stats.total_value_label')
                 ->missing('transactions'));
     }
 
