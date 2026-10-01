@@ -19,7 +19,7 @@ defineOptions({
     <Head :title="props.title" />
     <main class="flex min-h-[calc(100vh-4rem)] items-center justify-center p-6">
         <section
-            class="bg-card w-full max-w-2xl rounded-2xl border p-8 shadow-xs sm:p-10"
+            class="bg-card w-full max-w-2xl rounded-2xl border p-8 sm:p-10"
         >
             <div
                 class="text-primary flex size-12 items-center justify-center rounded-xl bg-emerald-50 dark:bg-emerald-950/40"

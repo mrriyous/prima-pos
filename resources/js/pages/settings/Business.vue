@@ -1,6 +1,14 @@
 <script setup lang="ts">
 import { Head, Link, router } from '@inertiajs/vue3';
-import { Building2, Mail, MapPin, Pencil, Phone, Plus, Trash } from '@lucide/vue';
+import {
+    Building2,
+    Mail,
+    MapPin,
+    Pencil,
+    Phone,
+    Plus,
+    Trash,
+} from '@lucide/vue';
 import { computed, ref } from 'vue';
 import { toast } from 'vue-sonner';
 import ManageBusinessInfoModal from '@/components/modal/Business/ManageBusinessInfoModal.vue';
@@ -113,7 +121,9 @@ async function deleteLocation(location: LocationRow): Promise<void> {
     router.delete(`/locations/${location.id}`, {
         preserveScroll: true,
         onError: (errors) =>
-            toast.error(String(errors.location ?? 'Lokasi belum dapat dihapus.')),
+            toast.error(
+                String(errors.location ?? 'Lokasi belum dapat dihapus.'),
+            ),
     });
 }
 </script>
@@ -139,7 +149,7 @@ async function deleteLocation(location: LocationRow): Promise<void> {
                         class="group flex w-full items-start gap-3 rounded-xl border p-3 text-left transition-all"
                         :class="
                             section === tab.id
-                                ? 'border-primary/20 bg-white shadow-sm'
+                                ? 'border-primary/20 bg-white'
                                 : 'hover:bg-muted border-transparent'
                         "
                     >
@@ -147,7 +157,7 @@ async function deleteLocation(location: LocationRow): Promise<void> {
                             class="flex size-10 shrink-0 items-center justify-center rounded-lg transition-all"
                             :class="
                                 section === tab.id
-                                    ? 'bg-primary shadow-md'
+                                    ? 'bg-primary'
                                     : 'bg-muted group-hover:bg-muted'
                             "
                         >
@@ -182,7 +192,7 @@ async function deleteLocation(location: LocationRow): Promise<void> {
                     class="flex shrink-0 items-center gap-2 rounded-xl px-4 py-2.5 whitespace-nowrap"
                     :class="
                         section === tab.id
-                            ? 'bg-primary text-white shadow-md'
+                            ? 'bg-primary text-white'
                             : 'bg-muted text-foreground'
                     "
                 >
@@ -194,17 +204,21 @@ async function deleteLocation(location: LocationRow): Promise<void> {
             <div class="min-w-0">
                 <section v-if="section === 'business'" class="group relative">
                     <div
-                        class="relative overflow-hidden rounded-2xl border bg-white px-4 py-4 transition-all hover:border-primary/30 hover:shadow-lg md:px-6 md:py-6"
+                        class="hover:border-primary/30 relative overflow-hidden rounded-2xl border bg-white px-4 py-4 transition-colors md:px-6 md:py-6"
                     >
-                        <div class="mb-6 flex items-start justify-between gap-4">
+                        <div
+                            class="mb-6 flex items-start justify-between gap-4"
+                        >
                             <div class="flex items-center gap-3">
                                 <div
-                                    class="flex size-11 shrink-0 items-center justify-center rounded-xl bg-linear-to-br from-primary to-primary shadow-lg shadow-primary/25"
+                                    class="bg-primary flex size-11 shrink-0 items-center justify-center rounded-xl"
                                 >
                                     <Building2 class="size-5 text-white" />
                                 </div>
                                 <div>
-                                    <h2 class="text-lg font-semibold">Informasi bisnis</h2>
+                                    <h2 class="text-lg font-semibold">
+                                        Informasi bisnis
+                                    </h2>
                                     <p class="text-muted-foreground text-sm">
                                         Detail toko dan informasi kontak
                                     </p>
@@ -225,7 +239,9 @@ async function deleteLocation(location: LocationRow): Promise<void> {
                         <div class="space-y-5">
                             <dl class="grid gap-3 sm:grid-cols-2">
                                 <div>
-                                    <dt class="text-muted-foreground text-sm font-medium tracking-wide">
+                                    <dt
+                                        class="text-muted-foreground text-sm font-medium tracking-wide"
+                                    >
                                         Nama bisnis
                                     </dt>
                                     <dd class="mt-0.5 text-sm font-semibold">
@@ -233,7 +249,9 @@ async function deleteLocation(location: LocationRow): Promise<void> {
                                     </dd>
                                 </div>
                                 <div>
-                                    <dt class="text-muted-foreground text-sm font-medium tracking-wide">
+                                    <dt
+                                        class="text-muted-foreground text-sm font-medium tracking-wide"
+                                    >
                                         Telepon
                                     </dt>
                                     <dd class="mt-0.5 text-sm font-semibold">
@@ -243,10 +261,14 @@ async function deleteLocation(location: LocationRow): Promise<void> {
                             </dl>
                             <hr class="border-border" />
                             <div>
-                                <dt class="text-muted-foreground text-sm font-medium tracking-wide">
+                                <dt
+                                    class="text-muted-foreground text-sm font-medium tracking-wide"
+                                >
                                     Alamat
                                 </dt>
-                                <dd class="mt-0.5 text-sm font-semibold whitespace-pre-line">
+                                <dd
+                                    class="mt-0.5 text-sm font-semibold whitespace-pre-line"
+                                >
                                     {{ business.address_display }}
                                 </dd>
                             </div>
@@ -255,41 +277,55 @@ async function deleteLocation(location: LocationRow): Promise<void> {
                 </section>
 
                 <section v-else>
-                    <div class="rounded-2xl border bg-white px-4 py-4 md:px-6 md:py-6">
-                        <div class="mb-6 flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+                    <div
+                        class="rounded-2xl border bg-white px-4 py-4 md:px-6 md:py-6"
+                    >
+                        <div
+                            class="mb-6 flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between"
+                        >
                             <div class="flex items-start gap-3">
                                 <div
-                                    class="bg-primary flex size-11 shrink-0 items-center justify-center rounded-xl shadow-md"
+                                    class="bg-primary flex size-11 shrink-0 items-center justify-center rounded-xl"
                                 >
                                     <MapPin class="size-5 text-white" />
                                 </div>
                                 <div>
-                                    <h2 class="text-lg font-semibold">Lokasi toko</h2>
+                                    <h2 class="text-lg font-semibold">
+                                        Lokasi toko
+                                    </h2>
                                     <p class="text-muted-foreground text-sm">
                                         Kelola cabang, staf, dan Mesin POS.
                                     </p>
                                 </div>
                             </div>
-                            <Button type="button" class="shrink-0" @click="openCreateLocation">
+                            <Button
+                                type="button"
+                                class="shrink-0"
+                                @click="openCreateLocation"
+                            >
                                 <Plus class="size-4" />
                                 Tambah lokasi
                             </Button>
                         </div>
 
-                        <h3 class="mb-4 text-lg font-semibold">{{ locationCountLabel }}</h3>
+                        <h3 class="mb-4 text-lg font-semibold">
+                            {{ locationCountLabel }}
+                        </h3>
 
                         <div v-if="locations.length" class="space-y-3">
                             <article
                                 v-for="location in locations"
                                 :key="location.id"
-                                class="overflow-hidden rounded-2xl border bg-white transition-all hover:border-primary/30 hover:shadow-md"
+                                class="hover:border-primary/30 overflow-hidden rounded-2xl border bg-white transition-colors"
                             >
-                                <div class="flex min-w-0 flex-col gap-4 p-4 sm:flex-row sm:items-stretch sm:gap-5 sm:p-5">
+                                <div
+                                    class="flex min-w-0 flex-col gap-4 p-4 sm:flex-row sm:items-stretch sm:gap-5 sm:p-5"
+                                >
                                     <div
                                         class="bg-muted relative h-40 w-full shrink-0 overflow-hidden rounded-xl ring-1 ring-black/5 sm:h-auto sm:min-h-37 sm:w-40 sm:self-stretch"
                                     >
                                         <div
-                                            class="flex h-full min-h-35 w-full items-center justify-center bg-linear-to-br from-primary/10 to-muted sm:min-h-0"
+                                            class="from-primary/10 to-muted flex h-full min-h-35 w-full items-center justify-center bg-linear-to-br sm:min-h-0"
                                         >
                                             <span
                                                 class="bg-primary/15 text-primary ring-primary/20 flex size-14 items-center justify-center rounded-full text-xl font-bold ring-2"
@@ -300,12 +336,18 @@ async function deleteLocation(location: LocationRow): Promise<void> {
                                     </div>
 
                                     <div class="flex min-w-0 flex-1 flex-col">
-                                        <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                                        <div
+                                            class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between"
+                                        >
                                             <div class="min-w-0">
-                                                <h3 class="text-base font-semibold">
+                                                <h3
+                                                    class="text-base font-semibold"
+                                                >
                                                     {{ location.name }}
                                                 </h3>
-                                                <div class="mt-2 flex flex-wrap gap-1.5">
+                                                <div
+                                                    class="mt-2 flex flex-wrap gap-1.5"
+                                                >
                                                     <span
                                                         class="inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium"
                                                         :class="
@@ -314,7 +356,9 @@ async function deleteLocation(location: LocationRow): Promise<void> {
                                                                 : 'bg-red-500/15 text-red-700'
                                                         "
                                                     >
-                                                        {{ location.status_label }}
+                                                        {{
+                                                            location.status_label
+                                                        }}
                                                     </span>
                                                     <span
                                                         class="bg-muted text-muted-foreground inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium"
@@ -323,12 +367,18 @@ async function deleteLocation(location: LocationRow): Promise<void> {
                                                     </span>
                                                 </div>
                                             </div>
-                                            <div class="flex shrink-0 gap-2 self-start">
+                                            <div
+                                                class="flex shrink-0 gap-2 self-start"
+                                            >
                                                 <Button
                                                     type="button"
                                                     variant="outline"
                                                     size="sm"
-                                                    @click="openEditLocation(location)"
+                                                    @click="
+                                                        openEditLocation(
+                                                            location,
+                                                        )
+                                                    "
                                                 >
                                                     <Pencil class="size-4" />
                                                     Ubah
@@ -337,7 +387,9 @@ async function deleteLocation(location: LocationRow): Promise<void> {
                                                     type="button"
                                                     variant="destructive"
                                                     size="sm"
-                                                    @click="deleteLocation(location)"
+                                                    @click="
+                                                        deleteLocation(location)
+                                                    "
                                                 >
                                                     <Trash class="size-4" />
                                                     Hapus
@@ -345,17 +397,28 @@ async function deleteLocation(location: LocationRow): Promise<void> {
                                             </div>
                                         </div>
 
-                                        <p class="text-muted-foreground mt-3 flex items-start gap-2 text-sm leading-relaxed">
-                                            <MapPin class="mt-0.5 size-4 shrink-0" />
-                                            <span>{{ location.address_line }}</span>
+                                        <p
+                                            class="text-muted-foreground mt-3 flex items-start gap-2 text-sm leading-relaxed"
+                                        >
+                                            <MapPin
+                                                class="mt-0.5 size-4 shrink-0"
+                                            />
+                                            <span>{{
+                                                location.address_line
+                                            }}</span>
                                         </p>
 
                                         <div class="mt-4 border-t pt-3">
-                                            <p class="text-muted-foreground mb-1.5 text-xs font-medium tracking-wide uppercase">
+                                            <p
+                                                class="text-muted-foreground mb-1.5 text-xs font-medium tracking-wide uppercase"
+                                            >
                                                 Kontak
                                             </p>
                                             <div
-                                                v-if="location.phone || location.email"
+                                                v-if="
+                                                    location.phone ||
+                                                    location.email
+                                                "
                                                 class="flex flex-col gap-2 text-sm sm:flex-row sm:flex-wrap sm:gap-x-6"
                                             >
                                                 <a
@@ -363,7 +426,9 @@ async function deleteLocation(location: LocationRow): Promise<void> {
                                                     :href="`tel:${location.phone}`"
                                                     class="hover:text-primary inline-flex items-center gap-2 transition-colors"
                                                 >
-                                                    <Phone class="text-muted-foreground size-4 shrink-0" />
+                                                    <Phone
+                                                        class="text-muted-foreground size-4 shrink-0"
+                                                    />
                                                     {{ location.phone }}
                                                 </a>
                                                 <a
@@ -371,11 +436,16 @@ async function deleteLocation(location: LocationRow): Promise<void> {
                                                     :href="`mailto:${location.email}`"
                                                     class="hover:text-primary inline-flex min-w-0 items-center gap-2 break-all transition-colors"
                                                 >
-                                                    <Mail class="text-muted-foreground size-4 shrink-0" />
+                                                    <Mail
+                                                        class="text-muted-foreground size-4 shrink-0"
+                                                    />
                                                     {{ location.email }}
                                                 </a>
                                             </div>
-                                            <p v-else class="text-muted-foreground text-sm">
+                                            <p
+                                                v-else
+                                                class="text-muted-foreground text-sm"
+                                            >
                                                 Belum ada telepon atau email
                                             </p>
                                         </div>
@@ -392,8 +462,12 @@ async function deleteLocation(location: LocationRow): Promise<void> {
                             >
                                 <MapPin class="text-primary size-7" />
                             </div>
-                            <p class="mb-1 text-base font-medium">Belum ada lokasi</p>
-                            <p class="text-muted-foreground mx-auto mb-6 max-w-sm text-sm">
+                            <p class="mb-1 text-base font-medium">
+                                Belum ada lokasi
+                            </p>
+                            <p
+                                class="text-muted-foreground mx-auto mb-6 max-w-sm text-sm"
+                            >
                                 Tambah lokasi pertama untuk mulai berjualan.
                             </p>
                             <Button type="button" @click="openCreateLocation">

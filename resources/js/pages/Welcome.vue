@@ -35,7 +35,7 @@ import { dashboard, login } from '@/routes';
                 />
                 <div class="relative mb-5 flex items-end gap-5">
                     <div
-                        class="flex h-28 w-24 flex-col items-center justify-center rounded-2xl border border-slate-200 bg-white shadow-lg dark:border-slate-700 dark:bg-slate-900"
+                        class="flex h-28 w-24 flex-col items-center justify-center rounded-2xl border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-900"
                     >
                         <UserRound class="text-primary size-10" /><span
                             class="mt-2 text-xs font-semibold text-slate-700 dark:text-slate-200"
@@ -43,7 +43,7 @@ import { dashboard, login } from '@/routes';
                         >
                     </div>
                     <div
-                        class="flex h-20 w-32 items-center justify-center rounded-xl bg-[#0b1f1a] text-white shadow-lg"
+                        class="flex h-20 w-32 items-center justify-center rounded-xl bg-[#0b1f1a] text-white"
                     >
                         <ScanBarcode class="size-9" />
                     </div>

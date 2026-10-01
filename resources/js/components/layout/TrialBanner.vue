@@ -27,7 +27,7 @@ const title = computed(() =>
 
 <template>
     <section
-        class="relative mx-4 mt-4 overflow-hidden rounded-xl border border-emerald-200 bg-emerald-50/80 px-4 py-4 shadow-[0_1px_2px_rgba(6,78,59,0.04)] sm:mx-6 sm:px-5 lg:mx-8"
+        class="relative mx-4 mt-4 overflow-hidden rounded-xl border border-emerald-200 bg-emerald-50/80 px-4 py-4 sm:mx-6 sm:px-5 lg:mx-8"
         role="status"
         aria-label="Status masa trial"
     >
@@ -42,7 +42,7 @@ const title = computed(() =>
         >
             <div class="flex min-w-0 items-start gap-3.5 sm:items-center">
                 <div
-                    class="flex size-11 shrink-0 items-center justify-center rounded-full bg-white text-emerald-700 shadow-sm ring-1 ring-emerald-100"
+                    class="flex size-11 shrink-0 items-center justify-center rounded-full bg-white text-emerald-700 ring-1 ring-emerald-100"
                     aria-hidden="true"
                 >
                     <CalendarDays class="size-5" :stroke-width="2" />

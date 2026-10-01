@@ -1,5 +1,7 @@
 # Project Lessons
 
+- Kartu dan tile harus tampil datar dengan border tanpa shadow, termasuk saat hover. Shadow hanya untuk layer sementara yang benar-benar mengambang seperti dropdown, popover, dialog, atau sticky overlay.
+- Jangan menambahkan titik warna dekoratif di depan label status atau di dalam status pill. Warna latar, border, dan teks status sudah cukup; pertahankan dot hanya bila memiliki fungsi struktural yang berbeda, seperti penanda timeline atau indikator error tanpa label.
 - Prefer the latest stable Laravel framework and compatible frontend dependencies when creating this project; mirror Aturya's architecture and conventions without copying its older dependency lockfile.
 - Gunakan Bahasa Indonesia sebagai bahasa utama antarmuka. Pertahankan istilah retail/teknis yang sudah umum seperti POS, passkey, dan 2FA bila terjemahannya justru kurang jelas.
 - Landing page harus sederhana dan berfokus pada kasir serta tombol masuk. Login cukup satu form di tengah tanpa panel samping atau autentikasi passkey.

@@ -1,6 +1,13 @@
 <script setup lang="ts">
 import { Head, Link, router } from '@inertiajs/vue3';
-import { ChevronLeft, ChevronRight, Pencil, Search, Trash2, UserPlus } from '@lucide/vue';
+import {
+    ChevronLeft,
+    ChevronRight,
+    Pencil,
+    Search,
+    Trash2,
+    UserPlus,
+} from '@lucide/vue';
 import { reactive, ref } from 'vue';
 import { toast } from 'vue-sonner';
 import CustomSelect from '@/components/form/CustomSelect.vue';
@@ -204,7 +211,7 @@ async function deleteStaff(staff: StaffFormValue): Promise<void> {
                 </div>
             </form>
             <div class="overflow-x-auto">
-                <table class="w-full min-w-[720px] text-sm">
+                <table class="w-full min-w-240 text-sm">
                     <thead class="bg-muted/50 text-muted-foreground">
                         <tr>
                             <th class="px-5 py-3 text-left">Nama</th>
@@ -223,7 +230,9 @@ async function deleteStaff(staff: StaffFormValue): Promise<void> {
                         >
                             <td class="px-5 py-4">
                                 <div class="flex items-center gap-3">
-                                    <Avatar class="size-9 shrink-0 overflow-hidden rounded-full">
+                                    <Avatar
+                                        class="size-9 shrink-0 overflow-hidden rounded-full"
+                                    >
                                         <AvatarImage
                                             v-if="person.avatar_url"
                                             :src="person.avatar_url"
@@ -231,7 +240,9 @@ async function deleteStaff(staff: StaffFormValue): Promise<void> {
                                         />
                                         <AvatarFallback
                                             class="bg-primary/10 text-primary text-xs font-semibold"
-                                            >{{ person.initials }}</AvatarFallback
+                                            >{{
+                                                person.initials
+                                            }}</AvatarFallback
                                         >
                                     </Avatar>
                                     <div class="min-w-0">
@@ -261,26 +272,23 @@ async function deleteStaff(staff: StaffFormValue): Promise<void> {
                                     >{{ person.role_label }}</span
                                 >
                             </td>
-                            <td class="text-muted-foreground max-w-60 px-5 py-4">
-                                <span class="line-clamp-2">{{ locationSummary(person) }}</span>
+                            <td
+                                class="text-muted-foreground max-w-60 px-5 py-4"
+                            >
+                                <span class="line-clamp-2">{{
+                                    locationSummary(person)
+                                }}</span>
                             </td>
                             <td class="px-5 py-4">
                                 <span
-                                    class="inline-flex items-center gap-2 font-medium"
+                                    class="font-medium"
                                     :class="
                                         person.is_active
                                             ? 'text-emerald-700'
                                             : 'text-muted-foreground'
                                     "
                                 >
-                                    <span
-                                        class="size-2 rounded-full"
-                                        :class="
-                                            person.is_active
-                                                ? 'bg-emerald-500'
-                                                : 'bg-slate-400'
-                                        "
-                                    />{{ person.status_label }}
+                                    {{ person.status_label }}
                                 </span>
                                 <p
                                     v-if="person.has_open_shift"

@@ -684,24 +684,7 @@ function submit(): void {
                                 <div
                                     class="flex flex-col gap-4 rounded-2xl border bg-white px-5 py-4 sm:flex-row sm:items-center sm:justify-between"
                                 >
-                                    <div class="flex items-center gap-3">
-                                        <span
-                                            class="flex size-9 shrink-0 items-center justify-center rounded-full"
-                                            :class="
-                                                machine.has_device_token
-                                                    ? 'bg-emerald-100'
-                                                    : 'bg-muted'
-                                            "
-                                        >
-                                            <span
-                                                class="size-2.5 rounded-full"
-                                                :class="
-                                                    machine.has_device_token
-                                                        ? 'bg-emerald-500'
-                                                        : 'bg-slate-300'
-                                                "
-                                            />
-                                        </span>
+                                    <div class="flex items-center">
                                         <div>
                                             <p class="text-sm font-medium">
                                                 {{ machine.device_token_label }}

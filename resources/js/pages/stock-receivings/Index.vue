@@ -109,10 +109,7 @@ defineOptions({
         </header>
 
         <section class="app-card overflow-hidden">
-            <form
-                class="app-card-header grid gap-3 lg:grid-cols-[minmax(220px,1fr)_160px_160px_160px_auto]"
-                @submit.prevent="applyFilters"
-            >
+            <form class="app-card-header grid gap-3 lg:grid-cols-[minmax(220px,1fr)_160px_160px_160px_auto]" @submit.prevent="applyFilters">
                 <div class="relative">
                     <Label for="receiving-search" class="sr-only">Cari</Label>
                     <Search
@@ -148,7 +145,7 @@ defineOptions({
                 </div>
             </form>
             <div class="overflow-x-auto">
-                <table class="w-full min-w-[880px] text-sm">
+                <table class="w-full min-w-220 text-sm">
                     <thead class="bg-muted/50 text-muted-foreground">
                         <tr>
                             <th class="px-5 py-3 text-left">Nomor</th>
@@ -161,11 +158,7 @@ defineOptions({
                         </tr>
                     </thead>
                     <tbody>
-                        <tr
-                            v-for="row in receivings.data"
-                            :key="row.id"
-                            class="hover:bg-muted/30 border-t"
-                        >
+                        <tr v-for="row in receivings.data" :key="row.id" class="hover:bg-muted/30 border-t">
                             <td class="px-5 py-4">
                                 <Link
                                     :href="
@@ -200,21 +193,13 @@ defineOptions({
                         </tr>
                         <tr v-if="!receivings.data.length">
                             <td colspan="7" class="px-5 py-16 text-center">
-                                <PackagePlus
-                                    class="text-muted-foreground mx-auto size-8"
-                                />
-                                <h3 class="mt-3 font-semibold">
-                                    Belum ada penerimaan
-                                </h3>
+                                <PackagePlus class="text-muted-foreground mx-auto size-8"/>
+                                <h3 class="mt-3 font-semibold">Belum ada penerimaan</h3>
                                 <p class="text-muted-foreground mt-1 text-sm">
                                     Buat penerimaan baru untuk menambah stok
                                     banyak produk sekaligus.
                                 </p>
-                                <Button
-                                    v-if="can.create"
-                                    as-child
-                                    class="mt-4"
-                                >
+                                <Button v-if="can.create" as-child class="mt-4">
                                     <Link href="/stock-receivings/create">
                                         <Plus class="size-4" />
                                         Buat Penerimaan
@@ -225,10 +210,7 @@ defineOptions({
                     </tbody>
                 </table>
             </div>
-            <div
-                v-if="receivings.total"
-                class="flex items-center justify-between border-t px-5 py-3"
-            >
+            <div v-if="receivings.total" class="flex items-center justify-between border-t px-5 py-3">
                 <p class="text-muted-foreground text-sm">
                     Menampilkan {{ receivings.from }}–{{ receivings.to }} dari
                     {{ receivings.total }} dokumen
@@ -243,21 +225,12 @@ defineOptions({
                         :disabled="!link.url"
                     >
                         <Link v-if="link.url" :href="link.url" preserve-scroll>
-                            <ChevronLeft
-                                v-if="link.label.includes('Previous')"
-                                class="size-4"
-                            />
-                            <ChevronRight
-                                v-else-if="link.label.includes('Next')"
-                                class="size-4"
-                            />
+                            <ChevronLeft v-if="link.label.includes('Previous')" class="size-4"/>
+                            <ChevronRight v-else-if="link.label.includes('Next')" class="size-4"/>
                             <span v-else v-html="link.label" />
                         </Link>
                         <span v-else>
-                            <ChevronLeft
-                                v-if="link.label.includes('Previous')"
-                                class="size-4"
-                            />
+                            <ChevronLeft v-if="link.label.includes('Previous')" class="size-4"/>
                             <ChevronRight v-else class="size-4" />
                         </span>
                     </Button>

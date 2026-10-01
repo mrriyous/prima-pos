@@ -10,6 +10,7 @@ import {
     ChevronRight,
     ClipboardCheck,
     Download,
+    EllipsisVertical,
     History,
     Hourglass,
     PackageMinus,
@@ -23,6 +24,12 @@ import CustomSelect from '@/components/form/CustomSelect.vue';
 import AdjustStockModal from '@/components/modal/Inventory/AdjustStockModal.vue';
 import IssueStockModal from '@/components/modal/Inventory/IssueStockModal.vue';
 import { Button } from '@/components/ui/button';
+import {
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuItem,
+    DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import type { InventoryProductOption } from '@/services/api/inventory';
@@ -131,12 +138,6 @@ const statusChipClass: Record<StockStatus, string> = {
     low: 'border-amber-200 bg-amber-50 text-amber-800',
     out: 'border-red-200 bg-red-50 text-red-700',
     inactive: 'border-slate-200 bg-slate-100 text-slate-600',
-};
-const statusDotClass: Record<StockStatus, string> = {
-    ok: 'bg-emerald-500',
-    low: 'bg-amber-500',
-    out: 'bg-red-500',
-    inactive: 'bg-slate-400',
 };
 const rowClass: Record<StockStatus, string> = {
     ok: 'hover:bg-muted/30',
@@ -324,7 +325,9 @@ function isNextLink(label: string): boolean {
             </div>
         </header>
 
-        <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <div
+            class="grid gap-4 sm:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,1fr)]"
+        >
             <div class="app-card flex items-start gap-4 p-5">
                 <span
                     class="bg-accent text-primary flex size-11 shrink-0 items-center justify-center rounded-xl"
@@ -352,7 +355,8 @@ function isNextLink(label: string): boolean {
                         Nilai persediaan
                     </p>
                     <p
-                        class="mt-1 truncate text-2xl font-semibold tabular-nums"
+                        class="mt-1 text-xl leading-tight font-semibold break-words tabular-nums 2xl:text-2xl"
+                        :title="stats.total_value_label"
                     >
                         {{ stats.total_value_label }}
                     </p>
@@ -507,7 +511,7 @@ function isNextLink(label: string): boolean {
             </div>
 
             <div class="overflow-x-auto">
-                <table class="w-full min-w-[960px] text-sm">
+                <table class="w-full min-w-240 text-sm">
                     <thead class="bg-muted/50 text-muted-foreground">
                         <tr>
                             <th
@@ -612,7 +616,7 @@ function isNextLink(label: string): boolean {
                                     />
                                 </Button>
                             </th>
-                            <th class="w-36 px-5 py-2.5 text-right font-medium">
+                            <th class="w-16 px-5 py-2.5 text-right font-medium">
                                 Aksi
                             </th>
                         </tr>
@@ -654,15 +658,9 @@ function isNextLink(label: string): boolean {
                             </td>
                             <td class="px-5 py-3">
                                 <span
-                                    class="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap"
+                                    class="inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap"
                                     :class="statusChipClass[row.stock_status]"
                                 >
-                                    <span
-                                        class="size-1.5 rounded-full"
-                                        :class="
-                                            statusDotClass[row.stock_status]
-                                        "
-                                    />
                                     {{ row.stock_status_label }}
                                 </span>
                             </td>
@@ -677,40 +675,55 @@ function isNextLink(label: string): boolean {
                                 {{ row.stock_value_label }}
                             </td>
                             <td class="px-5 py-2">
-                                <div class="flex justify-end gap-1">
-                                    <Button
-                                        as-child
-                                        variant="ghost"
-                                        size="icon-sm"
-                                    >
-                                        <Link
-                                            :href="row.movements_url"
-                                            :aria-label="`Riwayat mutasi ${row.product}`"
-                                            title="Riwayat mutasi"
+                                <div class="flex justify-end">
+                                    <DropdownMenu>
+                                        <DropdownMenuTrigger as-child>
+                                            <Button
+                                                type="button"
+                                                variant="ghost"
+                                                size="icon-sm"
+                                                :aria-label="`Aksi untuk ${row.product}`"
+                                            >
+                                                <EllipsisVertical />
+                                            </Button>
+                                        </DropdownMenuTrigger>
+                                        <DropdownMenuContent
+                                            align="end"
+                                            class="w-48 rounded-lg"
                                         >
-                                            <History class="size-4" />
-                                        </Link>
-                                    </Button>
-                                    <Button
-                                        type="button"
-                                        variant="ghost"
-                                        size="icon-sm"
-                                        :aria-label="`Stok opname ${row.product}`"
-                                        title="Stok opname"
-                                        @click="openAdjust(row.product_option)"
-                                    >
-                                        <ClipboardCheck class="size-4" />
-                                    </Button>
-                                    <Button
-                                        type="button"
-                                        variant="ghost"
-                                        size="icon-sm"
-                                        :aria-label="`Stok keluar ${row.product}`"
-                                        title="Stok keluar"
-                                        @click="openIssue(row.product_option)"
-                                    >
-                                        <PackageMinus class="size-4" />
-                                    </Button>
+                                            <DropdownMenuItem as-child>
+                                                <Link
+                                                    :href="row.movements_url"
+                                                    class="cursor-pointer"
+                                                >
+                                                    <History />
+                                                    Riwayat mutasi
+                                                </Link>
+                                            </DropdownMenuItem>
+                                            <DropdownMenuItem
+                                                class="cursor-pointer"
+                                                @select="
+                                                    openAdjust(
+                                                        row.product_option,
+                                                    )
+                                                "
+                                            >
+                                                <ClipboardCheck />
+                                                Stok opname
+                                            </DropdownMenuItem>
+                                            <DropdownMenuItem
+                                                class="cursor-pointer"
+                                                @select="
+                                                    openIssue(
+                                                        row.product_option,
+                                                    )
+                                                "
+                                            >
+                                                <PackageMinus />
+                                                Stok keluar
+                                            </DropdownMenuItem>
+                                        </DropdownMenuContent>
+                                    </DropdownMenu>
                                 </div>
                             </td>
                         </tr>

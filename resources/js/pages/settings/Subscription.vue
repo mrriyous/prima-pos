@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { Head, Link } from "@inertiajs/vue3";
-import { Calendar, MonitorSmartphone, Receipt } from "@lucide/vue";
-import { computed, ref } from "vue";
-import SubscriptionPurchaseDialog from "@/components/modal/SubscriptionPurchaseDialog.vue";
-import { Button } from "@/components/ui/button";
+import { Head, Link } from '@inertiajs/vue3';
+import { Calendar, MonitorSmartphone, Receipt } from '@lucide/vue';
+import { computed, ref } from 'vue';
+import SubscriptionPurchaseDialog from '@/components/modal/SubscriptionPurchaseDialog.vue';
+import { Button } from '@/components/ui/button';
 
 const props = defineProps<{
     subscription: {
@@ -13,13 +13,16 @@ const props = defineProps<{
         price_per_seat: number;
         annual_price_per_seat: number;
         annual_discount_percent: number;
-        billing_cycle: "monthly" | "yearly";
+        billing_cycle: 'monthly' | 'yearly';
         billing_cycle_period: string;
         renewal_price_formatted: string;
         period_ends_at_display: string;
         has_period_end: boolean;
         status_label: string;
-        cycle_labels: Record<"monthly" | "yearly", { name: string; period: string; per: string }>;
+        cycle_labels: Record<
+            'monthly' | 'yearly',
+            { name: string; period: string; per: string }
+        >;
         current_period_ends_at: string | null;
         trial_ends_at: string | null;
         can_prorate_seat_addition: boolean;
@@ -36,8 +39,8 @@ const props = defineProps<{
         transaction_number: string;
         seat_quantity: number;
         seat_delta: number;
-        purchase_type: "activation" | "seat_addition";
-        billing_cycle: "monthly" | "yearly";
+        purchase_type: 'activation' | 'seat_addition';
+        billing_cycle: 'monthly' | 'yearly';
         description: string;
         price_formatted: string;
         status: string;
@@ -50,18 +53,21 @@ const props = defineProps<{
 defineOptions({
     layout: {
         breadcrumbs: [
-            { title: "Pengaturan", href: "/settings" },
-            { title: "Langganan", href: "/settings/subscription" },
+            { title: 'Pengaturan', href: '/settings' },
+            { title: 'Langganan', href: '/settings/subscription' },
         ],
     },
 });
 
-const tab = ref<"overview" | "invoices">("overview");
+const tab = ref<'overview' | 'invoices'>('overview');
 const purchaseOpen = ref(false);
 
 const usagePercent = computed(() => {
     const limit = Math.max(props.subscription.seat_quantity, 1);
-    return Math.min(100, Math.round((props.subscription.active_seats / limit) * 100));
+    return Math.min(
+        100,
+        Math.round((props.subscription.active_seats / limit) * 100),
+    );
 });
 </script>
 
@@ -71,7 +77,9 @@ const usagePercent = computed(() => {
     <div class="app-page">
         <div>
             <h1 class="app-page-title">Langganan</h1>
-            <p class="text-muted-foreground text-sm">Kelola langganan dan tagihan.</p>
+            <p class="text-muted-foreground text-sm">
+                Kelola langganan dan tagihan.
+            </p>
         </div>
 
         <nav class="flex gap-1 border-b">
@@ -105,19 +113,22 @@ const usagePercent = computed(() => {
             <div class="grid gap-6 lg:grid-cols-2 lg:items-stretch">
                 <div class="flex flex-col">
                     <h2 class="mb-2 text-sm font-semibold">Paket saat ini</h2>
-                    <div
-                        class="app-card flex flex-1 flex-col p-5 transition-shadow hover:shadow-md"
-                    >
-                        <div class="flex flex-wrap items-start justify-between gap-3">
+                    <div class="app-card flex flex-1 flex-col p-5">
+                        <div
+                            class="flex flex-wrap items-start justify-between gap-3"
+                        >
                             <div>
-                                <h3 class="flex items-center gap-2 text-xl font-bold">
+                                <h3
+                                    class="flex items-center gap-2 text-xl font-bold"
+                                >
                                     PrimaPOS
                                     <span
                                         class="rounded-full px-2 py-0.5 text-xs font-semibold"
                                         :class="
                                             subscription.status === 'active'
                                                 ? 'bg-primary/10 text-primary'
-                                                : subscription.status === 'trialing'
+                                                : subscription.status ===
+                                                    'trialing'
                                                   ? 'bg-amber-100 text-amber-900'
                                                   : 'bg-red-100 text-red-800'
                                         "
@@ -126,16 +137,22 @@ const usagePercent = computed(() => {
                                     </span>
                                 </h3>
                                 <p class="text-muted-foreground mt-1 text-sm">
-                                    <template v-if="subscription.has_period_end">
+                                    <template
+                                        v-if="subscription.has_period_end"
+                                    >
                                         Berlaku sampai
-                                        {{ subscription.period_ends_at_display }}
+                                        {{
+                                            subscription.period_ends_at_display
+                                        }}
                                     </template>
                                     <template v-else>—</template>
                                 </p>
                             </div>
                             <p class="text-lg font-semibold">
                                 {{ subscription.renewal_price_formatted }}
-                                <span class="text-muted-foreground text-xs font-semibold">
+                                <span
+                                    class="text-muted-foreground text-xs font-semibold"
+                                >
                                     /
                                     {{ subscription.billing_cycle_period }}
                                 </span>
@@ -144,18 +161,22 @@ const usagePercent = computed(() => {
 
                         <div class="mt-4 flex gap-8">
                             <div>
-                                <p class="text-muted-foreground text-sm">Mesin POS</p>
+                                <p class="text-muted-foreground text-sm">
+                                    Mesin POS
+                                </p>
                                 <p class="text-sm font-semibold">
                                     {{ subscription.seat_quantity }} POS
                                 </p>
                             </div>
                             <div>
-                                <p class="text-muted-foreground text-sm">Siklus Pembayaran</p>
+                                <p class="text-muted-foreground text-sm">
+                                    Siklus Pembayaran
+                                </p>
                                 <p class="text-sm font-semibold">
                                     {{
-                                        subscription.billing_cycle === "yearly"
-                                            ? "Tahunan"
-                                            : "Bulanan"
+                                        subscription.billing_cycle === 'yearly'
+                                            ? 'Tahunan'
+                                            : 'Bulanan'
                                     }}
                                 </p>
                             </div>
@@ -171,8 +192,8 @@ const usagePercent = computed(() => {
                         >
                             {{
                                 subscription.can_prorate_seat_addition
-                                    ? "Tambah Mesin POS"
-                                    : "Aktifkan langganan"
+                                    ? 'Tambah Mesin POS'
+                                    : 'Aktifkan langganan'
                             }}
                         </Button>
                     </div>
@@ -180,31 +201,48 @@ const usagePercent = computed(() => {
 
                 <div class="flex flex-col">
                     <h2 class="mb-2 text-sm font-semibold">Tagihan</h2>
-                    <div
-                        class="app-card flex flex-1 flex-col p-5 transition-shadow hover:shadow-md"
-                    >
+                    <div class="app-card flex flex-1 flex-col p-5">
                         <dl class="space-y-3 text-sm">
                             <div>
-                                <dt class="text-muted-foreground text-xs font-medium">Nama</dt>
+                                <dt
+                                    class="text-muted-foreground text-xs font-medium"
+                                >
+                                    Nama
+                                </dt>
                                 <dd class="mt-0.5 font-medium">
                                     {{ billing.name }}
                                 </dd>
                             </div>
                             <div>
-                                <dt class="text-muted-foreground text-xs font-medium">Email</dt>
+                                <dt
+                                    class="text-muted-foreground text-xs font-medium"
+                                >
+                                    Email
+                                </dt>
                                 <dd class="mt-0.5">
-                                    {{ billing.email || "—" }}
+                                    {{ billing.email || '—' }}
                                 </dd>
                             </div>
                             <div>
-                                <dt class="text-muted-foreground text-xs font-medium">Alamat</dt>
+                                <dt
+                                    class="text-muted-foreground text-xs font-medium"
+                                >
+                                    Alamat
+                                </dt>
                                 <dd class="mt-0.5">
-                                    {{ billing.address || "—" }}
+                                    {{ billing.address || '—' }}
                                 </dd>
                             </div>
                         </dl>
-                        <Button variant="outline" size="sm" class="mt-4 w-fit" as-child>
-                            <Link href="/settings/business">Ubah data toko</Link>
+                        <Button
+                            variant="outline"
+                            size="sm"
+                            class="mt-4 w-fit"
+                            as-child
+                        >
+                            <Link href="/settings/business"
+                                >Ubah data toko</Link
+                            >
                         </Button>
                     </div>
                 </div>
@@ -231,11 +269,15 @@ const usagePercent = computed(() => {
                         :style="{ width: `${usagePercent}%` }"
                     />
                 </div>
-                <p class="text-muted-foreground mt-2 text-sm">{{ usagePercent }}% terpakai</p>
+                <p class="text-muted-foreground mt-2 text-sm">
+                    {{ usagePercent }}% terpakai
+                </p>
             </section>
 
             <section class="app-card p-5">
-                <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                <div
+                    class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between"
+                >
                     <div class="flex items-center gap-3">
                         <div
                             class="bg-primary/10 text-primary flex size-9 items-center justify-center rounded-lg"
@@ -243,7 +285,9 @@ const usagePercent = computed(() => {
                             <Receipt class="size-4" />
                         </div>
                         <div>
-                            <h3 class="text-sm font-semibold">Pembayaran berikutnya</h3>
+                            <h3 class="text-sm font-semibold">
+                                Pembayaran berikutnya
+                            </h3>
                             <p class="text-lg font-bold">
                                 {{ subscription.renewal_price_formatted }}
                             </p>
@@ -263,9 +307,14 @@ const usagePercent = computed(() => {
         <div v-show="tab === 'invoices'" class="app-card overflow-hidden">
             <div class="border-b px-5 py-4">
                 <h2 class="font-semibold">Tagihan</h2>
-                <p class="text-muted-foreground text-sm">Riwayat pembayaran langganan.</p>
+                <p class="text-muted-foreground text-sm">
+                    Riwayat pembayaran langganan.
+                </p>
             </div>
-            <div v-if="invoices.length === 0" class="text-muted-foreground px-5 py-8 text-sm">
+            <div
+                v-if="invoices.length === 0"
+                class="text-muted-foreground px-5 py-8 text-sm"
+            >
                 Belum ada tagihan.
             </div>
             <div v-else class="overflow-x-auto">
@@ -308,7 +357,9 @@ const usagePercent = computed(() => {
                                     size="sm"
                                     as-child
                                 >
-                                    <Link :href="invoice.purchase_url">Bayar</Link>
+                                    <Link :href="invoice.purchase_url"
+                                        >Bayar</Link
+                                    >
                                 </Button>
                             </td>
                         </tr>

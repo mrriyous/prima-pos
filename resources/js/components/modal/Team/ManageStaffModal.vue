@@ -17,7 +17,10 @@ import { computed, ref, watch } from 'vue';
 import CustomSelect from '@/components/form/CustomSelect.vue';
 import InputError from '@/components/form/InputError.vue';
 import PasswordInput from '@/components/form/PasswordInput.vue';
-import PhoneInput, { type Country, type PhoneData } from '@/components/form/PhoneInput.vue';
+import PhoneInput, {
+    type Country,
+    type PhoneData,
+} from '@/components/form/PhoneInput.vue';
 import PhotoCropperModal from '@/components/modal/PhotoCropperModal.vue';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -83,13 +86,27 @@ const tabs = [
 type TabId = (typeof tabs)[number]['id'];
 
 const tabFields: Partial<Record<TabId, string[]>> = {
-    details: ['name', 'email', 'phone', 'date_of_birth', 'gender', 'address', 'city', 'post_code', 'avatar'],
+    details: [
+        'name',
+        'email',
+        'phone',
+        'date_of_birth',
+        'gender',
+        'address',
+        'city',
+        'post_code',
+        'avatar',
+    ],
     'role-access': ['role', 'location_ids'],
     settings: ['is_active', 'username', 'password'],
 };
 
 const roleOrder: StaffRole[] = ['admin', 'manager', 'cashier'];
-const roleLabels: Record<StaffRole, string> = { admin: 'Admin', manager: 'Manager', cashier: 'Kasir' };
+const roleLabels: Record<StaffRole, string> = {
+    admin: 'Admin',
+    manager: 'Manager',
+    cashier: 'Kasir',
+};
 const genderOptions = [
     { value: 'male', label: 'Laki-laki' },
     { value: 'female', label: 'Perempuan' },
@@ -132,23 +149,35 @@ const displayAvatarUrl = computed(() => {
     if (avatarPreviewUrl.value) return avatarPreviewUrl.value;
     return form.remove_avatar ? null : (props.staff?.avatar_url ?? null);
 });
-const headerSubtitle = computed(() => form.name.trim() || props.staff?.name || 'Staf baru');
+const headerSubtitle = computed(
+    () => form.name.trim() || props.staff?.name || 'Staf baru',
+);
 const today = new Date();
 
 function tabHasError(tab: TabId): boolean {
     const fields = tabFields[tab] ?? [];
-    return Object.keys(form.errors).some((key) => fields.some((field) => key === field || key.startsWith(`${field}.`)));
+    return Object.keys(form.errors).some((key) =>
+        fields.some((field) => key === field || key.startsWith(`${field}.`)),
+    );
 }
 
 function locationError(): string | undefined {
     const errors = form.errors as Record<string, string | undefined>;
-    return errors.location_ids ?? Object.entries(errors).find(([key]) => key.startsWith('location_ids.'))?.[1];
+    return (
+        errors.location_ids ??
+        Object.entries(errors).find(([key]) =>
+            key.startsWith('location_ids.'),
+        )?.[1]
+    );
 }
 
 function defaultLocationIds(): number[] {
     if (props.locations.length === 1) return [props.locations[0].id];
     const activeId = page.props.saas?.location?.id;
-    return activeId !== undefined && props.locations.some((location) => location.id === activeId) ? [activeId] : [];
+    return activeId !== undefined &&
+        props.locations.some((location) => location.id === activeId)
+        ? [activeId]
+        : [];
 }
 
 function resetAvatarState(): void {
@@ -239,46 +268,52 @@ function selectRole(role: StaffRole): void {
     }
 }
 
-function toggleLocation(locationId: number, checked: boolean | 'indeterminate'): void {
+function toggleLocation(
+    locationId: number,
+    checked: boolean | 'indeterminate',
+): void {
     if (checked !== true) {
         form.location_ids = form.location_ids.filter((id) => id !== locationId);
         return;
     }
-    form.location_ids = form.role === 'cashier'
-        ? [locationId]
-        : [...new Set([...form.location_ids, locationId])];
+    form.location_ids =
+        form.role === 'cashier'
+            ? [locationId]
+            : [...new Set([...form.location_ids, locationId])];
 }
 
 function submittedPhone(): string {
     if (typeof phone.value === 'object' && phone.value.phone_number_full) {
         return phone.value.phone_number_full;
     }
-    return typeof phone.value === 'string' ? phone.value.replace(/\D/g, '') : '';
+    return typeof phone.value === 'string'
+        ? phone.value.replace(/\D/g, '')
+        : '';
 }
 
 function submit(): void {
     form.phone = submittedPhone();
     const staff = props.staff;
-    form
-        .transform((data) => {
-            const { avatar, ...rest } = data;
-            return {
-                ...rest,
-                ...(avatar ? { avatar } : {}),
-                location_ids: data.role === 'admin' ? [] : data.location_ids,
-                ...(staff ? { _method: 'put' } : {}),
-            };
-        })
-        .post(staff ? `/team/${staff.id}` : '/team', {
-            preserveScroll: true,
-            onSuccess: () => {
-                dialogOpen.value = false;
-            },
-            onError: () => {
-                const tab = (['details', 'role-access', 'settings'] as TabId[]).find(tabHasError);
-                if (tab) activeTab.value = tab;
-            },
-        });
+    form.transform((data) => {
+        const { avatar, ...rest } = data;
+        return {
+            ...rest,
+            ...(avatar ? { avatar } : {}),
+            location_ids: data.role === 'admin' ? [] : data.location_ids,
+            ...(staff ? { _method: 'put' } : {}),
+        };
+    }).post(staff ? `/team/${staff.id}` : '/team', {
+        preserveScroll: true,
+        onSuccess: () => {
+            dialogOpen.value = false;
+        },
+        onError: () => {
+            const tab = (
+                ['details', 'role-access', 'settings'] as TabId[]
+            ).find(tabHasError);
+            if (tab) activeTab.value = tab;
+        },
+    });
 }
 
 function requestDelete(): void {
@@ -289,11 +324,13 @@ function requestDelete(): void {
 <template>
     <Dialog v-model:open="dialogOpen">
         <DialogContent
-            class="flex min-h-[50vh] max-h-[92vh] w-full max-w-[calc(100%-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-h-[95vh] sm:min-h-[80vh] sm:max-w-5xl!"
+            class="flex max-h-[92vh] min-h-[50vh] w-full max-w-[calc(100%-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-h-[95vh] sm:min-h-[80vh] sm:max-w-5xl!"
             :show-close-button="false"
         >
             <DialogHeader class="border-b px-4 py-4 text-left sm:px-6">
-                <div class="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+                <div
+                    class="flex flex-col gap-3 md:flex-row md:items-center md:justify-between"
+                >
                     <div class="flex min-w-0 items-center gap-3">
                         <div
                             class="bg-primary/10 text-primary flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-xl"
@@ -307,15 +344,28 @@ function requestDelete(): void {
                             <UserCircle v-else class="size-5" />
                         </div>
                         <div class="min-w-0">
-                            <DialogTitle class="text-lg font-semibold tracking-tight sm:text-xl">
+                            <DialogTitle
+                                class="text-lg font-semibold tracking-tight sm:text-xl"
+                            >
                                 {{ isEditing ? 'Kelola staf' : 'Tambah staf' }}
                             </DialogTitle>
-                            <p class="text-muted-foreground truncate text-sm">{{ headerSubtitle }}</p>
+                            <p class="text-muted-foreground truncate text-sm">
+                                {{ headerSubtitle }}
+                            </p>
                         </div>
                     </div>
                     <div class="hidden shrink-0 gap-2 md:flex">
-                        <Button type="button" variant="outline" @click="dialogOpen = false">Batal</Button>
-                        <Button type="button" :disabled="form.processing" @click="submit">
+                        <Button
+                            type="button"
+                            variant="outline"
+                            @click="dialogOpen = false"
+                            >Batal</Button
+                        >
+                        <Button
+                            type="button"
+                            :disabled="form.processing"
+                            @click="submit"
+                        >
                             {{ isEditing ? 'Simpan' : 'Buat akun' }}
                         </Button>
                     </div>
@@ -326,7 +376,9 @@ function requestDelete(): void {
             </DialogHeader>
 
             <div class="min-h-0 flex-1 overflow-y-auto">
-                <div class="flex flex-col gap-4 px-4 py-4 md:flex-row md:items-start md:gap-6 md:px-6">
+                <div
+                    class="flex flex-col gap-4 px-4 py-4 md:flex-row md:items-start md:gap-6 md:px-6"
+                >
                     <nav
                         class="bg-muted flex h-fit w-full shrink-0 gap-1 self-start overflow-x-auto rounded-xl p-1.5 md:sticky md:top-2 md:w-52 md:flex-col"
                         aria-label="Bagian staf"
@@ -346,10 +398,15 @@ function requestDelete(): void {
                                         ? 'text-primary bg-white shadow-sm'
                                         : 'text-muted-foreground hover:bg-white/70'
                                 "
-                                :aria-current="activeTab === tab.id ? 'page' : undefined"
+                                :aria-current="
+                                    activeTab === tab.id ? 'page' : undefined
+                                "
                                 @click="activeTab = tab.id"
                             >
-                                <component :is="tab.icon" class="size-4 shrink-0" />
+                                <component
+                                    :is="tab.icon"
+                                    class="size-4 shrink-0"
+                                />
                                 <span class="truncate">{{ tab.label }}</span>
                                 <span
                                     v-if="tabHasError(tab.id)"
@@ -361,10 +418,17 @@ function requestDelete(): void {
                     </nav>
 
                     <div class="min-w-0 flex-1">
-                        <div v-show="activeTab === 'details'" class="space-y-8 pb-4">
+                        <div
+                            v-show="activeTab === 'details'"
+                            class="space-y-8 pb-4"
+                        >
                             <section class="space-y-4">
-                                <h2 class="text-xl font-semibold">Foto profil</h2>
-                                <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:gap-6">
+                                <h2 class="text-xl font-semibold">
+                                    Foto profil
+                                </h2>
+                                <div
+                                    class="flex flex-col gap-4 sm:flex-row sm:items-center sm:gap-6"
+                                >
                                     <div
                                         class="bg-muted relative size-32 shrink-0 overflow-hidden rounded-full border"
                                     >
@@ -383,7 +447,12 @@ function requestDelete(): void {
                                     </div>
                                     <div class="flex flex-col gap-2">
                                         <div class="flex flex-wrap gap-2">
-                                            <Button as-child type="button" variant="outline" size="sm">
+                                            <Button
+                                                as-child
+                                                type="button"
+                                                variant="outline"
+                                                size="sm"
+                                            >
                                                 <label class="cursor-pointer">
                                                     <input
                                                         type="file"
@@ -392,7 +461,11 @@ function requestDelete(): void {
                                                         @change="openAvatarCrop"
                                                     />
                                                     <ImagePlus class="size-4" />
-                                                    {{ displayAvatarUrl ? 'Ganti foto' : 'Unggah foto' }}
+                                                    {{
+                                                        displayAvatarUrl
+                                                            ? 'Ganti foto'
+                                                            : 'Unggah foto'
+                                                    }}
                                                 </label>
                                             </Button>
                                             <Button
@@ -407,16 +480,23 @@ function requestDelete(): void {
                                                 Hapus foto
                                             </Button>
                                         </div>
-                                        <InputError :message="form.errors.avatar" />
-                                        <p class="text-muted-foreground text-xs">
-                                            Format JPG, PNG, GIF, atau WebP. Maksimal 2 MB.
+                                        <InputError
+                                            :message="form.errors.avatar"
+                                        />
+                                        <p
+                                            class="text-muted-foreground text-xs"
+                                        >
+                                            Format JPG, PNG, GIF, atau WebP.
+                                            Maksimal 2 MB.
                                         </p>
                                     </div>
                                 </div>
                             </section>
 
                             <section class="space-y-5">
-                                <h2 class="flex items-center gap-2 text-xl font-semibold">
+                                <h2
+                                    class="flex items-center gap-2 text-xl font-semibold"
+                                >
                                     <span
                                         class="bg-primary/10 text-primary flex size-8 items-center justify-center rounded-lg"
                                     >
@@ -425,7 +505,9 @@ function requestDelete(): void {
                                     Informasi pribadi
                                 </h2>
                                 <div class="app-form-field">
-                                    <Label for="staff-name" required>Nama Lengkap</Label>
+                                    <Label for="staff-name" required
+                                        >Nama Lengkap</Label
+                                    >
                                     <Input
                                         id="staff-name"
                                         v-model="form.name"
@@ -434,19 +516,27 @@ function requestDelete(): void {
                                     />
                                     <InputError :message="form.errors.name" />
                                 </div>
-                                <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                                <div
+                                    class="grid grid-cols-1 gap-4 sm:grid-cols-2"
+                                >
                                     <div class="app-form-field">
-                                        <Label for="staff-dob">Tanggal Lahir</Label>
+                                        <Label for="staff-dob"
+                                            >Tanggal Lahir</Label
+                                        >
                                         <DatePicker
                                             id="staff-dob"
                                             v-model="form.date_of_birth"
                                             :max-date="today"
                                             :teleport-to="false"
                                         />
-                                        <InputError :message="form.errors.date_of_birth" />
+                                        <InputError
+                                            :message="form.errors.date_of_birth"
+                                        />
                                     </div>
                                     <div class="app-form-field">
-                                        <Label for="staff-gender">Jenis Kelamin</Label>
+                                        <Label for="staff-gender"
+                                            >Jenis Kelamin</Label
+                                        >
                                         <CustomSelect
                                             id="staff-gender"
                                             v-model="form.gender"
@@ -454,13 +544,17 @@ function requestDelete(): void {
                                             placeholder="Pilih jenis kelamin"
                                             :teleport-to="false"
                                         />
-                                        <InputError :message="form.errors.gender" />
+                                        <InputError
+                                            :message="form.errors.gender"
+                                        />
                                     </div>
                                 </div>
                             </section>
 
                             <section class="space-y-5">
-                                <h2 class="flex items-center gap-2 text-xl font-semibold">
+                                <h2
+                                    class="flex items-center gap-2 text-xl font-semibold"
+                                >
                                     <span
                                         class="bg-primary/10 text-primary flex size-8 items-center justify-center rounded-lg"
                                     >
@@ -468,9 +562,15 @@ function requestDelete(): void {
                                     </span>
                                     Informasi kontak
                                 </h2>
-                                <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                                <div
+                                    class="grid grid-cols-1 gap-4 sm:grid-cols-2"
+                                >
                                     <div class="app-form-field">
-                                        <Label for="staff-email" :required="form.role !== 'cashier'">Email</Label>
+                                        <Label
+                                            for="staff-email"
+                                            :required="form.role !== 'cashier'"
+                                            >Email</Label
+                                        >
                                         <Input
                                             id="staff-email"
                                             v-model="form.email"
@@ -478,10 +578,15 @@ function requestDelete(): void {
                                             autocomplete="off"
                                             placeholder="nama@toko.com"
                                         />
-                                        <p class="text-muted-foreground text-xs leading-5">
-                                            Wajib untuk Admin dan Manager, dipakai untuk reset password.
+                                        <p
+                                            class="text-muted-foreground text-xs leading-5"
+                                        >
+                                            Wajib untuk Admin dan Manager,
+                                            dipakai untuk reset password.
                                         </p>
-                                        <InputError :message="form.errors.email" />
+                                        <InputError
+                                            :message="form.errors.email"
+                                        />
                                     </div>
                                     <div class="app-form-field">
                                         <Label for="staff-phone">Telepon</Label>
@@ -493,13 +598,17 @@ function requestDelete(): void {
                                             default-country-code="ID"
                                             placeholder="812 3456 7890"
                                         />
-                                        <InputError :message="form.errors.phone" />
+                                        <InputError
+                                            :message="form.errors.phone"
+                                        />
                                     </div>
                                 </div>
                             </section>
 
                             <section class="space-y-5">
-                                <h2 class="flex items-center gap-2 text-xl font-semibold">
+                                <h2
+                                    class="flex items-center gap-2 text-xl font-semibold"
+                                >
                                     <span
                                         class="bg-primary/10 text-primary flex size-8 items-center justify-center rounded-lg"
                                     >
@@ -515,31 +624,50 @@ function requestDelete(): void {
                                         autocomplete="street-address"
                                         placeholder="Jl. Melati No. 1"
                                     />
-                                    <InputError :message="form.errors.address" />
+                                    <InputError
+                                        :message="form.errors.address"
+                                    />
                                 </div>
-                                <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                                <div
+                                    class="grid grid-cols-1 gap-4 sm:grid-cols-2"
+                                >
                                     <div class="app-form-field">
                                         <Label for="staff-city">Kota</Label>
-                                        <Input id="staff-city" v-model="form.city" placeholder="Jakarta" />
-                                        <InputError :message="form.errors.city" />
+                                        <Input
+                                            id="staff-city"
+                                            v-model="form.city"
+                                            placeholder="Jakarta"
+                                        />
+                                        <InputError
+                                            :message="form.errors.city"
+                                        />
                                     </div>
                                     <div class="app-form-field">
-                                        <Label for="staff-post-code">Kode pos</Label>
+                                        <Label for="staff-post-code"
+                                            >Kode pos</Label
+                                        >
                                         <Input
                                             id="staff-post-code"
                                             v-model="form.post_code"
                                             inputmode="numeric"
                                             placeholder="10110"
                                         />
-                                        <InputError :message="form.errors.post_code" />
+                                        <InputError
+                                            :message="form.errors.post_code"
+                                        />
                                     </div>
                                 </div>
                             </section>
                         </div>
 
-                        <div v-show="activeTab === 'role-access'" class="space-y-8 pb-4">
+                        <div
+                            v-show="activeTab === 'role-access'"
+                            class="space-y-8 pb-4"
+                        >
                             <section class="space-y-5">
-                                <h2 class="flex items-center gap-2 text-xl font-semibold">
+                                <h2
+                                    class="flex items-center gap-2 text-xl font-semibold"
+                                >
                                     <span
                                         class="bg-primary/10 text-primary flex size-8 items-center justify-center rounded-lg"
                                     >
@@ -551,12 +679,19 @@ function requestDelete(): void {
                                     v-if="!canEditRole"
                                     class="flex items-center gap-3 rounded-xl border border-amber-300/60 bg-amber-50 px-4 py-3"
                                 >
-                                    <Shield class="size-4 shrink-0 text-amber-600" />
+                                    <Shield
+                                        class="size-4 shrink-0 text-amber-600"
+                                    />
                                     <p class="text-sm text-amber-800">
-                                        Anda tidak dapat mengubah peran akun sendiri.
+                                        Anda tidak dapat mengubah peran akun
+                                        sendiri.
                                     </p>
                                 </div>
-                                <div class="grid gap-3 sm:grid-cols-3" role="radiogroup" aria-label="Peran staf">
+                                <div
+                                    class="grid gap-3 sm:grid-cols-3"
+                                    role="radiogroup"
+                                    aria-label="Peran staf"
+                                >
                                     <button
                                         v-for="role in roleOrder"
                                         :key="role"
@@ -566,13 +701,22 @@ function requestDelete(): void {
                                         :disabled="!canEditRole"
                                         class="focus-visible:ring-primary/40 flex flex-col items-start gap-2 rounded-xl border bg-white px-4 py-3 text-left transition-colors focus-visible:ring-2 focus-visible:outline-none disabled:cursor-not-allowed"
                                         :class="[
-                                            form.role === role ? 'border-primary bg-primary/5' : 'border-border',
-                                            canEditRole ? 'hover:border-primary/40 cursor-pointer' : 'opacity-60',
+                                            form.role === role
+                                                ? 'border-primary bg-primary/5'
+                                                : 'border-border',
+                                            canEditRole
+                                                ? 'hover:border-primary/40 cursor-pointer'
+                                                : 'opacity-60',
                                         ]"
                                         @click="selectRole(role)"
                                     >
-                                        <span class="flex w-full items-center justify-between gap-2">
-                                            <span class="text-sm font-semibold">{{ roleLabels[role] }}</span>
+                                        <span
+                                            class="flex w-full items-center justify-between gap-2"
+                                        >
+                                            <span
+                                                class="text-sm font-semibold"
+                                                >{{ roleLabels[role] }}</span
+                                            >
                                             <span
                                                 class="flex size-5 shrink-0 items-center justify-center rounded-full border"
                                                 :class="
@@ -581,11 +725,18 @@ function requestDelete(): void {
                                                         : 'border-border'
                                                 "
                                             >
-                                                <Check v-if="form.role === role" class="size-3" />
+                                                <Check
+                                                    v-if="form.role === role"
+                                                    class="size-3"
+                                                />
                                             </span>
                                         </span>
-                                        <span class="text-muted-foreground text-xs leading-5">
-                                            {{ roleSummaries[role].join(' · ') }}
+                                        <span
+                                            class="text-muted-foreground text-xs leading-5"
+                                        >
+                                            {{
+                                                roleSummaries[role].join(' · ')
+                                            }}
                                         </span>
                                     </button>
                                 </div>
@@ -593,7 +744,9 @@ function requestDelete(): void {
                             </section>
 
                             <section class="space-y-5">
-                                <h2 class="flex items-center gap-2 text-xl font-semibold">
+                                <h2
+                                    class="flex items-center gap-2 text-xl font-semibold"
+                                >
                                     <span
                                         class="bg-primary/10 text-primary flex size-8 items-center justify-center rounded-lg"
                                     >
@@ -606,9 +759,12 @@ function requestDelete(): void {
                                     v-if="form.role === 'admin'"
                                     class="border-primary/20 bg-primary/5 flex items-center gap-3 rounded-xl border px-4 py-3"
                                 >
-                                    <MapPin class="text-primary size-4 shrink-0" />
+                                    <MapPin
+                                        class="text-primary size-4 shrink-0"
+                                    />
                                     <p class="text-sm">
-                                        Admin memiliki akses ke semua lokasi, termasuk lokasi yang ditambahkan nanti.
+                                        Admin memiliki akses ke semua lokasi,
+                                        termasuk lokasi yang ditambahkan nanti.
                                     </p>
                                 </div>
 
@@ -616,12 +772,17 @@ function requestDelete(): void {
                                     v-else-if="locations.length === 0"
                                     class="text-muted-foreground rounded-xl border border-dashed px-4 py-3 text-sm"
                                 >
-                                    Belum ada lokasi aktif. Tambahkan lokasi di Pengaturan bisnis terlebih dahulu.
+                                    Belum ada lokasi aktif. Tambahkan lokasi di
+                                    Pengaturan bisnis terlebih dahulu.
                                 </div>
 
                                 <div v-else class="app-form-field">
                                     <Label required>
-                                        {{ form.role === 'cashier' ? 'Lokasi tugas' : 'Lokasi yang dikelola' }}
+                                        {{
+                                            form.role === 'cashier'
+                                                ? 'Lokasi tugas'
+                                                : 'Lokasi yang dikelola'
+                                        }}
                                     </Label>
                                     <div class="grid gap-2 sm:grid-cols-2">
                                         <label
@@ -629,31 +790,56 @@ function requestDelete(): void {
                                             :key="location.id"
                                             class="flex cursor-pointer items-start gap-3 rounded-xl border bg-white p-3 transition-colors"
                                             :class="
-                                                form.location_ids.includes(location.id)
+                                                form.location_ids.includes(
+                                                    location.id,
+                                                )
                                                     ? 'border-primary bg-primary/5'
                                                     : 'hover:border-primary/40'
                                             "
                                         >
                                             <Checkbox
                                                 class="mt-0.5"
-                                                :model-value="form.location_ids.includes(location.id)"
-                                                @update:model-value="(value) => toggleLocation(location.id, value)"
+                                                :model-value="
+                                                    form.location_ids.includes(
+                                                        location.id,
+                                                    )
+                                                "
+                                                @update:model-value="
+                                                    (value) =>
+                                                        toggleLocation(
+                                                            location.id,
+                                                            value,
+                                                        )
+                                                "
                                             />
                                             <span class="min-w-0 flex-1">
-                                                <span class="flex items-center gap-1.5">
-                                                    <span class="truncate text-sm font-medium">{{ location.name }}</span>
+                                                <span
+                                                    class="flex items-center gap-1.5"
+                                                >
+                                                    <span
+                                                        class="truncate text-sm font-medium"
+                                                        >{{
+                                                            location.name
+                                                        }}</span
+                                                    >
                                                     <span
                                                         class="bg-muted text-muted-foreground shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-semibold"
-                                                        >{{ location.code }}</span
+                                                        >{{
+                                                            location.code
+                                                        }}</span
                                                     >
                                                 </span>
-                                                <span class="text-muted-foreground mt-0.5 block truncate text-xs">
+                                                <span
+                                                    class="text-muted-foreground mt-0.5 block truncate text-xs"
+                                                >
                                                     {{ location.address_line }}
                                                 </span>
                                             </span>
                                         </label>
                                     </div>
-                                    <p class="text-muted-foreground text-xs leading-5">
+                                    <p
+                                        class="text-muted-foreground text-xs leading-5"
+                                    >
                                         {{
                                             form.role === 'cashier'
                                                 ? 'Kasir hanya dapat ditempatkan di satu lokasi. Memilih lokasi lain akan mengganti pilihan sebelumnya.'
@@ -665,8 +851,13 @@ function requestDelete(): void {
                             </section>
                         </div>
 
-                        <div v-show="activeTab === 'financial'" class="space-y-5 pb-4">
-                            <h2 class="flex items-center gap-2 text-xl font-semibold">
+                        <div
+                            v-show="activeTab === 'financial'"
+                            class="space-y-5 pb-4"
+                        >
+                            <h2
+                                class="flex items-center gap-2 text-xl font-semibold"
+                            >
                                 <span
                                     class="bg-primary/10 text-primary flex size-8 items-center justify-center rounded-lg"
                                 >
@@ -677,17 +868,29 @@ function requestDelete(): void {
                             <div
                                 class="bg-muted/30 flex flex-col items-center justify-center rounded-2xl border border-dashed px-6 py-16 text-center"
                             >
-                                <Wallet class="text-muted-foreground/60 size-10" />
-                                <p class="mt-3 text-base font-semibold">Segera hadir</p>
-                                <p class="text-muted-foreground mt-1 max-w-sm text-sm">
-                                    Atur gaji, komisi penjualan, dan target staf di sini.
+                                <Wallet
+                                    class="text-muted-foreground/60 size-10"
+                                />
+                                <p class="mt-3 text-base font-semibold">
+                                    Segera hadir
+                                </p>
+                                <p
+                                    class="text-muted-foreground mt-1 max-w-sm text-sm"
+                                >
+                                    Atur gaji, komisi penjualan, dan target staf
+                                    di sini.
                                 </p>
                             </div>
                         </div>
 
-                        <div v-show="activeTab === 'settings'" class="space-y-8 pb-4">
+                        <div
+                            v-show="activeTab === 'settings'"
+                            class="space-y-8 pb-4"
+                        >
                             <section class="space-y-5">
-                                <h2 class="flex items-center gap-2 text-xl font-semibold">
+                                <h2
+                                    class="flex items-center gap-2 text-xl font-semibold"
+                                >
                                     <span
                                         class="bg-primary/10 text-primary flex size-8 items-center justify-center rounded-lg"
                                     >
@@ -695,20 +898,17 @@ function requestDelete(): void {
                                     </span>
                                     Status akun
                                 </h2>
-                                <div class="flex items-center justify-between gap-4 rounded-2xl border bg-white px-5 py-4">
-                                    <div class="flex items-center gap-3">
-                                        <span
-                                            class="flex size-9 shrink-0 items-center justify-center rounded-full"
-                                            :class="form.is_active ? 'bg-emerald-100' : 'bg-muted'"
-                                        >
-                                            <span
-                                                class="size-2.5 rounded-full"
-                                                :class="form.is_active ? 'bg-emerald-500' : 'bg-slate-300'"
-                                            />
-                                        </span>
+                                <div
+                                    class="flex items-center justify-between gap-4 rounded-2xl border bg-white px-5 py-4"
+                                >
+                                    <div class="flex items-center">
                                         <div>
-                                            <Label for="staff-active">Akun aktif</Label>
-                                            <p class="text-muted-foreground text-xs">
+                                            <Label for="staff-active"
+                                                >Akun aktif</Label
+                                            >
+                                            <p
+                                                class="text-muted-foreground text-xs"
+                                            >
                                                 {{
                                                     form.is_active
                                                         ? 'Staf dapat masuk dan bekerja sesuai perannya.'
@@ -727,7 +927,9 @@ function requestDelete(): void {
                             </section>
 
                             <section class="space-y-5">
-                                <h2 class="flex items-center gap-2 text-xl font-semibold">
+                                <h2
+                                    class="flex items-center gap-2 text-xl font-semibold"
+                                >
                                     <span
                                         class="bg-primary/10 text-primary flex size-8 items-center justify-center rounded-lg"
                                     >
@@ -735,25 +937,36 @@ function requestDelete(): void {
                                     </span>
                                     Login
                                 </h2>
-                                <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                                <div
+                                    class="grid grid-cols-1 gap-4 sm:grid-cols-2"
+                                >
                                     <div class="app-form-field">
-                                        <Label for="staff-username" required>Username</Label>
+                                        <Label for="staff-username" required
+                                            >Username</Label
+                                        >
                                         <Input
                                             id="staff-username"
                                             v-model="form.username"
                                             autocomplete="off"
                                             placeholder="contoh: Kasir01"
                                         />
-                                        <p class="text-muted-foreground text-xs leading-5">
-                                            Dipakai untuk masuk. Huruf dan angka saja, tanpa spasi.
+                                        <p
+                                            class="text-muted-foreground text-xs leading-5"
+                                        >
+                                            Dipakai untuk masuk. Huruf dan angka
+                                            saja, tanpa spasi.
                                         </p>
-                                        <InputError :message="form.errors.username" />
+                                        <InputError
+                                            :message="form.errors.username"
+                                        />
                                     </div>
                                 </div>
                             </section>
 
                             <section class="space-y-5">
-                                <h2 class="flex items-center gap-2 text-xl font-semibold">
+                                <h2
+                                    class="flex items-center gap-2 text-xl font-semibold"
+                                >
                                     <span
                                         class="bg-primary/10 text-primary flex size-8 items-center justify-center rounded-lg"
                                     >
@@ -768,10 +981,19 @@ function requestDelete(): void {
                                             : 'Berikan kata sandi awal ini kepada staf. Staf dapat menggantinya setelah masuk.'
                                     }}
                                 </p>
-                                <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                                <div
+                                    class="grid grid-cols-1 gap-4 sm:grid-cols-2"
+                                >
                                     <div class="app-form-field">
-                                        <Label for="staff-password" :required="!isEditing">
-                                            {{ isEditing ? 'Password Baru' : 'Password' }}
+                                        <Label
+                                            for="staff-password"
+                                            :required="!isEditing"
+                                        >
+                                            {{
+                                                isEditing
+                                                    ? 'Password Baru'
+                                                    : 'Password'
+                                            }}
                                         </Label>
                                         <PasswordInput
                                             id="staff-password"
@@ -779,10 +1001,15 @@ function requestDelete(): void {
                                             autocomplete="new-password"
                                             placeholder="Minimal 8 karakter"
                                         />
-                                        <InputError :message="form.errors.password" />
+                                        <InputError
+                                            :message="form.errors.password"
+                                        />
                                     </div>
                                     <div class="app-form-field">
-                                        <Label for="staff-password-confirmation" :required="!isEditing">
+                                        <Label
+                                            for="staff-password-confirmation"
+                                            :required="!isEditing"
+                                        >
                                             Ulangi Password
                                         </Label>
                                         <PasswordInput
@@ -795,14 +1022,24 @@ function requestDelete(): void {
                                 </div>
                             </section>
 
-                            <section v-if="staff && !staff.is_current_user" class="space-y-4">
+                            <section
+                                v-if="staff && !staff.is_current_user"
+                                class="space-y-4"
+                            >
                                 <div
                                     class="flex flex-col gap-4 rounded-2xl border border-red-200 bg-red-50/40 px-5 py-4 sm:flex-row sm:items-center sm:justify-between"
                                 >
                                     <div>
-                                        <p class="text-sm font-semibold text-red-700">Hapus akun</p>
-                                        <p class="text-muted-foreground mt-0.5 text-xs">
-                                            Staf tidak dapat masuk lagi. Riwayat transaksi, Shift, dan aktivitasnya
+                                        <p
+                                            class="text-sm font-semibold text-red-700"
+                                        >
+                                            Hapus akun
+                                        </p>
+                                        <p
+                                            class="text-muted-foreground mt-0.5 text-xs"
+                                        >
+                                            Staf tidak dapat masuk lagi. Riwayat
+                                            transaksi, Shift, dan aktivitasnya
                                             tetap disimpan.
                                         </p>
                                     </div>
@@ -825,10 +1062,20 @@ function requestDelete(): void {
             <div
                 class="flex shrink-0 items-center gap-2 border-t bg-white px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] md:hidden"
             >
-                <Button type="button" variant="outline" class="h-11 flex-1" @click="dialogOpen = false">
+                <Button
+                    type="button"
+                    variant="outline"
+                    class="h-11 flex-1"
+                    @click="dialogOpen = false"
+                >
                     Batal
                 </Button>
-                <Button type="button" class="h-11 flex-1" :disabled="form.processing" @click="submit">
+                <Button
+                    type="button"
+                    class="h-11 flex-1"
+                    :disabled="form.processing"
+                    @click="submit"
+                >
                     {{ isEditing ? 'Simpan' : 'Buat akun' }}
                 </Button>
             </div>

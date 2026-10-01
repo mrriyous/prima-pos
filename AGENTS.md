@@ -23,6 +23,7 @@
 - Use the shared date-picker primitives for all date, range, month, and week controls. Keep the Indonesian locale and API-safe `yyyy-MM-dd` values; do not introduce native date inputs or feature-specific calendars.
 - Form controls use an 11-unit height, rounded-lg corners, four-unit horizontal padding, subtle hover shadow, and emerald focus treatment. Buttons follow the shared size variants. Use Button `size="field"` (`h-11`) next to filter inputs so Cari/Reset align with search fields.
 - Authenticated pages use the dark emerald Aturya-style sidebar. Active navigation has a subtle border and emerald icon tile; inactive navigation remains quiet.
-- Default page spacing is `p-4 sm:p-6 lg:p-8` with `gap-6`. Cards use rounded-xl, a border, and restrained shadow.
+- Default page spacing is `p-4 sm:p-6 lg:p-8` with `gap-6`. Cards and tiles use rounded corners and a border without shadows, including on hover. Reserve shadows for transient floating layers such as dropdowns, popovers, dialogs, and sticky overlays.
 - The product is light theme only: never add `dark` on `html`, ignore system preference and appearance cookies, and do not expose a theme picker.
 - Preserve visible keyboard focus, mobile behavior, and reduced-motion accessibility.
+- Status pill and status labels must not use decorative colored dots. Communicate status through the label plus semantic text, border, and background colors; reserve dots for distinct structural uses such as timelines or unlabeled error indicators.

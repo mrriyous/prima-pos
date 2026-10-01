@@ -10,7 +10,7 @@ defineProps<{
 <template>
     <div
         data-receipt-paper
-        class="mx-auto w-fit rounded-sm bg-white px-3 py-4 text-slate-950 shadow-sm"
+        class="mx-auto w-fit rounded-sm border bg-white px-3 py-4 text-slate-950"
         :style="{ '--receipt-chars': chars }"
     >
         <div
