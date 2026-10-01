@@ -4,7 +4,6 @@ import { Ban, History, PackageCheck, Printer, RotateCcw } from '@lucide/vue';
 import { computed, reactive, ref } from 'vue';
 import { toast } from 'vue-sonner';
 import ReceiptPaper from '@/components/receipt/ReceiptPaper.vue';
-import { formatPercentage } from '@/lib/money';
 import { notifySuccess } from '@/lib/notify';
 import { printerErrorMessage } from '@/lib/printer/connection';
 import { printerChars } from '@/lib/printer/paper';
@@ -46,7 +45,8 @@ type Item = {
     subtotal_formatted: string;
     discount: number;
     discount_formatted: string;
-    discount_percentage: number | null;
+    discount_percentage_label: string | null;
+    effective_discount_percentage_label: string | null;
     discount_reason: string | null;
     total: number;
     total_formatted: string;
@@ -88,7 +88,7 @@ type Sale = {
     item_discount_formatted: string;
     receipt_discount: number;
     receipt_discount_formatted: string;
-    receipt_discount_percentage: number | null;
+    receipt_discount_percentage_label: string | null;
     discount_reason: string | null;
     total: number;
     total_formatted: string;
@@ -145,7 +145,8 @@ const receiptSale = computed((): ReceiptSale => ({
     item_discount_formatted: props.sale.item_discount_formatted,
     receipt_discount: props.sale.receipt_discount,
     receipt_discount_formatted: props.sale.receipt_discount_formatted,
-    receipt_discount_percentage: props.sale.receipt_discount_percentage,
+    receipt_discount_percentage_label:
+        props.sale.receipt_discount_percentage_label,
     total_formatted: props.sale.total_formatted,
     refunded_amount: props.sale.refunded_amount,
     refunded_amount_formatted: props.sale.refunded_amount_formatted,
@@ -158,7 +159,7 @@ const receiptSale = computed((): ReceiptSale => ({
         subtotal_formatted: item.subtotal_formatted,
         discount: item.discount,
         discount_formatted: item.discount_formatted,
-        discount_percentage: item.discount_percentage,
+        discount_percentage_label: item.discount_percentage_label,
         returned_quantity: item.returned_quantity,
     })),
 }));
@@ -180,12 +181,6 @@ const storedReceiptChars = computed(() =>
         ...(storedReceiptLines.value ?? []).map((line) => line.text.length),
     ),
 );
-
-function itemDiscountPercentage(item: Item): number {
-    if (item.discount_percentage !== null) return item.discount_percentage;
-
-    return item.subtotal > 0 ? (item.discount / item.subtotal) * 100 : 0;
-}
 
 function updateDisposition(itemId: number, disposition: string): void {
     dispositions[itemId] = disposition as ReturnDisposition;
@@ -394,30 +389,16 @@ function submitVoid(): void {
                                         </p>
                                     </td>
                                     <td class="px-3 py-2 text-right">
-                                        <template v-if="item.discount">
-                                            {{
-                                                formatPercentage(
-                                                    itemDiscountPercentage(
-                                                        item,
-                                                    ),
-                                                )
-                                            }}%
+                                        <template v-if="item.effective_discount_percentage_label">
+                                            {{ item.effective_discount_percentage_label }}
                                         </template>
-                                        <span
-                                            v-else
-                                            class="text-muted-foreground"
-                                            >—</span
-                                        >
+                                        <span v-else class="text-muted-foreground">—</span>
                                     </td>
                                     <td class="px-3 py-2 text-right">
                                         <template v-if="item.discount">
                                             -{{ item.discount_formatted }}
                                         </template>
-                                        <span
-                                            v-else
-                                            class="text-muted-foreground"
-                                            >—</span
-                                        >
+                                        <span v-else class="text-muted-foreground">—</span>
                                     </td>
                                     <td class="py-2 pr-5 pl-3 text-right">
                                         <p class="font-semibold">
@@ -428,73 +409,49 @@ function submitVoid(): void {
                                             class="text-muted-foreground text-xs"
                                             title="Setelah porsi diskon struk; dasar nilai retur"
                                         >
-                                            Bersih
-                                            {{ item.net_total_formatted }}
+                                            Bersih {{ item.net_total_formatted }}
                                         </p>
                                     </td>
                                 </tr>
                             </tbody>
                         </table>
                     </div>
-                    <div
-                        class="ml-auto max-w-sm space-y-3 border-t p-5 text-sm"
-                    >
+                    <div class="ml-auto max-w-sm space-y-3 border-t p-5 text-sm">
                         <div class="flex justify-between">
-                            <span class="text-muted-foreground">Subtotal</span
-                            ><span>{{ sale.subtotal_formatted }}</span>
+                            <span class="text-muted-foreground">Subtotal</span>
+                            <span>{{ sale.subtotal_formatted }}</span>
                         </div>
                         <div class="flex justify-between">
-                            <span class="text-muted-foreground"
-                                >Diskon item</span
-                            ><span>{{
-                                sale.item_discount
-                                    ? `-${sale.item_discount_formatted}`
-                                    : sale.item_discount_formatted
-                            }}</span>
+                            <span class="text-muted-foreground">Diskon item</span>
+                            <span>{{ sale.item_discount ? `-${sale.item_discount_formatted}` : sale.item_discount_formatted }}</span>
                         </div>
                         <div class="flex justify-between">
-                            <span class="text-muted-foreground"
-                                >Diskon struk
-                                <template
-                                    v-if="
-                                        sale.receipt_discount_percentage !==
-                                        null
-                                    "
-                                >
-                                    {{
-                                        formatPercentage(
-                                            sale.receipt_discount_percentage,
-                                        )
-                                    }}%
-                                </template></span
-                            ><span>{{
-                                sale.receipt_discount
-                                    ? `-${sale.receipt_discount_formatted}`
-                                    : sale.receipt_discount_formatted
-                            }}</span>
+                            <span class="text-muted-foreground">Diskon struk
+                                <template v-if="sale.receipt_discount_percentage_label">
+                                    {{ sale.receipt_discount_percentage_label }}
+                                </template>
+                            </span>
+                            <span>{{ sale.receipt_discount ? `-${sale.receipt_discount_formatted}` : sale.receipt_discount_formatted}}</span>
                         </div>
                         <div
                             v-if="sale.discount_reason"
                             class="flex justify-between gap-6"
                         >
-                            <span class="text-muted-foreground"
-                                >Alasan diskon</span
-                            ><span class="text-right">{{
-                                sale.discount_reason
-                            }}</span>
+                            <span class="text-muted-foreground">Alasan Diskon</span>
+                            <span class="text-right">{{ sale.discount_reason }}</span>
                         </div>
                         <div
                             v-if="sale.refunded_amount"
                             class="flex justify-between text-amber-700 dark:text-amber-300"
                         >
-                            <span>Sudah dikembalikan</span
-                            ><span>-{{ sale.refunded_amount_formatted }}</span>
+                            <span>Total Refund</span>
+                            <span>-{{ sale.refunded_amount_formatted }}</span>
                         </div>
                         <div
                             class="flex justify-between border-t pt-3 text-base font-semibold"
                         >
-                            <span>Total transaksi</span
-                            ><span>{{ sale.total_formatted }}</span>
+                            <span>Total Transaksi</span>
+                            <span>{{ sale.total_formatted }}</span>
                         </div>
                     </div>
                 </section>
@@ -517,45 +474,30 @@ function submitVoid(): void {
                                 :key="entry.id"
                                 class="relative pb-6 last:pb-0"
                             >
-                                <span
-                                    class="bg-background absolute top-1 left-[-1.9rem] flex size-4 items-center justify-center rounded-full border-2 border-amber-500"
-                                    ><span
-                                        class="size-1.5 rounded-full bg-amber-500"
-                                /></span>
-                                <div
-                                    class="flex flex-wrap items-start justify-between gap-2"
-                                >
+                                <span class="bg-background absolute top-1 left-[-1.9rem] flex size-4 items-center justify-center rounded-full border-2 border-amber-500">
+                                    <span class="size-1.5 rounded-full bg-amber-500"/>
+                                </span>
+                                <div class="flex flex-wrap items-start justify-between gap-2">
                                     <div>
                                         <p class="font-semibold">
-                                            {{ entry.type_label }} ·
-                                            {{ entry.amount_formatted }}
+                                            {{ entry.type_label }} · {{ entry.amount_formatted }}
                                         </p>
-                                        <p
-                                            class="text-muted-foreground mt-1 text-sm"
-                                        >
+                                        <p class="text-muted-foreground mt-1 text-sm">
                                             {{ entry.reason }}
                                         </p>
-                                        <p
-                                            class="text-muted-foreground mt-2 text-xs"
-                                        >
+                                        <p class="text-muted-foreground mt-2 text-xs">
                                             {{ entry.items_summary }}
                                         </p>
                                     </div>
-                                    <p class="text-muted-foreground text-xs">
-                                        {{ entry.processed_at }} ·
-                                        {{ entry.processor }}
-                                    </p>
+                                    <p class="text-muted-foreground text-xs">{{ entry.processed_at }} · {{ entry.processor }}</p>
                                 </div>
                             </li>
                             <li class="relative">
-                                <span
-                                    class="bg-background absolute top-1 left-[-1.9rem] flex size-4 items-center justify-center rounded-full border-2 border-emerald-500"
-                                    ><span
-                                        class="size-1.5 rounded-full bg-emerald-500"
-                                /></span>
+                                <span class="bg-background absolute top-1 left-[-1.9rem] flex size-4 items-center justify-center rounded-full border-2 border-emerald-500">
+                                    <span class="size-1.5 rounded-full bg-emerald-500"/>
+                                </span>
                                 <p class="font-semibold">
-                                    Pembayaran selesai ·
-                                    {{ sale.total_formatted }}
+                                    Pembayaran selesai · {{ sale.total_formatted }}
                                 </p>
                                 <p class="text-muted-foreground mt-1 text-sm">
                                     {{ sale.completed_at }} · {{ sale.cashier }}

@@ -102,6 +102,17 @@ class Sale extends Model
         return Carbon::parse('2000-01-01 '.$this->local_time)->format('H:i');
     }
 
+    /** Indonesian percentage with up to two decimals, e.g. "12,5%". */
+    public static function formatPercentage(float|string $value): string
+    {
+        return rtrim(rtrim(number_format((float) $value, 2, ',', '.'), '0'), ',').'%';
+    }
+
+    public function getReceiptDiscountPercentageLabelAttribute(): ?string
+    {
+        return $this->receipt_discount_percentage === null ? null : self::formatPercentage($this->receipt_discount_percentage);
+    }
+
     /** @return HasMany<SalePayment, $this> */
     public function payments(): HasMany
     {

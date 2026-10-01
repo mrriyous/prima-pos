@@ -32,7 +32,7 @@ const SAMPLE_SALE: ReceiptSale = {
     item_discount_formatted: 'Rp 1.000',
     receipt_discount: 2900,
     receipt_discount_formatted: 'Rp 2.900',
-    receipt_discount_percentage: 10,
+    receipt_discount_percentage_label: '10%',
     total_formatted: 'Rp 26.100',
     amount_paid_formatted: 'Rp 30.000',
     change_amount_formatted: 'Rp 3.900',
@@ -44,7 +44,7 @@ const SAMPLE_SALE: ReceiptSale = {
             subtotal_formatted: 'Rp 20.000',
             discount: 1000,
             discount_formatted: 'Rp 1.000',
-            discount_percentage: 5,
+            discount_percentage_label: '5%',
         },
         {
             name: 'Produk Tanpa Diskon',
@@ -53,7 +53,7 @@ const SAMPLE_SALE: ReceiptSale = {
             subtotal_formatted: 'Rp 10.000',
             discount: 0,
             discount_formatted: 'Rp 0',
-            discount_percentage: null,
+            discount_percentage_label: null,
         },
     ],
 };

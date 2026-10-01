@@ -1,4 +1,3 @@
-import { formatPercentage } from '@/lib/money';
 import {
     EscPosEncoder,
     padColumns,
@@ -84,7 +83,7 @@ export function saleReceiptLines(
         }
         if (item.discount > 0) {
             columns(
-                `  ${discountLabel('Disk', item.discount_percentage)}`,
+                `  ${discountLabel('Disk', item.discount_percentage_label)}`,
                 `-${item.discount_formatted}`,
             );
         }
@@ -103,7 +102,7 @@ export function saleReceiptLines(
     }
     if (sale.receipt_discount > 0) {
         columns(
-            discountLabel('Diskon struk', sale.receipt_discount_percentage),
+            discountLabel('Diskon struk', sale.receipt_discount_percentage_label),
             `-${sale.receipt_discount_formatted}`,
         );
     }
@@ -195,10 +194,8 @@ export function wrapMultilinePrinterText(
     return value.split(/\r?\n/).flatMap((line) => wrapPrinterText(line, width));
 }
 
-function discountLabel(label: string, percentage: number | null): string {
-    return percentage === null
-        ? label
-        : `${label} ${formatPercentage(percentage)}%`;
+function discountLabel(label: string, percentage: string | null): string {
+    return percentage === null ? label : `${label} ${percentage}`;
 }
 
 function formatQuantity(quantity: number): string {

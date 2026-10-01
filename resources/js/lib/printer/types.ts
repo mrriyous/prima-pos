@@ -21,7 +21,8 @@ export type ReceiptItem = {
     /** Item-level discount only; the receipt discount is printed once in the totals. */
     discount: number;
     discount_formatted: string;
-    discount_percentage: number | null;
+    /** "5%" when the cashier entered a percentage; null for a nominal discount. */
+    discount_percentage_label: string | null;
     returned_quantity?: number;
 };
 
@@ -42,7 +43,7 @@ export type ReceiptSale = {
     item_discount_formatted: string;
     receipt_discount: number;
     receipt_discount_formatted: string;
-    receipt_discount_percentage: number | null;
+    receipt_discount_percentage_label: string | null;
     total_formatted: string;
     refunded_amount?: number;
     refunded_amount_formatted?: string;

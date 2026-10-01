@@ -237,11 +237,19 @@ function toggleUnit(unit: UnitRow, checked: boolean): void {
         selected[unit.id] = { ...unit, quantity: 1 };
     else delete selected[unit.id];
 }
-function selectPage(): void {
-    const selectable = props.units.data.filter((unit) => !unavailable(unit));
-    const allSelected = selectable.every((unit) => selected[unit.id]);
-    for (const unit of selectable) {
-        if (allSelected) delete selected[unit.id];
+const selectablePageUnits = computed(() =>
+    props.units.data.filter((unit) => !unavailable(unit)),
+);
+const pageSelection = computed<boolean | 'indeterminate'>(() => {
+    const count = selectablePageUnits.value.filter(
+        (unit) => selected[unit.id],
+    ).length;
+    if (!count) return false;
+    return count === selectablePageUnits.value.length ? true : 'indeterminate';
+});
+function togglePage(checked: boolean | 'indeterminate'): void {
+    for (const unit of selectablePageUnits.value) {
+        if (checked !== true) delete selected[unit.id];
         else if (!selected[unit.id])
             selected[unit.id] = { ...unit, quantity: 1 };
     }
@@ -469,28 +477,25 @@ function isNextLink(label: string): boolean {
                         </div>
                         <div class="app-filter-actions">
                             <Button type="submit" size="field">Cari</Button>
-                            <Button
-                                type="button"
-                                variant="outline"
-                                size="field"
-                                @click="selectPage"
-                            >
-                                Pilih halaman ini
-                            </Button>
                         </div>
                     </form>
                     <div class="overflow-x-auto">
                         <table class="w-full min-w-180 text-sm">
                             <thead class="bg-muted/50 text-muted-foreground">
                                 <tr>
-                                    <th class="w-12 px-5 py-3"></th>
+                                    <th class="w-12 px-5 py-3">
+                                        <Checkbox
+                                            :model-value="pageSelection"
+                                            :disabled="!selectablePageUnits.length"
+                                            aria-label="Pilih semua satuan di halaman ini"
+                                            @update:model-value="togglePage"
+                                        />
+                                    </th>
                                     <th class="px-3 py-3 text-left">Produk</th>
                                     <th class="px-3 py-3 text-left">Satuan</th>
                                     <th class="px-3 py-3 text-left">Barcode</th>
                                     <th class="px-3 py-3 text-right">Harga</th>
-                                    <th class="w-28 px-5 py-3 text-right">
-                                        Jumlah
-                                    </th>
+                                    <th class="w-28 px-5 py-3 text-right">Jumlah</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -498,68 +503,37 @@ function isNextLink(label: string): boolean {
                                     v-for="unit in units.data"
                                     :key="unit.id"
                                     class="border-t"
-                                    :class="
-                                        selected[unit.id]
-                                            ? 'bg-primary/5'
-                                            : 'hover:bg-muted/30'
-                                    "
+                                    :class="selected[unit.id] ? 'bg-primary/5' : 'hover:bg-muted/30'"
                                 >
                                     <td class="px-5 py-3 align-center">
                                         <Checkbox
-                                            :model-value="
-                                                Boolean(selected[unit.id])
-                                            "
+                                            :model-value="Boolean(selected[unit.id])"
                                             :disabled="unavailable(unit)"
                                             :aria-label="`Pilih ${unit.product_name} ${unit.unit_name}`"
-                                            @update:model-value="
-                                                toggleUnit(
-                                                    unit,
-                                                    Boolean($event),
-                                                )
-                                            "
+                                            @update:model-value="toggleUnit(unit, Boolean($event))"
                                         />
                                     </td>
                                     <td class="px-3 py-3 align-top">
-                                        <p class="font-semibold">
-                                            {{ unit.product_name }}
-                                        </p>
-                                        <p
-                                            class="text-muted-foreground text-xs"
-                                        >
-                                            {{ unit.sku
-                                            }}<template v-if="unit.category">
-                                                · {{ unit.category }}</template
-                                            >
+                                        <p class="font-semibold">{{ unit.product_name }}</p>
+                                        <p class="text-muted-foreground text-xs">
+                                            {{ unit.sku }} <template v-if="unit.category"> · {{ unit.category }}</template>
                                         </p>
                                     </td>
                                     <td class="px-3 py-3 align-top">
                                         <p class="font-medium">
                                             {{ unit.unit_name }}
                                         </p>
-                                        <p
-                                            class="text-muted-foreground text-xs"
-                                        >
+                                        <p class="text-muted-foreground text-xs">
                                             {{ unit.unit_abbreviation }}
                                         </p>
                                     </td>
                                     <td class="px-3 py-3 align-top">
-                                        <span
-                                            v-if="unit.barcode"
-                                            class="font-medium"
-                                            >{{ unit.barcode }}</span
-                                        >
+                                        <span v-if="unit.barcode" class="font-medium">{{ unit.barcode }}</span>
                                         <div v-else class="text-amber-700">
-                                            <span
-                                                class="inline-flex items-center gap-1"
-                                                ><AlertTriangle
-                                                    class="size-3.5"
-                                                />Belum tersedia</span
-                                            >
-                                            <Link
-                                                :href="`/products/${unit.product_id}/edit`"
-                                                class="text-primary mt-1 block text-xs font-medium hover:underline"
-                                                >Edit produk</Link
-                                            >
+                                            <span class="inline-flex items-center gap-1">
+                                                <AlertTriangle class="size-3.5"/> Belum tersedia
+                                            </span>
+                                            <Link :href="`/products/${unit.product_id}/edit`" class="text-primary mt-1 block text-xs font-medium hover:underline">Edit produk</Link>
                                         </div>
                                     </td>
                                     <td class="px-3 py-3 text-right align-top">
@@ -568,30 +542,19 @@ function isNextLink(label: string): boolean {
                                     <td class="px-5 py-3 align-top">
                                         <Input
                                             v-if="selected[unit.id]"
-                                            v-model.number="
-                                                selected[unit.id].quantity
-                                            "
+                                            v-model.number="selected[unit.id].quantity"
                                             type="number"
                                             min="1"
                                             max="500"
                                             aria-label="Jumlah label"
                                             class="h-9 text-right"
                                         />
-                                        <span
-                                            v-else
-                                            class="text-muted-foreground block pt-2 text-right"
-                                            >—</span
-                                        >
+                                        <span v-else class="text-muted-foreground block pt-2 text-right">—</span>
                                     </td>
                                 </tr>
                                 <tr v-if="!units.data.length">
-                                    <td
-                                        colspan="6"
-                                        class="text-muted-foreground px-5 py-16 text-center"
-                                    >
-                                        <PackageSearch
-                                            class="mx-auto mb-3 size-8"
-                                        />Produk tidak ditemukan
+                                    <td colspan="6" class="text-muted-foreground px-5 py-16 text-center">
+                                        <PackageSearch class="mx-auto mb-3 size-8"/>Produk tidak ditemukan
                                     </td>
                                 </tr>
                             </tbody>
@@ -612,9 +575,7 @@ function isNextLink(label: string): boolean {
                                 as-child
                                 variant="outline"
                                 size="icon"
-                                :class="
-                                    link.active && 'border-primary text-primary'
-                                "
+                                :class="link.active && 'border-primary text-primary'"
                             >
                                 <Link
                                     v-if="link.url"
@@ -637,9 +598,7 @@ function isNextLink(label: string): boolean {
                     </div>
                 </section>
 
-                <aside
-                    class="app-card h-fit overflow-hidden xl:sticky xl:top-6"
-                >
+                <aside class="app-card h-fit overflow-hidden xl:sticky xl:top-6">
                     <div class="app-card-header">
                         <h2 class="font-semibold">Batch cetak</h2>
                         <p class="text-muted-foreground mt-1 text-sm">
@@ -669,58 +628,36 @@ function isNextLink(label: string): boolean {
                             <legend class="text-sm font-medium">
                                 Isi label
                             </legend>
-                            <label class="flex items-center gap-2 text-sm"
-                                ><Checkbox v-model="options.show_name" />Nama
-                                produk</label
-                            >
-                            <label class="flex items-center gap-2 text-sm"
-                                ><Checkbox v-model="options.show_price" />Harga
-                                jual</label
-                            >
-                            <label class="flex items-center gap-2 text-sm"
-                                ><Checkbox
-                                    v-model="options.show_unit"
-                                />Satuan singkat</label
-                            >
-                            <label class="flex items-center gap-2 text-sm"
-                                ><Checkbox
-                                    v-model="options.show_sku"
-                                />SKU</label
-                            >
-                            <label
-                                v-if="labelType === 'product_barcode'"
-                                class="flex items-center gap-2 text-sm"
-                                ><Checkbox
-                                    v-model="options.show_barcode"
-                                />Barcode</label
-                            >
-                            <label
-                                v-if="
-                                    labelType === 'product_barcode' &&
-                                    options.show_barcode
-                                "
-                                class="flex items-center gap-2 text-sm"
-                                ><Checkbox
-                                    v-model="options.show_barcode_number"
-                                />Nomor barcode</label
-                            >
+                            <label class="flex items-center gap-2 text-sm">
+                                <Checkbox v-model="options.show_name" /> Nama produk
+                            </label>
+                            <label class="flex items-center gap-2 text-sm">
+                                <Checkbox v-model="options.show_price" /> Harga Jual
+                            </label>
+                            <label class="flex items-center gap-2 text-sm">
+                                <Checkbox v-model="options.show_unit"/> Satuan
+                            </label>
+                            <label class="flex items-center gap-2 text-sm">
+                                <Checkbox v-model="options.show_sku"/> SKU
+                            </label>
+                            <label v-if="labelType === 'product_barcode'" class="flex items-center gap-2 text-sm">
+                                <Checkbox v-model="options.show_barcode"/> Barcode
+                            </label>
+                            <label v-if="labelType === 'product_barcode' && options.show_barcode" class="flex items-center gap-2 text-sm">
+                                <Checkbox v-model="options.show_barcode_number"/> Nomor Barcode
+                            </label>
                         </fieldset>
 
                         <div>
-                            <p class="mb-2 text-sm font-medium">Preview</p>
-                            <div
-                                class="bg-muted flex min-h-52 items-center justify-center rounded-lg border p-4"
-                            >
+                            <h3 class="mb-2 text-sm font-medium">Preview</h3>
+                            <div class="bg-muted flex min-h-52 items-center justify-center rounded-lg border p-4">
                                 <div
                                     class="flex min-h-0 flex-col overflow-hidden rounded-xl border bg-white p-2.5 text-left text-black shadow-sm sm:p-3"
                                     :style="previewFrameStyle"
                                 >
                                     <template v-if="previewItem">
                                         <div
-                                            v-if="
-                                                options.show_name ||
-                                                options.show_unit
-                                            "
+                                            v-if="options.show_name || options.show_unit"
                                             class="flex shrink-0 items-start justify-between gap-2"
                                         >
                                             <p
@@ -733,19 +670,14 @@ function isNextLink(label: string): boolean {
                                             <span
                                                 v-if="options.show_unit"
                                                 class="bg-primary/15 text-primary shrink-0 rounded px-1 py-px text-[8px] leading-none font-semibold"
-                                                >{{
-                                                    previewItem.unit_abbreviation
-                                                }}</span
                                             >
+                                                {{ previewItem.unit_abbreviation }}
+                                            </span>
                                         </div>
                                         <div
                                             v-if="options.show_price"
                                             class="mt-1 min-h-0 overflow-hidden"
-                                            :class="
-                                                showingBarcode
-                                                    ? 'shrink-0'
-                                                    : 'flex flex-1 flex-col justify-center'
-                                            "
+                                            :class="showingBarcode ? 'shrink-0' : 'flex flex-1 flex-col justify-center'"
                                         >
                                             <p
                                                 v-if="!showingBarcode"
@@ -762,49 +694,28 @@ function isNextLink(label: string): boolean {
                                             </p>
                                         </div>
                                         <div
-                                            v-if="
-                                                showingBarcode &&
-                                                previewItem.barcode
-                                            "
+                                            v-if="showingBarcode && previewItem.barcode"
                                             class="mt-1.5 flex min-h-0 flex-1 flex-col justify-center overflow-hidden"
                                         >
-                                            <Code128Graphic
-                                                :value="previewItem.barcode"
-                                                class="w-full"
-                                                :class="previewType.barcode"
-                                            />
+                                            <Code128Graphic :value="previewItem.barcode" class="w-full" :class="previewType.barcode"/>
                                             <p
-                                                v-if="
-                                                    options.show_barcode_number
-                                                "
+                                                v-if="options.show_barcode_number"
                                                 class="mt-0.5 truncate text-center font-semibold tracking-widest"
                                                 :class="previewType.sku"
                                             >
                                                 {{ previewItem.barcode }}
                                             </p>
                                         </div>
-                                        <div
-                                            v-if="options.show_sku"
-                                            class="mt-auto shrink-0 border-t pt-1"
-                                        >
-                                            <p
-                                                class="text-muted-foreground font-semibold tracking-[0.12em] uppercase"
-                                                :class="previewType.caption"
-                                            >
+                                        <div v-if="options.show_sku" class="mt-auto shrink-0 border-t pt-1">
+                                            <p class="text-muted-foreground font-semibold tracking-[0.12em] uppercase" :class="previewType.caption">
                                                 SKU
                                             </p>
-                                            <p
-                                                class="truncate font-semibold"
-                                                :class="previewType.sku"
-                                            >
+                                            <p class="truncate font-semibold" :class="previewType.sku">
                                                 {{ previewItem.sku }}
                                             </p>
                                         </div>
                                     </template>
-                                    <p
-                                        v-else
-                                        class="text-muted-foreground self-center text-xs"
-                                    >
+                                    <p v-else class="text-muted-foreground self-center text-xs">
                                         Pilih produk untuk melihat preview.
                                     </p>
                                 </div>
@@ -822,11 +733,7 @@ function isNextLink(label: string): boolean {
                                 class="size-4 animate-spin"
                             />
                             <Printer v-else class="size-4" />
-                            {{
-                                processing
-                                    ? 'Membuat…'
-                                    : `Buat ${totalLabels} label`
-                            }}
+                            {{  processing ? 'Loading…' : `Buat ${totalLabels} label` }}
                         </Button>
                     </div>
                 </aside>

@@ -81,4 +81,21 @@ class SaleItem extends Model
     {
         return (float) $this->subtotal - (float) $this->discount_amount;
     }
+
+    /** The percentage the cashier entered; null for a nominal or no discount. */
+    public function getDiscountPercentageLabelAttribute(): ?string
+    {
+        return $this->discount_percentage === null ? null : Sale::formatPercentage($this->discount_percentage);
+    }
+
+    /** The item discount as a share of the subtotal, however it was entered. */
+    public function getEffectiveDiscountPercentageLabelAttribute(): ?string
+    {
+        if ((float) $this->discount_amount <= 0 || (float) $this->subtotal <= 0) {
+            return null;
+        }
+
+        return $this->discount_percentage_label
+            ?? Sale::formatPercentage((float) $this->discount_amount / (float) $this->subtotal * 100);
+    }
 }

@@ -156,10 +156,10 @@ class ZReportService
         $this->row($lines, 'Selisih', $variance, $width);
 
         $this->section($lines, 'AUDIT', $width);
-        $this->row($lines, 'Invoice pertama', (string) ($snapshot['first_invoice'] ?? '-'), $width);
-        $this->row($lines, 'Invoice terakhir', (string) ($snapshot['last_invoice'] ?? '-'), $width);
-        $this->row($lines, 'Total transaksi', (string) $snapshot['transaction_count'], $width);
-        $this->row($lines, 'Transaksi batal', (string) $snapshot['voided_count'], $width);
+        $this->row($lines, 'Invoice Pertama', (string) ($snapshot['first_invoice'] ?? '-'), $width);
+        $this->row($lines, 'Invoice Terakhir', (string) ($snapshot['last_invoice'] ?? '-'), $width);
+        $this->row($lines, 'Total Transaksi', (string) $snapshot['transaction_count'], $width);
+        $this->row($lines, 'Transaksi Batal', (string) $snapshot['voided_count'], $width);
         if (filled($notes)) {
             $lines[] = '';
             foreach (explode("\n", wordwrap($this->ascii('Catatan: '.$notes), $width, "\n", true)) as $line) {
