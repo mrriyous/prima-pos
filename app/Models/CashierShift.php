@@ -19,8 +19,14 @@ use Illuminate\Support\Carbon;
  * @property int $id
  * @property int|null $business_id
  * @property int|null $location_id
+ * @property string|null $location_name
+ * @property string|null $location_code
  * @property int $pos_machine_id
+ * @property string|null $pos_machine_name
+ * @property string|null $pos_machine_code
  * @property int $user_id
+ * @property string|null $cashier_name
+ * @property string|null $cashier_username
  * @property string $status
  * @property string $opening_balance
  * @property string|null $closing_counted_balance
@@ -32,6 +38,11 @@ use Illuminate\Support\Carbon;
  * @property string $status_label
  * @property string $opened_at_formatted
  * @property string|null $closed_at_formatted
+ * @property-read string $opened_date_formatted
+ * @property-read string $opened_time_formatted
+ * @property-read string|null $closed_date_formatted
+ * @property-read string|null $closed_time_formatted
+ * @property-read string $report_url
  * @property PosMachine|null $posMachine
  * @property User|null $cashier
  * @property float|null $cash_in_total
@@ -47,7 +58,8 @@ use Illuminate\Support\Carbon;
  * @property array<string, mixed>|null $z_report
  */
 #[Fillable([
-    'business_id', 'location_id', 'pos_machine_id', 'user_id', 'status', 'active_machine_key', 'opening_balance', 'opened_at',
+    'business_id', 'location_id', 'location_name', 'location_code', 'pos_machine_id', 'pos_machine_name', 'pos_machine_code',
+    'user_id', 'cashier_name', 'cashier_username', 'status', 'active_machine_key', 'opening_balance', 'opened_at',
     'closing_counted_balance', 'expected_closing_balance', 'difference',
     'closing_notes', 'closed_at',
 ])]
@@ -58,6 +70,22 @@ class CashierShift extends Model
     public const STATUS_OPEN = 'open';
 
     public const STATUS_CLOSED = 'closed';
+
+    /** Names and codes are frozen when the Shift opens so later renames or deletions do not rewrite history. */
+    protected static function booted(): void
+    {
+        static::creating(function (CashierShift $shift): void {
+            $machine = $shift->posMachine;
+            $cashier = $shift->cashier;
+            $location = $shift->location;
+            $shift->pos_machine_name ??= $machine?->name;
+            $shift->pos_machine_code ??= $machine?->code;
+            $shift->cashier_name ??= $cashier?->name;
+            $shift->cashier_username ??= $cashier?->username;
+            $shift->location_name ??= $location?->name;
+            $shift->location_code ??= $location?->code;
+        });
+    }
 
     protected function casts(): array
     {
@@ -161,8 +189,6 @@ class CashierShift extends Model
     public function scopeWithOverview(Builder $query): void
     {
         $query->withCashTotals()->with([
-            'cashier',
-            'posMachine',
             'movements' => fn ($movements) => $movements->with('user')->latest('occurred_at')->limit(5),
             'sales' => fn ($sales) => $sales->where('status', '!=', Sale::STATUS_VOIDED)->with(['items', 'payments'])->latest('completed_at')->limit(5),
         ]);
@@ -174,17 +200,53 @@ class CashierShift extends Model
     }
 
     /**
-     * Shifts that opened or closed on the local day, plus any opened earlier that are still running.
+     * Shifts that were running at any point between the two local days; either bound may be omitted.
      *
      * @param  Builder<static>  $query
      */
-    public function scopeActiveOnLocalDay(Builder $query, string $localDate): void
+    public function scopeActiveBetweenLocalDays(Builder $query, ?string $from, ?string $to): void
     {
-        [$start, $end] = Timezone::localDayToUtcRange($localDate);
+        if (filled($to)) {
+            $query->where('opened_at', '<=', Timezone::localDayToUtcRange($to)[1]);
+        }
+        if (filled($from)) {
+            $query->where(fn (Builder $inner) => $inner
+                ->where('status', self::STATUS_OPEN)
+                ->orWhere('closed_at', '>=', Timezone::localDayToUtcRange($from)[0]));
+        }
+    }
+
+    /** @param  Builder<static>  $query */
+    public function scopeSearch(Builder $query, ?string $term): void
+    {
+        if (blank($term)) {
+            return;
+        }
+
+        $like = '%'.addcslashes($term, '%_\\').'%';
         $query->where(fn (Builder $inner) => $inner
-            ->whereBetween('opened_at', [$start, $end])
-            ->orWhereBetween('closed_at', [$start, $end])
-            ->orWhere(fn (Builder $open) => $open->where('status', self::STATUS_OPEN)->where('opened_at', '<=', $end)));
+            ->where('cashier_name', 'like', $like)
+            ->orWhere('cashier_username', 'like', $like)
+            ->orWhere('pos_machine_name', 'like', $like)
+            ->orWhere('pos_machine_code', 'like', $like)
+            ->orWhere('location_name', 'like', $like)
+            ->orWhere('location_code', 'like', $like));
+    }
+
+    /** @param  Builder<static>  $query */
+    public function scopeAtLocation(Builder $query, ?int $locationId): void
+    {
+        if ($locationId !== null) {
+            $query->where('location_id', $locationId);
+        }
+    }
+
+    /** @param  Builder<static>  $query */
+    public function scopeWithStatus(Builder $query, ?string $status): void
+    {
+        if (in_array($status, [self::STATUS_OPEN, self::STATUS_CLOSED], true)) {
+            $query->where('status', $status);
+        }
     }
 
     /** Cash the drawer should hold: live while open, the figure frozen at close afterwards. */
@@ -269,6 +331,31 @@ class CashierShift extends Model
     public function getClosedAtFormattedAttribute(): ?string
     {
         return $this->formatLocalTime('closed_at');
+    }
+
+    public function getOpenedDateFormattedAttribute(): string
+    {
+        return $this->formatLocalTime('opened_at', 'd M Y', false) ?? '';
+    }
+
+    public function getOpenedTimeFormattedAttribute(): string
+    {
+        return $this->formatLocalTime('opened_at', 'H:i', false) ?? '';
+    }
+
+    public function getClosedDateFormattedAttribute(): ?string
+    {
+        return $this->formatLocalTime('closed_at', 'd M Y', false);
+    }
+
+    public function getClosedTimeFormattedAttribute(): ?string
+    {
+        return $this->formatLocalTime('closed_at', 'H:i', false);
+    }
+
+    public function getReportUrlAttribute(): string
+    {
+        return route('shifts.show', $this);
     }
 
     public static function formatRupiah(float|string|null $amount): string

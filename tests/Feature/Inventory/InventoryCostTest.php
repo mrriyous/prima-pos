@@ -367,7 +367,7 @@ class InventoryCostTest extends TestCase
             'is_active' => true,
         ]);
 
-        return Product::create([
+        return $this->seedProduct([
             'product_category_id' => $category->id,
             'name' => 'Biskuit Kelapa',
             'sku' => 'BSK-'.str()->upper(str()->random(6)),

@@ -253,10 +253,28 @@
                 "unit_name": "pcs",
                 "unit_abbreviation": "pcs",
                 "unit_conversion": 1,
+                "is_default_sale_unit": true,
                 "barcode": "8991001001",
                 "price": 12500,
                 "stock": 10,
+                "image_key": null,
+                "image_url": null,
+                "image_thumb_url": null,
+                "image_medium_url": null,
                 "updated_at": "2026-09-22T03:00:00+00:00"
+            }
+        ]
+    },
+    "products.barcodes.export": {
+        "status": 200,
+        "lines": [
+            {
+                "type": "metadata",
+                "generated_at": "2026-09-22T03:00:00+00:00"
+            },
+            {
+                "barcode": "8991001001",
+                "product_unit_id": 1
             }
         ]
     },
@@ -272,9 +290,14 @@
                     "unit_name": "pcs",
                     "unit_abbreviation": "pcs",
                     "unit_conversion": 1,
+                    "is_default_sale_unit": true,
                     "barcode": "8991001001",
                     "price": 12500,
                     "stock": 10,
+                    "image_key": null,
+                    "image_url": null,
+                    "image_thumb_url": null,
+                    "image_medium_url": null,
                     "updated_at": "2026-09-22T03:00:00+00:00"
                 }
             ]
@@ -291,9 +314,14 @@
                 "unit_name": "pcs",
                 "unit_abbreviation": "pcs",
                 "unit_conversion": 1,
+                "is_default_sale_unit": true,
                 "barcode": "8991001001",
                 "price": 12500,
                 "stock": 10,
+                "image_key": null,
+                "image_url": null,
+                "image_thumb_url": null,
+                "image_medium_url": null,
                 "updated_at": "2026-09-22T03:00:00+00:00"
             }
         }

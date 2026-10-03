@@ -5,13 +5,17 @@ namespace App\Http\Controllers;
 use App\Http\Requests\BulkProductRequest;
 use App\Http\Requests\BulkProductStatusRequest;
 use App\Http\Requests\SaveProductRequest;
+use App\Http\Requests\StoreProductRequest;
 use App\Http\Resources\Paginated;
+use App\Http\Resources\ProductBarcodeResource;
 use App\Http\Resources\ProductCategoryOptionResource;
 use App\Http\Resources\ProductFormResource;
 use App\Http\Resources\ProductResource;
+use App\Http\Resources\ProductUnitResource;
 use App\Models\Product;
 use App\Models\ProductCategory;
 use App\Services\Catalog\ProductCatalogService;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -51,24 +55,29 @@ class ProductController extends Controller
 
     public function create(): Response
     {
-        return Inertia::render('products/Form', ['product' => null, 'categories' => $this->categories()]);
+        return Inertia::render('products/Form', ['categories' => $this->categories()]);
     }
 
-    public function store(SaveProductRequest $request): RedirectResponse
+    public function store(StoreProductRequest $request): RedirectResponse
     {
         $product = $this->catalog->create($request->productData());
-        Inertia::flash('toast', ['type' => 'success', 'message' => 'Produk berhasil ditambahkan.']);
+        Inertia::flash('toast', ['type' => 'success', 'message' => 'Produk ditambahkan. Lengkapi satuan dan barcode lainnya di sini.']);
 
-        return to_route('products.edit', $product);
+        return to_route('products.edit', [$product, 'tab' => 'units']);
     }
 
     public function edit(Product $product): Response
     {
-        $product->load(['units.barcodes', 'units.prices']);
+        $units = null;
+        $loadUnits = function () use ($product, &$units): Collection {
+            return $units ??= $product->units()->forProductForm()->get();
+        };
 
         return Inertia::render('products/Form', [
-            'categories' => $this->categories(),
-            'product' => ProductFormResource::make($product)->resolve(),
+            'categories' => fn () => $this->categories(),
+            'product' => fn () => ProductFormResource::make($product)->resolve(),
+            'units' => fn () => ProductUnitResource::collection($loadUnits())->resolve(),
+            'barcodes' => fn () => ProductBarcodeResource::collection($loadUnits()->flatMap->barcodes)->resolve(),
         ]);
     }
 

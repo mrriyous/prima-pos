@@ -248,11 +248,10 @@ defineExpose({ close, open });
         </button>
 
         <Teleport
-            v-if="teleportTo"
+            v-if="teleportTo && isOpen"
             :to="typeof teleportTo === 'string' ? teleportTo : 'body'"
         >
             <div
-                v-if="isOpen"
                 ref="dropdownRef"
                 data-custom-select-dropdown
                 class="bg-popover text-popover-foreground pointer-events-auto fixed z-200 flex max-h-72 min-w-0 flex-col overflow-hidden rounded-lg border shadow-xl"
@@ -312,7 +311,7 @@ defineExpose({ close, open });
         </Teleport>
 
         <div
-            v-else-if="isOpen"
+            v-else-if="!teleportTo && isOpen"
             ref="dropdownRef"
             class="bg-popover text-popover-foreground absolute top-full left-0 z-50 mt-1 flex max-h-72 min-w-full flex-col overflow-hidden rounded-lg border shadow-xl"
             @mousedown.stop

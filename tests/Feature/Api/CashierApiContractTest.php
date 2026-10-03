@@ -61,6 +61,12 @@ class CashierApiContractTest extends TestCase
             fn (string $line): mixed => json_decode($line, true),
             array_values(array_filter(explode("\n", $export->streamedContent()))),
         )];
+        $barcodeExport = $this->withHeaders($headers)->get('/api/cashier/products/barcodes/export');
+        $barcodeExport->assertOk();
+        $this->responses['products.barcodes.export'] = ['status' => $barcodeExport->getStatusCode(), 'lines' => array_map(
+            fn (string $line): mixed => json_decode($line, true),
+            array_values(array_filter(explode("\n", $barcodeExport->streamedContent()))),
+        )];
         $this->record('products.search', $this->withHeaders($headers)->getJson('/api/cashier/products/search?query=biskuit'));
         $this->record('products.lookup.barcode', $this->withHeaders($headers)->getJson('/api/cashier/products/lookup?query=8991001001'));
         $this->record('products.lookup.missing', $this->withHeaders($headers)->getJson('/api/cashier/products/lookup?query=tidak-ada'));
@@ -175,7 +181,7 @@ class CashierApiContractTest extends TestCase
     {
         $category = ProductCategory::create(['name' => 'Makanan', 'slug' => 'makanan', 'is_active' => true]);
 
-        return Product::create([
+        return $this->seedProduct([
             'product_category_id' => $category->id, 'name' => 'Biskuit Kelapa', 'sku' => 'BSK-001', 'barcode' => '8991001001',
             'unit' => 'pcs', 'cost_price' => 9000, 'selling_price' => 12500, 'stock_quantity' => 10, 'minimum_stock' => 2, 'is_active' => true,
         ]);

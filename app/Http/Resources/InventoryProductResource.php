@@ -26,6 +26,7 @@ class InventoryProductResource extends JsonResource
             'average_cost' => $this->average_cost_on_hand,
             'minimum_stock' => (float) $this->minimum_stock,
             'is_low_stock' => $this->is_low_stock,
+            'image_url' => $this->image_thumb_url,
             'units' => ProductUnitOptionResource::collection($this->units)->resolve($request),
         ];
     }

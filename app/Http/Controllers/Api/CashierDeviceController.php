@@ -18,6 +18,7 @@ use App\Http\Resources\Cashier\BusinessResource;
 use App\Http\Resources\Cashier\DeviceResource;
 use App\Http\Resources\Cashier\HeldTransactionResource;
 use App\Http\Resources\Cashier\LocationResource;
+use App\Http\Resources\Cashier\ProductBarcodeResource;
 use App\Http\Resources\Cashier\ProductResource;
 use App\Http\Resources\Cashier\RecalledTransactionResource;
 use App\Http\Resources\Cashier\RefundResource;
@@ -27,6 +28,7 @@ use App\Http\Resources\Cashier\ShiftResource;
 use App\Models\CashierShift;
 use App\Models\HeldTransaction;
 use App\Models\PosMachine;
+use App\Models\ProductBarcode;
 use App\Models\ProductUnit;
 use App\Models\Sale;
 use App\Models\User;
@@ -167,11 +169,26 @@ class CashierDeviceController extends Controller
         }, 'prima-pos-products-'.now()->format('YmdHis').'.txt', ['Content-Type' => 'text/plain; charset=UTF-8']);
     }
 
+    public function exportProductBarcodes(): StreamedResponse
+    {
+        return response()->streamDownload(function (): void {
+            echo json_encode(['type' => 'metadata', 'generated_at' => now()->toIso8601String()], JSON_THROW_ON_ERROR)."\n";
+            ProductBarcode::query()
+                ->where('is_active', true)
+                ->whereIn('product_unit_id', ProductUnit::query()->sellable()->select('id'))
+                ->chunkById(500, function ($barcodes): void {
+                    foreach ($barcodes as $barcode) {
+                        echo json_encode(ProductBarcodeResource::make($barcode)->resolve(), JSON_THROW_ON_ERROR)."\n";
+                    }
+                });
+        }, 'prima-pos-product-barcodes-'.now()->format('YmdHis').'.txt', ['Content-Type' => 'text/plain; charset=UTF-8']);
+    }
+
     public function lookupProduct(CashierProductSearchRequest $request): JsonResponse
     {
         $query = $request->searchTerm();
-        $unit = ProductUnit::query()->forCashier()->matchingCode($query)->first()
-            ?? ProductUnit::query()->forCashier()->matchingText($query)->first();
+        $unit = ProductUnit::query()->forCashier()->matchingCode($query)->saleOrdered()->first()
+            ?? ProductUnit::query()->forCashier()->matchingText($query)->saleOrdered()->first();
 
         if (! $unit) {
             return response()->json(['message' => 'Produk tidak ditemukan.'], 404);
@@ -183,13 +200,14 @@ class CashierDeviceController extends Controller
     public function searchProducts(CashierProductSearchRequest $request): JsonResponse
     {
         $query = $request->searchTerm();
-        $units = ProductUnit::query()->forCashier()->matchingCode($query)->limit(self::PRODUCT_SEARCH_LIMIT)->get();
+        $units = ProductUnit::query()->forCashier()->matchingCode($query)->saleOrdered()->limit(self::PRODUCT_SEARCH_LIMIT)->get();
         $remaining = self::PRODUCT_SEARCH_LIMIT - $units->count();
         if ($remaining > 0) {
             $units = $units->concat(ProductUnit::query()
                 ->forCashier()
                 ->whereNotIn('id', $units->modelKeys())
                 ->matchingText($query)
+                ->saleOrdered()
                 ->limit($remaining)
                 ->get());
         }

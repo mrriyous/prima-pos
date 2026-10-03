@@ -210,8 +210,26 @@ class Sale extends Model
             'location:id,name',
             'payments',
             'shift' => fn ($shift) => $shift->withTrashed(),
-            'shift.posMachine' => fn ($machine) => $machine->withTrashed(),
         ])->withCount('items');
+    }
+
+    /**
+     * What the sale detail page shows. Deleted staff, locations, shifts, and machines still name who and where.
+     *
+     * @return $this
+     */
+    public function loadDetails(): static
+    {
+        return $this->load([
+            'items.returnItems',
+            'cashier' => fn ($cashier) => $cashier->withTrashed(),
+            'location' => fn ($location) => $location->withTrashed(),
+            'payments',
+            'shift' => fn ($shift) => $shift->withTrashed(),
+            'firstReceipt',
+            'returns.processor' => fn ($processor) => $processor->withTrashed(),
+            'returns.items.saleItem',
+        ]);
     }
 
     /**
@@ -290,6 +308,11 @@ class Sale extends Model
         };
     }
 
+    public function getItemsCountLabelAttribute(): string
+    {
+        return $this->items->count().' produk';
+    }
+
     public function primaryPayment(): ?SalePayment
     {
         return $this->payments->first();
@@ -326,25 +349,10 @@ class Sale extends Model
      */
     public function paymentFieldEntries(): array
     {
-        $entries = [];
-        foreach ($this->payments as $payment) {
-            foreach ($payment->fields ?? [] as $field) {
-                if (! is_array($field)) {
-                    continue;
-                }
-                $value = trim((string) ($field['value'] ?? ''));
-                if ($value === '') {
-                    continue;
-                }
-                $entries[] = [
-                    'key' => (string) ($field['key'] ?? ''),
-                    'label' => (string) ($field['label'] ?? ''),
-                    'value' => $value,
-                ];
-            }
-        }
-
-        return $entries;
+        return $this->payments
+            ->flatMap(fn (SalePayment $payment): array => $payment->fieldEntries())
+            ->values()
+            ->all();
     }
 
     public function getPaymentLabelAttribute(): string

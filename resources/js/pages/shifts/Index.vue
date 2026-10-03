@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { Head, Link, router } from '@inertiajs/vue3';
-import { ReceiptText, WalletCards } from '@lucide/vue';
-import { computed, reactive, ref } from 'vue';
-import ShiftForceStopDialog from '@/components/modal/Shift/ShiftForceStopDialog.vue';
-import { DatePicker } from '@/components/ui/date-picker';
+import { ChevronLeft, ChevronRight, Search, WalletCards } from '@lucide/vue';
+import { computed, reactive } from 'vue';
+import CustomSelect from '@/components/form/CustomSelect.vue';
 import { Button } from '@/components/ui/button';
+import { DatePicker } from '@/components/ui/date-picker';
+import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 
 type ShiftRow = {
@@ -13,70 +14,83 @@ type ShiftRow = {
     status_label: string;
     cashier_name: string;
     pos_machine_name: string;
-    opened_at_formatted: string;
-    closed_at_formatted: string | null;
+    pos_machine_code: string;
+    location_name: string | null;
+    location_code: string | null;
+    opened_date_formatted: string;
+    opened_time_formatted: string;
+    closed_date_formatted: string | null;
+    closed_time_formatted: string | null;
     sale_count: number;
-    opening_balance_formatted: string;
-    cash_in_total_formatted: string;
-    cash_out_total_formatted: string;
-    net_sales_formatted: string;
     expected_balance_formatted: string;
-    closing_counted_balance_formatted: string | null;
-    difference_formatted: string | null;
-    payment_totals: Array<{
-        code: string;
-        name: string;
-        sale_count: number;
-        total: number;
-        total_formatted: string;
-        affects_cash_drawer: boolean;
-    }>;
+    report_url: string;
 };
-type SaleRow = {
-    id: number;
-    invoice_number: string;
-    cashier: string;
-    payment_method: string;
-    total: string;
-    completed_at: string;
-    completed_at_full: string;
-    status_label: string;
-};
+type LinkItem = { url: string | null; label: string; active: boolean };
 
 const props = defineProps<{
-    z_report: { report_number: string; receipt_text: string } | null;
-    date: string;
-    shifts: ShiftRow[];
-    selected_shift_id: number | null;
-    sales: SaleRow[];
-    filters: { date: string; shift: number | null };
+    shifts: {
+        data: ShiftRow[];
+        links: LinkItem[];
+        from: number | null;
+        to: number | null;
+        total: number;
+    };
+    filters: {
+        search?: string | null;
+        status?: string | null;
+        location_id?: number | null;
+        from?: string | null;
+        to?: string | null;
+    };
+    locations: Array<{ id: number; name: string; code: string }>;
 }>();
-const filters = reactive({
-    date: props.filters.date,
-});
-const selected = computed(
-    () =>
-        props.shifts.find((shift) => shift.id === props.selected_shift_id) ??
-        null,
-);
-const stopDialogOpen = ref(false);
 
-function applyDate(value: string) {
-    if (!value || value === props.filters.date) {
-        return;
-    }
+const filters = reactive({
+    search: props.filters.search ?? '',
+    status: props.filters.status ?? 'all',
+    location: props.filters.location_id
+        ? String(props.filters.location_id)
+        : 'all',
+    from: props.filters.from ?? '',
+    to: props.filters.to ?? '',
+});
+
+const locationFilterOptions = computed(() => [
+    { value: 'all', label: 'Semua lokasi' },
+    ...props.locations.map((location) => ({
+        value: String(location.id),
+        label: location.name,
+    })),
+]);
+
+const statusOptions = [
+    { value: 'all', label: 'Semua status' },
+    { value: 'open', label: 'Sedang berjalan' },
+    { value: 'closed', label: 'Sudah ditutup' },
+];
+
+function applyFilters() {
     router.get(
         '/shifts',
-        { date: value },
+        {
+            search: filters.search || undefined,
+            status: filters.status === 'all' ? undefined : filters.status,
+            location_id:
+                filters.location === 'all' ? undefined : filters.location,
+            from: filters.from || undefined,
+            to: filters.to || undefined,
+        },
         { preserveState: true, preserveScroll: true, replace: true },
     );
 }
-function selectShift(id: number) {
-    router.get(
-        '/shifts',
-        { date: filters.date, shift: id },
-        { preserveState: true, preserveScroll: true, replace: true },
-    );
+
+function resetFilters() {
+    filters.search = '';
+    filters.status = 'all';
+    filters.location = 'all';
+    filters.from = '';
+    filters.to = '';
+    applyFilters();
 }
 
 defineOptions({
@@ -87,235 +101,200 @@ defineOptions({
 <template>
     <Head title="Riwayat Shift" />
     <main class="app-page">
-        <header
-            class="app-page-header sm:flex-row sm:items-end sm:justify-between"
-        >
-            <div>
-                <h1 class="app-page-title">Riwayat Shift</h1>
-                <p class="text-muted-foreground mt-2">
-                    Pantau Shift aktif, saldo kas, dan transaksi per tanggal.
-                </p>
-            </div>
-            <div class="w-full sm:w-64">
-                <Label class="mb-2 block">Tanggal</Label>
-                <DatePicker
-                    v-model="filters.date"
-                    @update:model-value="applyDate"
-                />
-            </div>
+        <header class="app-page-header">
+            <h1 class="app-page-title">Riwayat Shift</h1>
+            <p class="text-muted-foreground">
+                Pantau Shift aktif, saldo kas, dan transaksi setiap kasir.
+            </p>
         </header>
 
-        <section v-if="selected" class="app-card overflow-hidden">
-            <div
-                class="app-card-header flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between"
-            >
-                <div>
-                    <h2 class="font-semibold">
-                        {{ selected.cashier_name }} ·
-                        {{ selected.pos_machine_name }}
-                    </h2>
-                    <p class="text-muted-foreground mt-1 text-sm">
-                        {{ selected.status_label }} · dibuka
-                        {{ selected.opened_at_formatted }}
-                        <template v-if="selected.closed_at_formatted">
-                            · ditutup {{ selected.closed_at_formatted }}
-                        </template>
-                    </p>
-                </div>
-                <Button
-                    v-if="selected.status === 'open'"
-                    variant="outline"
-                    size="sm"
-                    class="border-destructive/30 text-destructive hover:border-destructive/50 hover:bg-destructive/10 hover:text-destructive"
-                    @click="stopDialogOpen = true"
-                >
-                    Hentikan Shift
-                </Button>
-            </div>
-            <div class="grid gap-px border-t sm:grid-cols-2 xl:grid-cols-4">
-                <div
-                    v-for="item in [
-                        {
-                            label: 'Saldo awal',
-                            value: selected.opening_balance_formatted,
-                        },
-                        {
-                            label: 'Penjualan',
-                            value: selected.net_sales_formatted,
-                        },
-                        {
-                            label: 'Kas masuk / keluar',
-                            value: `${selected.cash_in_total_formatted} / ${selected.cash_out_total_formatted}`,
-                        },
-                        {
-                            label: 'Kas sistem',
-                            value: selected.expected_balance_formatted,
-                        },
-                    ]"
-                    :key="item.label"
-                    class="px-5 py-4"
-                >
-                    <p class="text-muted-foreground text-xs font-medium">
-                        {{ item.label }}
-                    </p>
-                    <p class="mt-2 text-lg font-semibold">{{ item.value }}</p>
-                </div>
-            </div>
-            <div
-                v-if="selected.closing_counted_balance_formatted"
-                class="text-muted-foreground border-t px-5 py-3 text-sm"
-            >
-                Hitung tutup
-                {{ selected.closing_counted_balance_formatted }} · selisih
-                {{ selected.difference_formatted }}
-            </div>
-            <div
-                v-if="selected.payment_totals?.length"
-                class="border-t px-5 py-4"
-            >
-                <p class="text-sm font-medium">Penyelesaian metode bayar</p>
-                <div class="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-                    <div
-                        v-for="method in selected.payment_totals"
-                        :key="method.code"
-                        class="rounded-xl border px-4 py-3"
-                    >
-                        <p class="text-muted-foreground text-xs font-medium">
-                            {{ method.name }}
-                            <span v-if="method.affects_cash_drawer">
-                                · kas
-                            </span>
-                        </p>
-                        <p class="mt-1 text-lg font-semibold tabular-nums">
-                            {{ method.total_formatted }}
-                        </p>
-                        <p class="text-muted-foreground mt-1 text-xs">
-                            {{ method.sale_count }} transaksi
-                        </p>
-                    </div>
-                </div>
-            </div>
-        </section>
-
-        <section v-if="z_report" class="app-card overflow-hidden">
-            <div class="app-card-header">
-                <h2 class="font-semibold">Z-Report {{ z_report.report_number }}</h2>
-            </div>
-            <div class="app-card-body overflow-x-auto">
-                <pre class="text-sm leading-relaxed">{{ z_report.receipt_text }}</pre>
-            </div>
-        </section>
-
         <section class="app-card overflow-hidden">
-            <div class="app-card-header flex items-center justify-between">
-                <div>
-                    <h2 class="font-semibold">Daftar Shift</h2>
-                    <p class="text-muted-foreground mt-1 text-sm">
-                        {{ shifts.length }} Shift pada tanggal ini
-                    </p>
+            <form
+                class="app-card-header grid gap-3 sm:grid-cols-2 lg:grid-cols-4 2xl:grid-cols-[minmax(200px,1fr)_150px_150px_180px_170px_auto]"
+                @submit.prevent="applyFilters"
+            >
+                <div class="relative sm:col-span-2 2xl:col-span-1">
+                    <Label for="shift-search" class="sr-only">Cari Shift</Label>
+                    <Search
+                        class="text-muted-foreground absolute top-1/2 left-4 size-4 -translate-y-1/2"
+                    />
+                    <Input
+                        id="shift-search"
+                        v-model="filters.search"
+                        class="pl-10"
+                        placeholder="Kasir, mesin POS, atau lokasi"
+                    />
                 </div>
-                <WalletCards class="text-primary size-5" />
-            </div>
-            <div v-if="shifts.length" class="overflow-x-auto">
-                <table class="w-full min-w-[960px] text-sm">
-                    <thead class="bg-muted/40 text-muted-foreground text-left">
+                <DatePicker v-model="filters.from" placeholder="Dari tanggal" />
+                <DatePicker v-model="filters.to" placeholder="Sampai tanggal" />
+                <div>
+                    <Label for="shift-location-filter" class="sr-only"
+                        >Lokasi</Label
+                    >
+                    <CustomSelect
+                        id="shift-location-filter"
+                        v-model="filters.location"
+                        :options="locationFilterOptions"
+                    />
+                </div>
+                <div>
+                    <Label for="shift-status-filter" class="sr-only"
+                        >Status</Label
+                    >
+                    <CustomSelect
+                        id="shift-status-filter"
+                        v-model="filters.status"
+                        :options="statusOptions"
+                    />
+                </div>
+                <div class="app-filter-actions">
+                    <Button type="submit" size="field">Cari</Button>
+                    <Button
+                        type="button"
+                        size="field"
+                        variant="outline"
+                        @click="resetFilters"
+                    >
+                        Reset
+                    </Button>
+                </div>
+            </form>
+            <div class="overflow-x-auto">
+                <table class="w-full min-w-240 text-sm">
+                    <thead class="bg-muted/50 text-muted-foreground">
                         <tr>
-                            <th class="px-5 py-3 font-medium">Kasir</th>
-                            <th class="px-5 py-3 font-medium">Mesin</th>
-                            <th class="px-5 py-3 font-medium">Dibuka</th>
-                            <th class="px-5 py-3 font-medium">Ditutup</th>
-                            <th class="px-5 py-3 font-medium">Status</th>
-                            <th class="px-5 py-3 font-medium">Transaksi</th>
-                            <th class="px-5 py-3 text-right font-medium">
-                                Kas sistem
-                            </th>
+                            <th class="px-5 py-3 text-left">Kasir</th>
+                            <th class="px-5 py-3 text-left">Lokasi</th>
+                            <th class="px-5 py-3 text-left">Mesin POS</th>
+                            <th class="px-5 py-3 text-left">Dibuka</th>
+                            <th class="px-5 py-3 text-left">Ditutup</th>
+                            <th class="px-5 py-3 text-left">Status</th>
+                            <th class="px-5 py-3 text-right">Transaksi</th>
+                            <th class="px-5 py-3 text-right">Kas sistem</th>
                         </tr>
                     </thead>
-                    <tbody class="divide-y">
+                    <tbody>
                         <tr
-                            v-for="shift in shifts"
+                            v-for="shift in shifts.data"
                             :key="shift.id"
-                            class="hover:bg-muted/40 cursor-pointer"
-                            :class="{
-                                'bg-accent/40': shift.id === selected_shift_id,
-                            }"
-                            @click="selectShift(shift.id)"
+                            class="hover:bg-muted/30 border-t"
                         >
-                            <td class="px-5 py-3 font-medium">
-                                {{ shift.cashier_name }}
+                            <td class="px-5 py-4">
+                                <Link
+                                    :href="shift.report_url"
+                                    class="text-primary font-semibold hover:underline"
+                                >
+                                    {{ shift.cashier_name }}
+                                </Link>
                             </td>
-                            <td class="px-5 py-3">
-                                {{ shift.pos_machine_name }}
+                            <td class="px-5 py-4 whitespace-nowrap">
+                                <div class="flex flex-col">
+                                    <span>{{ shift.location_name ?? '—' }}</span>
+                                    <span class="text-muted-foreground text-xs">{{
+                                        shift.location_code
+                                    }}</span>
+                                </div>
                             </td>
-                            <td class="px-5 py-3 whitespace-nowrap">
-                                {{ shift.opened_at_formatted }}
+                            <td class="px-5 py-4 whitespace-nowrap">
+                                <div class="flex flex-col">
+                                    <span>{{ shift.pos_machine_name }}</span>
+                                    <span class="text-muted-foreground text-xs">{{
+                                        shift.pos_machine_code
+                                    }}</span>
+                                </div>
                             </td>
-                            <td class="px-5 py-3 whitespace-nowrap">
-                                {{ shift.closed_at_formatted ?? '—' }}
+                            <td class="px-5 py-4 whitespace-nowrap">
+                                <div class="flex flex-col">
+                                    <span>{{ shift.opened_date_formatted }}</span>
+                                    <span class="text-muted-foreground text-xs">{{
+                                        shift.opened_time_formatted
+                                    }}</span>
+                                </div>
                             </td>
-                            <td class="px-5 py-3">{{ shift.status_label }}</td>
-                            <td class="px-5 py-3">{{ shift.sale_count }}</td>
-                            <td class="px-5 py-3 text-right font-semibold">
+                            <td class="px-5 py-4 whitespace-nowrap">
+                                <div
+                                    v-if="shift.closed_date_formatted"
+                                    class="flex flex-col"
+                                >
+                                    <span>{{ shift.closed_date_formatted }}</span>
+                                    <span class="text-muted-foreground text-xs">{{
+                                        shift.closed_time_formatted
+                                    }}</span>
+                                </div>
+                                <template v-else>—</template>
+                            </td>
+                            <td class="px-5 py-4">
+                                <span
+                                    class="rounded-full border px-2.5 py-1 text-xs font-semibold whitespace-nowrap"
+                                    :class="
+                                        shift.status === 'open'
+                                            ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                                            : 'bg-muted text-muted-foreground'
+                                    "
+                                >
+                                    {{ shift.status_label }}
+                                </span>
+                            </td>
+                            <td class="px-5 py-4 text-right font-medium">
+                                {{ shift.sale_count }}
+                            </td>
+                            <td
+                                class="px-5 py-4 text-right font-semibold whitespace-nowrap"
+                            >
                                 {{ shift.expected_balance_formatted }}
+                            </td>
+                        </tr>
+                        <tr v-if="!shifts.data.length">
+                            <td colspan="8" class="px-5 py-16 text-center">
+                                <WalletCards
+                                    class="text-muted-foreground mx-auto size-8"
+                                />
+                                <h3 class="mt-3 font-semibold">
+                                    Shift tidak ditemukan
+                                </h3>
                             </td>
                         </tr>
                     </tbody>
                 </table>
             </div>
             <div
-                v-else
-                class="text-muted-foreground flex min-h-40 items-center justify-center p-6 text-sm"
+                v-if="shifts.total"
+                class="flex items-center justify-between border-t px-5 py-3"
             >
-                Tidak ada Shift pada tanggal ini.
-            </div>
-        </section>
-
-        <section class="app-card overflow-hidden">
-            <div class="app-card-header flex items-center justify-between">
-                <div>
-                    <h2 class="font-semibold">Transaksi Shift</h2>
-                    <p class="text-muted-foreground mt-1 text-sm">
-                        {{ sales.length }} transaksi ditampilkan
-                    </p>
+                <p class="text-muted-foreground text-sm">
+                    Menampilkan {{ shifts.from }}–{{ shifts.to }} dari
+                    {{ shifts.total }} Shift
+                </p>
+                <div v-if="shifts.links.length > 3" class="flex gap-1">
+                    <Button
+                        v-for="link in shifts.links"
+                        :key="link.label"
+                        as-child
+                        variant="outline"
+                        size="icon"
+                        :disabled="!link.url"
+                    >
+                        <Link v-if="link.url" :href="link.url" preserve-scroll>
+                            <ChevronLeft
+                                v-if="link.label.includes('Previous')"
+                                class="size-4"
+                            />
+                            <ChevronRight
+                                v-else-if="link.label.includes('Next')"
+                                class="size-4"
+                            />
+                            <span v-else v-html="link.label" />
+                        </Link>
+                        <span v-else>
+                            <ChevronLeft
+                                v-if="link.label.includes('Previous')"
+                                class="size-4"
+                            />
+                            <ChevronRight v-else class="size-4" />
+                        </span>
+                    </Button>
                 </div>
-                <ReceiptText class="text-primary size-5" />
-            </div>
-            <div v-if="sales.length" class="divide-y">
-                <Link
-                    v-for="sale in sales"
-                    :key="sale.id"
-                    :href="`/sales/${sale.invoice_number}`"
-                    class="hover:bg-muted/40 flex items-center gap-4 px-5 py-4"
-                >
-                    <div class="min-w-0 flex-1">
-                        <p class="truncate text-sm font-semibold">
-                            {{ sale.invoice_number }}
-                        </p>
-                        <p class="text-muted-foreground mt-1 text-xs">
-                            {{ sale.completed_at_full }} · {{ sale.cashier }} ·
-                            {{ sale.payment_method }}
-                        </p>
-                    </div>
-                    <div class="text-right">
-                        <p class="text-sm font-semibold">{{ sale.total }}</p>
-                        <p class="text-muted-foreground mt-1 text-xs">
-                            {{ sale.status_label }}
-                        </p>
-                    </div>
-                </Link>
-            </div>
-            <div
-                v-else
-                class="text-muted-foreground flex min-h-40 items-center justify-center p-6 text-sm"
-            >
-                Belum ada transaksi pada Shift ini.
             </div>
         </section>
     </main>
-    <ShiftForceStopDialog
-        v-model:open="stopDialogOpen"
-        :shift-id="selected?.id ?? null"
-        :cashier-name="selected?.cashier_name"
-        :machine-name="selected?.pos_machine_name"
-    />
 </template>

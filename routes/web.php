@@ -8,8 +8,10 @@ use App\Http\Controllers\LegalController;
 use App\Http\Controllers\LocationController;
 use App\Http\Controllers\OnboardingController;
 use App\Http\Controllers\PosMachineController;
+use App\Http\Controllers\ProductBarcodeController;
 use App\Http\Controllers\ProductCategoryController;
 use App\Http\Controllers\ProductController;
+use App\Http\Controllers\ProductUnitController;
 use App\Http\Controllers\SaleController;
 use App\Http\Controllers\SaleReturnController;
 use App\Http\Controllers\ShiftReportController;
@@ -38,6 +40,7 @@ Route::middleware(['auth', 'verified', 'active', 'tenant', 'store.ready'])->grou
         Route::get('dashboard', DashboardController::class)->name('dashboard');
         Route::put('active-location', [StaffController::class, 'switchLocation'])->name('active-location.update');
         Route::get('shifts', [ShiftReportController::class, 'index'])->middleware('can:'.Access::SUPERVISE_SHIFTS)->name('shifts.index');
+        Route::get('shifts/{shift}', [ShiftReportController::class, 'show'])->middleware('can:'.Access::SUPERVISE_SHIFTS)->whereNumber('shift')->name('shifts.show');
         Route::post('shifts/{shift}/stop', [ShiftReportController::class, 'stop'])->middleware('can:'.Access::SUPERVISE_SHIFTS)->name('shifts.stop');
         Route::inertia('reports', 'reports/Index')->middleware('can:'.Access::VIEW_REPORTS)->name('reports.index');
         Route::middleware('can:'.Access::MANAGE_CATALOG)->group(function () {
@@ -49,6 +52,14 @@ Route::middleware(['auth', 'verified', 'active', 'tenant', 'store.ready'])->grou
             Route::get('products/{product}/edit', [ProductController::class, 'edit'])->name('products.edit');
             Route::put('products/{product}', [ProductController::class, 'update'])->name('products.update');
             Route::delete('products/{product}', [ProductController::class, 'destroy'])->name('products.destroy');
+            Route::scopeBindings()->group(function () {
+                Route::post('products/{product}/units', [ProductUnitController::class, 'store'])->name('products.units.store');
+                Route::put('products/{product}/units/{unit}', [ProductUnitController::class, 'update'])->name('products.units.update');
+                Route::delete('products/{product}/units/{unit}', [ProductUnitController::class, 'destroy'])->name('products.units.destroy');
+                Route::post('products/{product}/barcodes', [ProductBarcodeController::class, 'store'])->name('products.barcodes.store');
+                Route::put('products/{product}/barcodes/{barcode}', [ProductBarcodeController::class, 'update'])->name('products.barcodes.update');
+                Route::delete('products/{product}/barcodes/{barcode}', [ProductBarcodeController::class, 'destroy'])->name('products.barcodes.destroy');
+            });
 
             Route::get('product-categories', [ProductCategoryController::class, 'index'])->name('product-categories.index');
             Route::post('product-categories', [ProductCategoryController::class, 'store'])->name('product-categories.store');

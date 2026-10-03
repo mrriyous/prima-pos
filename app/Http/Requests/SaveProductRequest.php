@@ -3,8 +3,11 @@
 namespace App\Http\Requests;
 
 use App\Models\Product;
+use App\Rules\AvailableSku;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\Validator;
 
 class SaveProductRequest extends FormRequest
 {
@@ -12,87 +15,84 @@ class SaveProductRequest extends FormRequest
     public function rules(): array
     {
         $product = $this->route('product');
-        $productId = $product instanceof Product ? $product->getKey() : null;
+        $productId = $product instanceof Product ? (int) $product->getKey() : null;
 
         return [
             'name' => ['required', 'string', 'max:255'],
-            'sku' => ['required', 'string', 'max:100', Rule::unique('products', 'sku')->ignore($productId)],
-            'product_category_id' => ['nullable', 'integer', 'exists:product_categories,id'],
+            'sku' => ['required', 'string', 'max:100', new AvailableSku($productId)],
+            'product_category_id' => ['nullable', 'integer', Rule::exists('product_categories', 'id')->where(fn ($query) => $query
+                ->where('business_id', $this->user()?->business_id)
+                ->whereNull('deleted_at'))],
             'cost_price' => ['required', 'numeric', 'min:0'],
             'minimum_stock' => ['required', 'numeric', 'min:0'],
             'is_active' => ['required', 'boolean'],
-            'units' => ['required', 'array', 'min:1'],
-            'units.*.id' => ['nullable', 'integer'],
-            'units.*.name' => ['required', 'string', 'max:100'],
-            'units.*.abbreviation' => ['required', 'string', 'max:20'],
-            'units.*.conversion_quantity' => ['required', 'numeric', 'min:0.0001'],
-            'units.*.price' => ['required', 'numeric', 'min:0'],
-            'units.*.barcode' => ['nullable', 'string', 'max:100', 'distinct', Rule::unique('product_barcodes', 'barcode')->where(fn ($query) => $query->whereNull('deleted_at')->when($productId, fn ($q) => $q->where('product_id', '!=', $productId)))],
-            'units.*.is_base_unit' => ['required', 'boolean'],
-            'units.*.is_default_sale_unit' => ['required', 'boolean'],
-            'units.*.is_default_purchase_unit' => ['required', 'boolean'],
+            'image' => ['nullable', 'image', 'mimes:jpeg,jpg,png,webp', 'max:10240', 'dimensions:min_width=256,min_height=256,max_width=6000,max_height=6000'],
+            'image_crop' => ['nullable', 'required_with:image', 'array:left,top,width,height'],
+            'image_crop.left' => ['required_with:image', 'numeric', 'min:0'],
+            'image_crop.top' => ['required_with:image', 'numeric', 'min:0'],
+            'image_crop.width' => ['required_with:image', 'numeric', 'min:128'],
+            'image_crop.height' => ['required_with:image', 'numeric', 'min:128'],
+            'remove_image' => ['sometimes', 'boolean'],
         ];
+    }
+
+    /** @return array<callable(Validator): void> */
+    public function after(): array
+    {
+        return [function (Validator $validator): void {
+            if ($this->hasFile('image') && $this->boolean('remove_image')) {
+                $validator->errors()->add('image', 'Pilih gambar baru atau hapus gambar lama, bukan keduanya.');
+            }
+        }];
     }
 
     protected function prepareForValidation(): void
     {
-        $units = $this->input('units');
-        if (! is_array($units)) {
-            return;
-        }
-
-        $this->merge([
-            'units' => collect($units)->map(function (mixed $unit): mixed {
-                if (! is_array($unit) || ! array_key_exists('barcode', $unit)) {
-                    return $unit;
-                }
-                $barcode = trim((string) $unit['barcode']);
-                $unit['barcode'] = $barcode === '' ? null : $barcode;
-
-                return $unit;
-            })->all(),
-        ]);
+        $this->merge(['sku' => trim((string) $this->input('sku'))]);
     }
 
     public function attributes(): array
     {
         return [
             'name' => 'nama produk', 'sku' => 'SKU', 'product_category_id' => 'kategori',
-            'cost_price' => 'harga modal', 'minimum_stock' => 'stok minimum', 'units' => 'satuan',
-            'units.*.name' => 'nama satuan', 'units.*.abbreviation' => 'singkatan satuan',
-            'units.*.conversion_quantity' => 'konversi satuan', 'units.*.price' => 'harga jual',
-            'units.*.barcode' => 'barcode',
+            'cost_price' => 'harga modal', 'minimum_stock' => 'stok minimum',
+            'image' => 'gambar produk', 'image_crop' => 'area potong gambar',
         ];
     }
 
-    /** @return array{name: string, sku: string, cost_price: float, product_category_id?: int|null, minimum_stock: float, is_active: bool, units: array<int, array{id?: int, name: string, abbreviation: string, conversion_quantity: float, price: float, barcode?: string|null, is_base_unit: bool, is_default_sale_unit: bool, is_default_purchase_unit: bool}>} */
+    public function messages(): array
+    {
+        return [
+            'image.image' => 'File harus berupa gambar.',
+            'image.mimes' => 'Gambar produk harus berformat JPG, PNG, atau WebP.',
+            'image.max' => 'Ukuran gambar produk maksimal 10 MB.',
+            'image.dimensions' => 'Dimensi gambar minimal 256×256 dan maksimal 6000×6000 piksel.',
+            'image_crop.required_with' => 'Atur area potong untuk gambar produk.',
+        ];
+    }
+
+    /** @return array{name: string, sku: string, cost_price: float, product_category_id: int|null, minimum_stock: float, is_active: bool, image: UploadedFile|null, image_crop: array{left: float, top: float, width: float, height: float}|null, remove_image: bool} */
     public function productData(): array
     {
         $validated = $this->validated();
-        $units = [];
-        foreach ((array) $validated['units'] as $unit) {
-            if (! is_array($unit)) {
-                continue;
-            }
-            $normalized = [
-                'name' => (string) $unit['name'], 'abbreviation' => (string) $unit['abbreviation'],
-                'conversion_quantity' => (float) $unit['conversion_quantity'], 'price' => (float) $unit['price'],
-                'barcode' => isset($unit['barcode']) && $unit['barcode'] !== '' ? (string) $unit['barcode'] : null,
-                'is_base_unit' => (bool) $unit['is_base_unit'], 'is_default_sale_unit' => (bool) $unit['is_default_sale_unit'],
-                'is_default_purchase_unit' => (bool) $unit['is_default_purchase_unit'],
-            ];
-            if (isset($unit['id'])) {
-                $normalized['id'] = (int) $unit['id'];
-            }
-            $units[] = $normalized;
-        }
+        $image = $this->file('image');
+        $crop = isset($validated['image_crop']) && is_array($validated['image_crop'])
+            ? [
+                'left' => (float) $validated['image_crop']['left'],
+                'top' => (float) $validated['image_crop']['top'],
+                'width' => (float) $validated['image_crop']['width'],
+                'height' => (float) $validated['image_crop']['height'],
+            ]
+            : null;
 
         return [
             'name' => (string) $validated['name'], 'sku' => (string) $validated['sku'],
             'cost_price' => (float) $validated['cost_price'],
             'product_category_id' => isset($validated['product_category_id']) ? (int) $validated['product_category_id'] : null,
             'minimum_stock' => (float) $validated['minimum_stock'], 'is_active' => (bool) $validated['is_active'],
-            'units' => $units,
+            'image' => $image instanceof UploadedFile ? $image : null,
+            'image_crop' => $crop,
+            'remove_image' => $this->boolean('remove_image'),
         ];
     }
 }

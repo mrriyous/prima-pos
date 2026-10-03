@@ -24,8 +24,8 @@ class ShiftOverviewResource extends JsonResource
         return [
             'id' => $this->id,
             'status' => $this->status,
-            'cashier_name' => (string) $this->cashier?->name,
-            'pos_machine_name' => (string) $this->posMachine?->name,
+            'cashier_name' => (string) $this->cashier_name,
+            'pos_machine_name' => (string) $this->pos_machine_name,
             'opened_at' => $this->opened_at->toIso8601String(),
             'closed_at' => $this->closed_at?->toIso8601String(),
             'opening_cash' => (float) $this->opening_balance,

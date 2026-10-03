@@ -28,7 +28,6 @@ class DashboardController extends Controller
         $netSales = (float) $sales->sum('net_total');
         $transactionCount = $sales->count();
         $openShifts = CashierShift::query()
-            ->with(['cashier', 'posMachine'])
             ->withCashTotals()
             ->open()
             ->orderBy('opened_at')

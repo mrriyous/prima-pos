@@ -20,6 +20,7 @@ export type InventoryProductOption = {
     average_cost: number;
     minimum_stock: number;
     is_low_stock: boolean;
+    image_url: string | null;
     units: InventoryProductUnit[];
 };
 
@@ -28,10 +29,10 @@ export async function searchInventoryProducts(
     signal?: AbortSignal,
     url = '/inventory/products',
 ): Promise<InventoryProductOption[]> {
-    const response = await http.get<{ data: InventoryProductOption[] }>(
-        url,
-        { params: { q: query }, signal },
-    );
+    const response = await http.get<{ data: InventoryProductOption[] }>(url, {
+        params: { q: query },
+        signal,
+    });
 
     return response.data.data;
 }

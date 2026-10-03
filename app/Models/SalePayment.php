@@ -51,4 +51,30 @@ class SalePayment extends Model
     {
         return $this->belongsTo(PaymentMethod::class);
     }
+
+    /**
+     * Captured payment field values, filtered to non-empty entries.
+     *
+     * @return list<array{key: string, label: string, value: string}>
+     */
+    public function fieldEntries(): array
+    {
+        $entries = [];
+        foreach ($this->fields ?? [] as $field) {
+            if (! is_array($field)) {
+                continue;
+            }
+            $value = trim((string) ($field['value'] ?? ''));
+            if ($value === '') {
+                continue;
+            }
+            $entries[] = [
+                'key' => (string) ($field['key'] ?? ''),
+                'label' => (string) ($field['label'] ?? ''),
+                'value' => $value,
+            ];
+        }
+
+        return $entries;
+    }
 }

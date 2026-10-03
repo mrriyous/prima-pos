@@ -154,9 +154,15 @@ defineExpose({ focus: focusInput, clear: clearProduct });
             class="border-input flex items-center gap-3 rounded-lg border bg-white px-3 py-2 shadow-xs"
         >
             <span
-                class="bg-accent text-primary grid size-9 shrink-0 place-items-center rounded-lg"
+                class="bg-accent text-primary grid size-9 shrink-0 place-items-center overflow-hidden rounded-lg border"
             >
-                <Package class="size-4" />
+                <img
+                    v-if="selected.image_url"
+                    :src="selected.image_url"
+                    :alt="selected.name"
+                    class="size-full object-cover"
+                />
+                <Package v-else class="size-4" />
             </span>
             <span class="min-w-0 flex-1">
                 <span class="block truncate text-sm font-semibold">{{
@@ -224,9 +230,15 @@ defineExpose({ focus: focusInput, clear: clearProduct });
                         @click="selectProduct(product)"
                     >
                         <span
-                            class="bg-accent text-primary grid size-9 shrink-0 place-items-center rounded-lg"
+                            class="bg-accent text-primary grid size-9 shrink-0 place-items-center overflow-hidden rounded-lg border"
                         >
-                            <Package class="size-4" />
+                            <img
+                                v-if="product.image_url"
+                                :src="product.image_url"
+                                :alt="product.name"
+                                class="size-full object-cover"
+                            />
+                            <Package v-else class="size-4" />
                         </span>
                         <span class="min-w-0 flex-1">
                             <span

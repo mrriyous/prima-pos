@@ -4,71 +4,94 @@ namespace App\Services\Catalog;
 
 use App\Models\Product;
 use App\Models\ProductUnit;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Validation\ValidationException;
+use Throwable;
 
 class ProductCatalogService
 {
-    /** @param array{name: string, sku: string, cost_price: int|float|string, product_category_id?: int|null, minimum_stock: int|float|string, is_active: bool, units: array<int, array{id?: int, name: string, abbreviation: string, conversion_quantity: int|float|string, price: int|float|string, barcode?: string|null, is_base_unit: bool, is_default_sale_unit: bool, is_default_purchase_unit: bool}>} $data */
+    public function __construct(
+        private readonly ProductImageService $images,
+        private readonly ProductUnitService $units,
+        private readonly ProductBarcodeService $barcodes,
+    ) {}
+
+    /** @param array{name: string, sku: string, cost_price: int|float|string, product_category_id?: int|null, minimum_stock: int|float|string, is_active: bool, image?: UploadedFile|null, image_crop?: array{left: float, top: float, width: float, height: float}|null, unit_name: string, unit_abbreviation: string, price: int|float|string, barcode?: string|null} $data */
     public function create(array $data): Product
     {
-        return DB::transaction(function () use ($data): Product {
-            $baseIndex = $this->validateDefaults($data);
-            $base = $data['units'][$baseIndex];
-            $product = Product::create([
-                'product_category_id' => $data['product_category_id'] ?? null,
-                'name' => $data['name'], 'sku' => $data['sku'],
-                'barcode' => ($base['barcode'] ?? null) ?: null, 'unit' => $base['abbreviation'],
-                'cost_price' => $data['cost_price'], 'selling_price' => $base['price'], 'stock_quantity' => 0,
-                'minimum_stock' => $data['minimum_stock'], 'is_active' => $data['is_active'],
-            ]);
+        $imageKey = null;
+        $businessId = null;
 
-            $generated = $product->units()->with(['barcodes', 'prices'])->firstOrFail();
-            $this->syncUnit($product, $generated, $base);
-            foreach ($data['units'] as $index => $unitData) {
-                if ($index === $baseIndex) {
-                    continue;
+        try {
+            return DB::transaction(function () use ($data, &$imageKey, &$businessId): Product {
+                $product = Product::create([
+                    'product_category_id' => $data['product_category_id'] ?? null,
+                    'name' => $data['name'], 'sku' => $data['sku'], 'unit' => $data['unit_abbreviation'],
+                    'cost_price' => $data['cost_price'], 'stock_quantity' => 0,
+                    'minimum_stock' => $data['minimum_stock'], 'is_active' => $data['is_active'],
+                ]);
+                $businessId = (int) $product->business_id;
+
+                if (($data['image'] ?? null) !== null && ($data['image_crop'] ?? null) !== null) {
+                    $imageKey = $this->images->store($product, $data['image'], $data['image_crop']);
+                    $product->update(['image_key' => $imageKey]);
                 }
-                $this->syncUnit($product, new ProductUnit, $unitData);
+
+                $base = $this->units->createBase($product, [
+                    'name' => $data['unit_name'], 'abbreviation' => $data['unit_abbreviation'], 'price' => $data['price'],
+                ]);
+                if (filled($data['barcode'] ?? null)) {
+                    $this->barcodes->create($base, ['barcode' => (string) $data['barcode']]);
+                }
+
+                return $product->load(['category', 'units.barcodes', 'units.prices']);
+            });
+        } catch (Throwable $exception) {
+            if ($imageKey !== null && $businessId !== null) {
+                $this->images->deleteByKey($businessId, $imageKey);
             }
 
-            return $product->load(['category', 'units.barcodes', 'units.prices']);
-        });
+            throw $exception;
+        }
     }
 
-    /** @param array{name: string, sku: string, cost_price: int|float|string, product_category_id?: int|null, minimum_stock: int|float|string, is_active: bool, units: array<int, array{id?: int, name: string, abbreviation: string, conversion_quantity: int|float|string, price: int|float|string, barcode?: string|null, is_base_unit: bool, is_default_sale_unit: bool, is_default_purchase_unit: bool}>} $data */
+    /** @param array{name: string, sku: string, cost_price: int|float|string, product_category_id?: int|null, minimum_stock: int|float|string, is_active: bool, image?: UploadedFile|null, image_crop?: array{left: float, top: float, width: float, height: float}|null, remove_image?: bool} $data */
     public function update(Product $product, array $data): Product
     {
-        return DB::transaction(function () use ($product, $data): Product {
-            $baseIndex = $this->validateDefaults($data);
-            $base = $data['units'][$baseIndex];
-            $product->update([
+        $previousKey = $product->image_key;
+        $newKey = ($data['image'] ?? null) !== null && ($data['image_crop'] ?? null) !== null
+            ? $this->images->store($product, $data['image'], $data['image_crop'])
+            : null;
+
+        try {
+            $attributes = [
                 'product_category_id' => $data['product_category_id'] ?? null, 'name' => $data['name'],
-                'sku' => $data['sku'], 'barcode' => ($base['barcode'] ?? null) ?: null,
-                'unit' => $base['abbreviation'], 'cost_price' => $data['cost_price'], 'selling_price' => $base['price'],
+                'sku' => $data['sku'], 'cost_price' => $data['cost_price'],
                 'minimum_stock' => $data['minimum_stock'], 'is_active' => $data['is_active'],
-            ]);
-
-            // Release every old unique value first so two units can swap barcodes.
-            $product->barcodes()->withTrashed()->forceDelete();
-            $kept = [];
-            foreach ($data['units'] as $unitData) {
-                $unit = isset($unitData['id'])
-                    ? $product->units()->withTrashed()->findOrFail((int) $unitData['id'])
-                    : new ProductUnit;
-                $this->syncUnit($product, $unit, $unitData);
-                $kept[] = $unit->id;
+            ];
+            if ($newKey !== null || ($data['remove_image'] ?? false)) {
+                $attributes['image_key'] = $newKey;
             }
-            $product->units()->whereNotIn('id', $kept)->get()->each(fn (ProductUnit $unit) => $this->deleteUnit($unit));
+            $product->update($attributes);
+        } catch (Throwable $exception) {
+            if ($newKey !== null) {
+                $this->images->delete($product, $newKey);
+            }
 
-            return $product->load(['category', 'units.barcodes', 'units.prices']);
-        });
+            throw $exception;
+        }
+
+        if (($newKey !== null || ($data['remove_image'] ?? false)) && $previousKey !== null) {
+            $this->images->delete($product, $previousKey);
+        }
+
+        return $product;
     }
 
     public function delete(Product $product): void
     {
         DB::transaction(function () use ($product): void {
-            $product->units()->get()->each(fn (ProductUnit $unit) => $this->deleteUnit($unit));
+            $product->units()->get()->each(fn (ProductUnit $unit) => $this->units->remove($unit));
             $product->delete();
         });
     }
@@ -103,61 +126,5 @@ class ProductCatalogService
 
             return $products->count();
         });
-    }
-
-    /** @param array{id?: int, name: string, abbreviation: string, conversion_quantity: int|float|string, price: int|float|string, barcode?: string|null, is_base_unit: bool, is_default_sale_unit: bool, is_default_purchase_unit: bool} $data */
-    private function syncUnit(Product $product, ProductUnit $unit, array $data): void
-    {
-        if ($unit->exists && $unit->trashed()) {
-            $unit->restore();
-        }
-        $unit->fill([
-            'product_id' => $product->id, 'name' => $data['name'],
-            'abbreviation' => $data['abbreviation'], 'conversion_quantity' => $data['conversion_quantity'],
-            'is_base_unit' => $data['is_base_unit'], 'is_default_sale_unit' => $data['is_default_sale_unit'],
-            'is_default_purchase_unit' => $data['is_default_purchase_unit'], 'is_active' => true,
-        ])->save();
-
-        // Sale items keep their own barcode snapshot, so stale configuration can be
-        // physically replaced to release the database-level unique barcode value.
-        $unit->barcodes()->withTrashed()->forceDelete();
-        if (! empty($data['barcode'])) {
-            $unit->barcodes()->create([
-                'product_id' => $product->id, 'barcode' => $data['barcode'],
-                'barcode_type' => 'ean', 'is_primary' => true, 'is_active' => true,
-            ]);
-        }
-        $unit->prices()->get()->each->delete();
-        $unit->prices()->create(['price_type' => 'retail', 'amount' => $data['price'], 'is_active' => true]);
-    }
-
-    private function deleteUnit(ProductUnit $unit): void
-    {
-        $unit->barcodes()->withTrashed()->forceDelete();
-        $unit->prices()->get()->each->delete();
-        $unit->delete();
-    }
-
-    /**
-     * @param  array{name: string, sku: string, cost_price: int|float|string, product_category_id?: int|null, minimum_stock: int|float|string, is_active: bool, units: array<int, array{id?: int, name: string, abbreviation: string, conversion_quantity: int|float|string, price: int|float|string, barcode?: string|null, is_base_unit: bool, is_default_sale_unit: bool, is_default_purchase_unit: bool}>}  $data
-     * @return int Index satuan dasar.
-     */
-    private function validateDefaults(array $data): int
-    {
-        $baseIndexes = [];
-        $saleCount = 0;
-        $purchaseCount = 0;
-        foreach ($data['units'] as $index => $unit) {
-            if ($unit['is_base_unit']) {
-                $baseIndexes[] = $index;
-            }
-            $saleCount += $unit['is_default_sale_unit'] ? 1 : 0;
-            $purchaseCount += $unit['is_default_purchase_unit'] ? 1 : 0;
-        }
-        if (count($baseIndexes) !== 1 || $saleCount !== 1 || $purchaseCount !== 1) {
-            throw ValidationException::withMessages(['units' => 'Pilih tepat satu satuan dasar, satuan jual utama, dan satuan beli utama.']);
-        }
-
-        return $baseIndexes[0];
     }
 }

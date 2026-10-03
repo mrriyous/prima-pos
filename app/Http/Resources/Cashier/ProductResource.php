@@ -21,6 +21,8 @@ class ProductResource extends JsonResource
             ?? throw ValidationException::withMessages(['product' => 'Harga jual satuan tidak tersedia.']);
         $product = $this->product;
         $baseStock = (float) $product->inventoryBalances->first()?->quantity;
+        $thumbnailUrl = $this->forRequestHost($request, $product->image_thumb_url);
+        $mediumUrl = $this->forRequestHost($request, $product->image_medium_url);
 
         return [
             'product_id' => $product->id,
@@ -30,10 +32,28 @@ class ProductResource extends JsonResource
             'unit_name' => $this->name,
             'unit_abbreviation' => $this->abbreviation,
             'unit_conversion' => (float) $this->conversion_quantity,
+            'is_default_sale_unit' => $this->is_default_sale_unit,
             'barcode' => $this->barcodeMatching(trim((string) $request->query('query'))) ?? $this->activeBarcode()?->barcode,
             'price' => (float) $price->amount,
             'stock' => floor($baseStock / (float) $this->conversion_quantity),
+            'image_key' => $product->image_key,
+            'image_url' => $thumbnailUrl,
+            'image_thumb_url' => $thumbnailUrl,
+            'image_medium_url' => $mediumUrl,
             'updated_at' => $product->updated_at->max($this->updated_at)->toIso8601String(),
         ];
+    }
+
+    private function forRequestHost(Request $request, ?string $url): ?string
+    {
+        if ($url === null) {
+            return null;
+        }
+
+        $path = parse_url($url, PHP_URL_PATH);
+
+        return is_string($path) && $path !== ''
+            ? $request->getSchemeAndHttpHost().$path
+            : $url;
     }
 }

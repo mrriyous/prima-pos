@@ -4,12 +4,16 @@ namespace App\Http\Controllers;
 
 use App\Http\Requests\ForceCloseCashierShiftRequest;
 use App\Http\Requests\ShiftReportIndexRequest;
+use App\Http\Resources\LocationOptionResource;
+use App\Http\Resources\Paginated;
 use App\Http\Resources\RecentSaleResource;
+use App\Http\Resources\ShiftListResource;
 use App\Http\Resources\ShiftReportResource;
 use App\Models\CashierShift;
 use App\Models\User;
 use App\Services\Shifts\StoreOperationService;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -19,28 +23,40 @@ class ShiftReportController extends Controller
 
     public function index(ShiftReportIndexRequest $request): Response
     {
-        $date = $request->localDate();
-        $shifts = CashierShift::query()
-            ->with(['cashier', 'posMachine'])
+        $filters = $request->filters();
+        $paginator = CashierShift::query()
             ->withCashTotals()
-            ->activeOnLocalDay($date)
+            ->search($filters['search'])
+            ->withStatus($filters['status'])
+            ->atLocation($filters['location_id'])
+            ->activeBetweenLocalDays($filters['from'], $filters['to'])
             ->orderByDesc('opened_at')
-            ->get();
-        $selected = $shifts->firstWhere('id', $request->shiftId()) ?? $shifts->first();
-        $sales = $selected?->sales()
+            ->paginate(20)
+            ->withQueryString();
+
+        return Inertia::render('shifts/Index', [
+            'shifts' => Paginated::make($paginator, ShiftListResource::class),
+            'filters' => $filters,
+            'locations' => LocationOptionResource::collection($request->locations())->resolve($request),
+        ]);
+    }
+
+    public function show(Request $request, int $shift): Response
+    {
+        $shift = CashierShift::query()
+            ->withCashTotals()
+            ->findOrFail($shift);
+        $sales = $shift->sales()
             ->with(['cashier', 'payments'])
             ->notVoided()
             ->latest('completed_at')
             ->limit(50)
-            ->get() ?? collect();
+            ->get();
 
-        return Inertia::render('shifts/Index', [
-            'z_report' => $request->user()->role === User::ROLE_ADMIN ? $selected?->z_report : null,
-            'date' => $date,
-            'shifts' => ShiftReportResource::collection($shifts)->resolve($request),
-            'selected_shift_id' => $selected?->id,
+        return Inertia::render('shifts/Show', [
+            'shift' => ShiftReportResource::make($shift)->resolve($request),
+            'z_report' => $request->user()->role === User::ROLE_ADMIN ? $shift->z_report : null,
             'sales' => RecentSaleResource::collection($sales)->resolve($request),
-            'filters' => ['date' => $date, 'shift' => $selected?->id],
         ]);
     }
 

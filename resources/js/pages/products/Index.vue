@@ -40,8 +40,14 @@ type Product = {
     sale_price_label: string;
     is_active: boolean;
     status_label: string;
+    image_url: string | null;
 };
-type Category = { id: number; name: string; code: string; option_label: string };
+type Category = {
+    id: number;
+    name: string;
+    code: string;
+    option_label: string;
+};
 type LinkItem = { url: string | null; label: string; active: boolean };
 
 const props = defineProps<{
@@ -149,7 +155,9 @@ function toggleProduct(product: Product, checked: boolean): void {
 }
 function togglePage(checked: boolean | 'indeterminate'): void {
     selectedIds.value =
-        checked === true ? props.products.data.map((product) => product.id) : [];
+        checked === true
+            ? props.products.data.map((product) => product.id)
+            : [];
 }
 function clearSelection(): void {
     selectedIds.value = [];
@@ -243,7 +251,9 @@ function printLabels(productIds: number[]): void {
                     />
                 </div>
                 <div>
-                    <Label for="category-filter" class="sr-only">Kategori</Label>
+                    <Label for="category-filter" class="sr-only"
+                        >Kategori</Label
+                    >
                     <CustomSelect
                         id="category-filter"
                         v-model="filters.category"
@@ -294,37 +304,65 @@ function printLabels(productIds: number[]): void {
                             v-for="product in products.data"
                             :key="product.id"
                             class="border-t"
-                            :class="isSelected(product) ? 'bg-primary/5' : 'hover:bg-muted/30'"
+                            :class="
+                                isSelected(product)
+                                    ? 'bg-primary/5'
+                                    : 'hover:bg-muted/30'
+                            "
                         >
                             <td class="px-5 py-2">
                                 <Checkbox
                                     :model-value="isSelected(product)"
                                     :aria-label="`Pilih ${product.name}`"
-                                    @update:model-value="toggleProduct(product, $event === true)"
+                                    @update:model-value="
+                                        toggleProduct(product, $event === true)
+                                    "
                                 />
                             </td>
                             <td class="px-3 py-2 font-medium whitespace-nowrap">
                                 {{ product.sku }}
                             </td>
                             <td class="px-5 py-2">
-                                <div class="flex items-center gap-2">
-                                    <span class="font-medium">{{ product.name }}</span>
-                                    <span v-if="!product.is_active" class="inline-flex shrink-0 rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600">{{ product.status_label }}</span>
+                                <div class="flex items-center gap-3">
+                                    <span
+                                        class="bg-muted grid size-10 shrink-0 place-items-center overflow-hidden rounded-lg border"
+                                    >
+                                        <img
+                                            v-if="product.image_url"
+                                            :src="product.image_url"
+                                            :alt="product.name"
+                                            class="size-full object-cover"
+                                        />
+                                        <Boxes
+                                            v-else
+                                            class="text-muted-foreground size-4"
+                                        />
+                                    </span>
+                                    <span class="font-medium">{{
+                                        product.name
+                                    }}</span>
+                                    <span
+                                        v-if="!product.is_active"
+                                        class="inline-flex shrink-0 rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600"
+                                        >{{ product.status_label }}</span
+                                    >
                                 </div>
                             </td>
                             <td class="px-5 py-2 whitespace-nowrap">
                                 <span
                                     v-if="product.category_code"
                                     class="font-medium"
-                                >{{ product.category_code }}</span>
+                                    >{{ product.category_code }}</span
+                                >
                                 -
                                 {{ product.category_display }}
-                                
                             </td>
                             <td class="px-5 py-2 whitespace-nowrap">
                                 {{ product.barcode_display }}
                             </td>
-                            <td class="px-5 py-2 text-right font-semibold whitespace-nowrap">
+                            <td
+                                class="px-5 py-2 text-right font-semibold whitespace-nowrap"
+                            >
                                 {{ product.sale_price_label }}
                             </td>
                             <td class="px-5 py-1.5">
@@ -358,7 +396,8 @@ function printLabels(productIds: number[]): void {
                                                     )
                                                 "
                                             >
-                                                <template v-if="product.is_active"
+                                                <template
+                                                    v-if="product.is_active"
                                                     ><CircleOff />Nonaktifkan</template
                                                 >
                                                 <template v-else
@@ -367,7 +406,9 @@ function printLabels(productIds: number[]): void {
                                             </DropdownMenuItem>
                                             <DropdownMenuItem
                                                 class="cursor-pointer"
-                                                @select="printLabels([product.id])"
+                                                @select="
+                                                    printLabels([product.id])
+                                                "
                                             >
                                                 <Tags />Cetak label
                                             </DropdownMenuItem>

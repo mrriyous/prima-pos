@@ -5,12 +5,15 @@ namespace App\Http\Resources;
 use App\Models\CashierShift;
 use App\Models\Sale;
 use App\Models\SaleItem;
+use App\Models\SalePayment;
 use App\Models\SaleReturn;
+use App\Models\User;
+use App\Support\Access;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
 /**
- * Load items.returnItems, cashier, location, payments, shift, firstReceipt, returns.processor and returns.items.saleItem.
+ * Load with Sale::loadDetails().
  *
  * @mixin Sale
  */
@@ -19,7 +22,9 @@ class SaleDetailResource extends JsonResource
     /** @return array<string, mixed> */
     public function toArray(Request $request): array
     {
-        $canManageReturns = (bool) $request->user()?->canManageSaleReturns();
+        $user = $request->user();
+        $canManageReturns = (bool) $user?->canManageSaleReturns();
+        $canSuperviseShifts = $user instanceof User && Access::allows($user, Access::SUPERVISE_SHIFTS);
 
         return [
             'id' => $this->id,
@@ -29,7 +34,28 @@ class SaleDetailResource extends JsonResource
             'receipt_date' => $this->presentedLocalTime('d/m/y'),
             'receipt_time' => $this->presentedLocalTime('H:i'),
             'cashier' => $this->cashier->name,
+            'cashier_username' => $this->cashier_username,
             'location' => $this->location?->name,
+            'location_code' => $this->location_code,
+            'pos_machine' => $this->shift->pos_machine_name,
+            'pos_machine_code' => $this->shift->pos_machine_code,
+            'shift' => [
+                'status_label' => $this->shift->status_label,
+                'opened_at' => $this->shift->opened_at_formatted,
+                'closed_at' => $this->shift->closed_at_formatted,
+                'report_url' => $canSuperviseShifts ? $this->shift->report_url : null,
+            ],
+            'items_count_label' => $this->items_count_label,
+            'payments' => $this->payments->map(fn (SalePayment $payment): array => [
+                'id' => $payment->id,
+                'method' => $payment->method_name,
+                'amount_formatted' => CashierShift::formatRupiah($payment->amount),
+                'amount_received_formatted' => CashierShift::formatRupiah($payment->amount_received),
+                'change_amount' => (float) $payment->change_amount,
+                'change_amount_formatted' => CashierShift::formatRupiah($payment->change_amount),
+                'reference' => $payment->reference,
+                'fields' => $payment->fieldEntries(),
+            ]),
             'payment_method' => $this->payment_label,
             'payment_method_value' => $this->paymentMethodCode(),
             'payment_reference' => $this->paymentReference(),

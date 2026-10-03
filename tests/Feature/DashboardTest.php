@@ -2,7 +2,6 @@
 
 namespace Tests\Feature;
 
-use App\Models\Product;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -33,7 +32,7 @@ class DashboardTest extends TestCase
     {
         $manager = User::factory()->manager()->create();
         $cashier = User::factory()->create();
-        $product = Product::create([
+        $product = $this->seedProduct([
             'name' => 'Biskuit Kelapa',
             'sku' => 'BSK-001',
             'barcode' => '8991001001',

@@ -2,7 +2,6 @@
 
 namespace Tests\Feature;
 
-use App\Models\Product;
 use App\Models\ProductCategory;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -133,7 +132,7 @@ class ProductCategoryManagementTest extends TestCase
         $category = ProductCategory::query()->create([
             'name' => 'Minuman', 'code' => 'MIN', 'slug' => 'minuman', 'is_active' => true,
         ]);
-        Product::query()->create([
+        $this->seedProduct([
             'product_category_id' => $category->id,
             'name' => 'Air Mineral',
             'sku' => 'AIR-001',

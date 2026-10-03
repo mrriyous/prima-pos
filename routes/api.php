@@ -17,6 +17,7 @@ Route::middleware(['pos.device'])->group(function () {
 
     Route::middleware('cashier.api')->prefix('cashier')->group(function () {
         Route::get('products/export', [CashierDeviceController::class, 'exportProducts']);
+        Route::get('products/barcodes/export', [CashierDeviceController::class, 'exportProductBarcodes']);
         Route::get('products/search', [CashierDeviceController::class, 'searchProducts']);
         Route::get('products/lookup', [CashierDeviceController::class, 'lookupProduct']);
         Route::get('sales', [CashierDeviceController::class, 'sales']);

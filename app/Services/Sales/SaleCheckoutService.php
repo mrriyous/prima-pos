@@ -373,6 +373,6 @@ class SaleCheckoutService
 
     private function loadReceiptRelations(Sale $sale): Sale
     {
-        return $sale->load(['items', 'payments', 'cashier', 'shift.posMachine']);
+        return $sale->load(['items', 'payments', 'cashier', 'shift']);
     }
 }

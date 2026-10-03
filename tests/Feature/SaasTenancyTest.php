@@ -22,10 +22,10 @@ class SaasTenancyTest extends TestCase
         [$businessB, $locationB] = $this->tenant('Beta');
 
         app(TenantContext::class)->set($businessA, $locationA);
-        Product::create($this->product('ALPHA-1', 'Produk Alpha'));
+        $this->seedProduct($this->product('ALPHA-1', 'Produk Alpha'));
 
         app(TenantContext::class)->set($businessB, $locationB);
-        Product::create($this->product('BETA-1', 'Produk Beta'));
+        $this->seedProduct($this->product('BETA-1', 'Produk Beta'));
 
         $this->assertSame(['BETA-1'], Product::query()->pluck('sku')->all());
         $this->assertSame(1, Product::withoutGlobalScopes()->where('business_id', $businessA->id)->count());
@@ -156,7 +156,7 @@ class SaasTenancyTest extends TestCase
         [$businessA, $locationA] = $this->tenant('Pemilik A');
         [$businessB, $locationB] = $this->tenant('Pemilik B');
         app(TenantContext::class)->set($businessB, $locationB);
-        $foreignProduct = Product::create($this->product('B-SECRET', 'Produk Bisnis B'));
+        $foreignProduct = $this->seedProduct($this->product('B-SECRET', 'Produk Bisnis B'));
         $admin = User::withoutGlobalScopes()->create([
             'business_id' => $businessA->id,
             'location_id' => $locationA->id,

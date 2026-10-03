@@ -455,9 +455,8 @@ watch(
             </button>
 
             <!-- Dropdown: teleported so overflow-hidden parents (e.g. booking steps) cannot clip it -->
-            <Teleport v-if="useTeleport" :to="teleportTarget">
+            <Teleport v-if="useTeleport && isDropdownOpen" :to="teleportTarget">
                 <div
-                    v-if="isDropdownOpen"
                     ref="dropdownRef"
                     data-phone-input-country-dropdown
                     class="pointer-events-auto z-9999 flex max-h-[280px] flex-col overflow-hidden rounded-md border border-gray-200 bg-white shadow-lg dark:border-neutral-700 dark:bg-neutral-800"
@@ -509,7 +508,7 @@ watch(
                 </div>
             </Teleport>
             <div
-                v-else-if="isDropdownOpen"
+                v-else-if="!useTeleport && isDropdownOpen"
                 ref="dropdownRef"
                 class="absolute top-full left-0 z-50 mt-1 flex max-h-[280px] w-72 flex-col overflow-hidden rounded-md border border-gray-200 bg-white shadow-lg dark:border-neutral-700 dark:bg-neutral-800"
                 @mousedown.stop

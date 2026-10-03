@@ -230,7 +230,7 @@ class TransactionIntegrityTest extends TestCase
 
     private function product(): Product
     {
-        return Product::create([
+        return $this->seedProduct([
             'name' => 'Biskuit Kelapa', 'sku' => 'BSK-001', 'barcode' => '8991001001',
             'unit' => 'pcs', 'cost_price' => 9000, 'selling_price' => 12500,
             'stock_quantity' => 10, 'minimum_stock' => 2, 'is_active' => true,

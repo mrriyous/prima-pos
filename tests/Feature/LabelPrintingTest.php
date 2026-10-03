@@ -44,9 +44,7 @@ class LabelPrintingTest extends TestCase
             'cost_price' => 2000,
             'minimum_stock' => 0,
             'is_active' => true,
-            'units' => [
-                ['name' => 'Pcs', 'abbreviation' => 'pcs', 'conversion_quantity' => 1, 'price' => 3000, 'barcode' => '8990000000029', 'is_base_unit' => true, 'is_default_sale_unit' => true, 'is_default_purchase_unit' => true],
-            ],
+            'unit_name' => 'Pcs', 'unit_abbreviation' => 'pcs', 'price' => 3000, 'barcode' => '8990000000029',
         ])->assertSessionHasNoErrors();
 
         $this->actingAs($manager)->get(route('label-printing.index', ['products' => [$product->id]]))
@@ -221,12 +219,17 @@ class LabelPrintingTest extends TestCase
             'cost_price' => 3500,
             'minimum_stock' => 5,
             'is_active' => true,
-            'units' => [
-                ['name' => 'Pcs', 'abbreviation' => 'pcs', 'conversion_quantity' => 1, 'price' => 5000, 'barcode' => '8990000000005', 'is_base_unit' => true, 'is_default_sale_unit' => true, 'is_default_purchase_unit' => false],
-                ['name' => 'Dus', 'abbreviation' => 'dus', 'conversion_quantity' => 12, 'price' => 54000, 'barcode' => '8990000000012', 'is_base_unit' => false, 'is_default_sale_unit' => false, 'is_default_purchase_unit' => true],
-            ],
+            'unit_name' => 'Pcs', 'unit_abbreviation' => 'pcs', 'price' => 5000, 'barcode' => '8990000000005',
+        ])->assertSessionHasNoErrors();
+        $product = Product::query()->where('sku', 'KOPI-001')->firstOrFail();
+
+        $this->actingAs($manager)->post(route('products.units.store', $product), [
+            'name' => 'Dus', 'abbreviation' => 'dus', 'conversion_quantity' => 12, 'price' => 54000, 'is_default_purchase_unit' => true,
+        ])->assertSessionHasNoErrors();
+        $this->actingAs($manager)->post(route('products.barcodes.store', $product), [
+            'barcode' => '8990000000012', 'product_unit_id' => $product->units()->where('abbreviation', 'dus')->value('id'),
         ])->assertSessionHasNoErrors();
 
-        return Product::query()->where('sku', 'KOPI-001')->firstOrFail();
+        return $product;
     }
 }

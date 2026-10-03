@@ -1,115 +1,169 @@
 <script setup lang="ts">
-import { Head, useForm } from "@inertiajs/vue3";
-import { Plus, Save, Trash2 } from "@lucide/vue";
-import { computed } from "vue";
-import CustomSelect from "@/components/form/CustomSelect.vue";
-import InputError from "@/components/form/InputError.vue";
-import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
-import { CurrencyInput } from "@/components/ui/currency-input";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { Head, router, useForm, usePage } from '@inertiajs/vue3';
+import { Barcode, ImagePlus, Layers, Package, Save } from '@lucide/vue';
+import { computed, onBeforeUnmount, ref, watch } from 'vue';
+import CustomSelect from '@/components/form/CustomSelect.vue';
+import InputError from '@/components/form/InputError.vue';
+import ProductImageCropModal, {
+    type ProductImageCrop,
+} from '@/components/modal/Products/ProductImageCropModal.vue';
+import ProductBarcodesCard from '@/components/products/ProductBarcodesCard.vue';
+import ProductUnitsCard from '@/components/products/ProductUnitsCard.vue';
+import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
+import { CurrencyInput } from '@/components/ui/currency-input';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import type {
+    ProductBarcodeRow,
+    ProductFormData,
+    ProductUnitRow,
+} from '@/types';
 
-type Unit = {
-    id?: number;
-    name: string;
-    abbreviation: string;
-    conversion_quantity: number;
-    price: number | null;
-    barcode: string;
-    is_base_unit: boolean;
-    is_default_sale_unit: boolean;
-    is_default_purchase_unit: boolean;
-};
-type Product = {
-    id: number;
-    name: string;
-    sku: string;
-    cost_price: number;
-    product_category_id: number | null;
-    minimum_stock: number;
-    is_active: boolean;
-    units: Unit[];
-};
 type ProductCategoryOption = {
     id: number;
     name: string;
     code: string;
     option_label: string;
 };
-const props = defineProps<{
-    product: Product | null;
-    categories: ProductCategoryOption[];
-}>();
-const blankUnit = (): Unit => ({
-    name: "",
-    abbreviation: "",
-    conversion_quantity: 1,
-    price: null,
-    barcode: "",
-    is_base_unit: false,
-    is_default_sale_unit: false,
-    is_default_purchase_unit: false,
-});
+const props = withDefaults(
+    defineProps<{
+        product: ProductFormData | null;
+        units?: ProductUnitRow[];
+        barcodes?: ProductBarcodeRow[];
+        categories: ProductCategoryOption[];
+    }>(),
+    { product: null, units: () => [], barcodes: () => [] },
+);
 
-const firstUnit = (): Unit => ({
-    ...blankUnit(),
-    name: "Piece",
-    abbreviation: "PC",
-    is_base_unit: true,
-    is_default_sale_unit: true,
-    is_default_purchase_unit: true,
-});
 const form = useForm({
-    name: props.product?.name ?? "",
-    sku: props.product?.sku ?? "",
+    name: props.product?.name ?? '',
+    sku: props.product?.sku ?? '',
     cost_price: props.product?.cost_price ?? null,
     product_category_id: props.product?.product_category_id
         ? String(props.product.product_category_id)
-        : "",
+        : '',
     minimum_stock: props.product?.minimum_stock ?? 0,
     is_active: props.product?.is_active ?? true,
-    units: props.product?.units.map((unit) => ({ ...unit })) ?? [firstUnit()],
+    image: null as File | null,
+    image_crop: null as ProductImageCrop | null,
+    remove_image: false,
+    unit_name: 'Piece',
+    unit_abbreviation: 'PC',
+    price: null as number | null,
+    barcode: '',
 });
-const uncategorizedValue = "__uncategorized__";
+const imageInput = ref<HTMLInputElement | null>(null);
+const pendingImage = ref<File | null>(null);
+const cropSourceUrl = ref('');
+const croppedPreviewUrl = ref('');
+const cropOpen = ref(false);
+const imagePreview = computed(
+    () =>
+        croppedPreviewUrl.value ||
+        (!form.remove_image ? props.product?.image_url : '') ||
+        '',
+);
+
+function releaseObjectUrl(url: string): void {
+    if (url.startsWith('blob:')) URL.revokeObjectURL(url);
+}
+
+function chooseImage(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file) return;
+
+    releaseObjectUrl(cropSourceUrl.value);
+    pendingImage.value = file;
+    cropSourceUrl.value = URL.createObjectURL(file);
+    cropOpen.value = true;
+}
+
+function applyImageCrop(value: {
+    coordinates: ProductImageCrop;
+    preview: File;
+}): void {
+    if (!pendingImage.value) return;
+    releaseObjectUrl(croppedPreviewUrl.value);
+    croppedPreviewUrl.value = URL.createObjectURL(value.preview);
+    form.image = pendingImage.value;
+    form.image_crop = value.coordinates;
+    form.remove_image = false;
+    form.clearErrors('image', 'image_crop');
+}
+
+function removeImage(): void {
+    releaseObjectUrl(croppedPreviewUrl.value);
+    croppedPreviewUrl.value = '';
+    pendingImage.value = null;
+    form.image = null;
+    form.image_crop = null;
+    form.remove_image = Boolean(props.product?.image_url);
+}
+
+onBeforeUnmount(() => {
+    releaseObjectUrl(cropSourceUrl.value);
+    releaseObjectUrl(croppedPreviewUrl.value);
+});
+const uncategorizedValue = '__uncategorized__';
 const selectedCategory = computed({
     get: () => form.product_category_id || uncategorizedValue,
     set: (value: string) => {
-        form.product_category_id = value === uncategorizedValue ? "" : value;
+        form.product_category_id = value === uncategorizedValue ? '' : value;
     },
 });
 const categoryOptions = computed(() => [
-    { value: uncategorizedValue, label: "Tanpa kategori" },
+    { value: uncategorizedValue, label: 'Tanpa kategori' },
     ...props.categories.map((category) => ({
         value: String(category.id),
         label: category.option_label,
     })),
 ]);
-function addUnit() {
-    form.units.push(blankUnit());
-}
-function removeUnit(index: number) {
-    if (form.units.length > 1) form.units.splice(index, 1);
-}
-function choose(
-    index: number,
-    field: "is_base_unit" | "is_default_sale_unit" | "is_default_purchase_unit",
-) {
-    form.units.forEach((unit, unitIndex) => (unit[field] = unitIndex === index));
-    if (field === "is_base_unit") form.units[index].conversion_quantity = 1;
-}
-function submit() {
+const baseUnit = computed(
+    () => props.product?.base_unit ?? form.unit_name.trim(),
+);
+
+const page = usePage();
+const requestedTab = new URLSearchParams(page.url.split('?')[1]).get('tab');
+const activeTab = ref(
+    props.product && (requestedTab === 'units' || requestedTab === 'barcodes')
+        ? requestedTab
+        : 'detail',
+);
+
+watch(activeTab, (tab) => {
+    const [path, query] = page.url.split('?');
+    const params = new URLSearchParams(query);
+    if (tab === 'detail') params.delete('tab');
+    else params.set('tab', tab);
+    const search = params.toString();
+
+    router.replace({
+        url: search ? `${path}?${search}` : path,
+        preserveState: true,
+        preserveScroll: true,
+    });
+});
+
+function submit(): void {
     const options = { preserveScroll: true };
-    if (props.product) form.put(`/products/${props.product.id}`, options);
-    else form.post("/products", options);
+    if (props.product) {
+        form.transform((data) => ({ ...data, _method: 'put' })).post(
+            `/products/${props.product.id}`,
+            options,
+        );
+    } else {
+        form.post('/products', options);
+    }
 }
-const error = (index: number, field: keyof Unit) =>
-    form.errors[`units.${index}.${field}` as keyof typeof form.errors];
 defineOptions({
-    layout: (pageProps: { product: Product | null }) => ({
+    layout: (pageProps: { product: ProductFormData | null }) => ({
         breadcrumbs: [
-            { title: "Produk", href: "/products" },
-            { title: pageProps.product ? "Edit produk" : "Tambah produk" },
+            { title: 'Produk', href: '/products' },
+            { title: pageProps.product ? 'Edit produk' : 'Tambah produk' },
         ],
     }),
 });
@@ -118,224 +172,322 @@ defineOptions({
 <template>
     <Head :title="product ? `Edit ${product.name}` : 'Tambah produk'" />
     <main class="app-page">
-        <header class="app-page-header sm:flex-row sm:items-end sm:justify-between">
-            <div>
-                <h1 class="app-page-title">
-                    {{ product ? `${product.name} - ${product.sku}` : "Tambah produk" }}
-                </h1>
-                <p class="text-muted-foreground mt-2">
-                    {{
-                        product
-                            ? `Edit data produk, harga, barcode dan satuan`
-                            : "Tambah produk baru"
-                    }}
-                </p>
-            </div>
+        <header class="app-page-header">
+            <h1 class="app-page-title">
+                {{ product ? product.name : 'Tambah produk' }}
+            </h1>
+            <p
+                v-if="product"
+                class="text-muted-foreground mt-2 flex flex-wrap items-center gap-2"
+            >
+                <span>SKU</span>
+                <span
+                    class="bg-muted text-foreground rounded-md px-2 py-0.5 font-mono text-sm"
+                    >{{ product.sku }}</span
+                >
+            </p>
+            <p v-else class="text-muted-foreground mt-2">
+                Isi data utama dan satuan dasar. Satuan lain dan barcode
+                tambahan bisa diatur setelah produk disimpan.
+            </p>
         </header>
 
-        <form class="grid gap-6 xl:grid-cols-[minmax(0,1fr)_320px]" @submit.prevent="submit">
-            <div class="flex min-w-0 flex-col gap-6">
-                <section class="app-card">
-                    <div class="app-card-header">
-                        <h2 class="font-semibold">Identitas produk</h2>
-                    </div>
-                    <div class="app-card-body grid gap-5 sm:grid-cols-2">
-                        <div class="app-form-field sm:col-span-2">
-                            <Label for="name" required>Nama produk</Label
-                            ><Input
-                                id="name"
-                                v-model="form.name"
-                                autocomplete="off"
-                                required
-                            /><InputError :message="form.errors.name" />
-                        </div>
-                        <div class="app-form-field">
-                            <Label for="sku" required>SKU</Label>
-                            <Input
-                                id="sku"
-                                v-model="form.sku"
-                                class="uppercase"
-                                autocomplete="off"
-                                required
-                            /><InputError :message="form.errors.sku" />
-                        </div>
-                        <div class="app-form-field">
-                            <Label for="product-category">Kategori</Label>
-                            <CustomSelect
-                                id="product-category"
-                                v-model="selectedCategory"
-                                :options="categoryOptions"
-                                placeholder="Tanpa kategori"
-                                search-placeholder="Cari kategori…"
-                                empty-text="Kategori tidak ditemukan."
-                                :search-threshold="7"
-                            />
-                            <InputError :message="form.errors.product_category_id" />
-                        </div>
-                    </div>
-                </section>
+        <Tabs v-model="activeTab">
+            <TabsList aria-label="Bagian produk">
+                <TabsTrigger value="detail">
+                    <Package />Detail
+                    <span
+                        v-if="product && form.isDirty"
+                        class="rounded-md border border-amber-200 bg-amber-50 px-1.5 py-0.5 text-[11px] font-medium text-amber-700"
+                        >Belum disimpan</span
+                    >
+                </TabsTrigger>
+                <TabsTrigger
+                    value="units"
+                    :disabled="!product"
+                    :title="product ? undefined : 'Simpan produk dulu'"
+                >
+                    <Layers />Satuan
+                    <span
+                        v-if="product"
+                        class="bg-muted text-muted-foreground rounded-md px-1.5 py-0.5 text-[11px] font-semibold"
+                        >{{ units.length }}</span
+                    >
+                </TabsTrigger>
+                <TabsTrigger
+                    value="barcodes"
+                    :disabled="!product"
+                    :title="product ? undefined : 'Simpan produk dulu'"
+                >
+                    <Barcode />Barcode
+                    <span
+                        v-if="product"
+                        class="bg-muted text-muted-foreground rounded-md px-1.5 py-0.5 text-[11px] font-semibold"
+                        >{{ barcodes.length }}</span
+                    >
+                </TabsTrigger>
+            </TabsList>
 
-                <section class="app-card overflow-hidden">
-                    <div class="app-card-header flex items-center justify-between gap-4">
+            <TabsContent value="detail">
+                <form class="app-card divide-y" @submit.prevent="submit">
+                    <section class="app-card-body flex flex-col gap-5">
                         <div>
-                            <h2 class="font-semibold">Atur Harga, Satuan, & Barcode</h2>
+                            <h2 class="font-semibold">Informasi produk</h2>
+                        </div>
+                        <div class="grid gap-5 sm:grid-cols-2">
+                            <div class="app-form-field sm:col-span-2">
+                                <Label for="name" required>Nama produk</Label>
+                                <Input
+                                    id="name"
+                                    v-model="form.name"
+                                    autocomplete="off"
+                                    required
+                                />
+                                <InputError :message="form.errors.name" />
+                            </div>
+                            <div class="app-form-field">
+                                <Label for="sku" required>SKU</Label>
+                                <Input
+                                    id="sku"
+                                    v-model="form.sku"
+                                    class="uppercase"
+                                    autocomplete="off"
+                                    required
+                                />
+                                <InputError :message="form.errors.sku" />
+                            </div>
+                            <div class="app-form-field">
+                                <Label for="product-category">Kategori</Label>
+                                <CustomSelect
+                                    id="product-category"
+                                    v-model="selectedCategory"
+                                    :options="categoryOptions"
+                                    placeholder="Tanpa kategori"
+                                    search-placeholder="Cari kategori…"
+                                    empty-text="Kategori tidak ditemukan."
+                                    :search-threshold="7"
+                                />
+                                <InputError
+                                    :message="form.errors.product_category_id"
+                                />
+                            </div>
+                        </div>
+                    </section>
+
+                    <section
+                        v-if="!product"
+                        class="app-card-body flex flex-col gap-5"
+                    >
+                        <div>
+                            <h2 class="font-semibold">
+                                Satuan dasar & harga jual
+                            </h2>
                             <p class="text-muted-foreground mt-1 text-sm">
-                                Gunakan satuan dasar sebagai acuan. Satuan lainnya ditentukan
-                                berdasarkan jumlah satuan dasar di dalamnya.
+                                Satuan terkecil yang dijual, misalnya Piece atau
+                                Botol. Stok dihitung dalam satuan ini.
                             </p>
                         </div>
-                        <Button type="button" variant="outline" size="sm" @click="addUnit">
-                            <Plus class="size-4" />Tambah Satuan
-                        </Button>
-                    </div>
-                    <div class="divide-y">
-                        <div
-                            v-for="(unit, index) in form.units"
-                            :key="unit.id ?? `new-${index}`"
-                            class="p-5"
-                        >
-                            <div class="mb-4 flex items-center justify-between">
-                                <h3 class="font-semibold">
-                                    {{ unit.name || `Satuan ${index + 1}` }}
-                                </h3>
-                                <Button
-                                    v-if="form.units.length > 1"
-                                    type="button"
-                                    variant="ghost"
-                                    size="sm"
-                                    class="text-destructive"
-                                    @click="removeUnit(index)"
+                        <div class="grid gap-5 sm:grid-cols-2">
+                            <div class="app-form-field">
+                                <Label for="unit-name" required
+                                    >Nama satuan</Label
                                 >
-                                    <Trash2 class="size-4" /> Hapus Satuan
-                                </Button>
+                                <Input
+                                    id="unit-name"
+                                    v-model="form.unit_name"
+                                    autocomplete="off"
+                                    required
+                                />
+                                <InputError :message="form.errors.unit_name" />
                             </div>
-                            <div class="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-                                <div class="app-form-field">
-                                    <Label :for="`unit-name-${index}`" required>Nama satuan</Label><Input
-                                        :id="`unit-name-${index}`"
-                                        v-model="unit.name"
-                                        placeholder="Pcs / Karton"
-                                        required
-                                    />
-                                    <InputError :message="error(index, 'name')" />
-                                </div>
-                                <div class="app-form-field">
-                                    <Label :for="`abbr-${index}`" required>Singkatan</Label>
-                                    <Input
-                                        :id="`abbr-${index}`"
-                                        v-model="unit.abbreviation"
-                                        placeholder="pcs"
-                                        required
-                                    />
-                                    <InputError :message="error(index, 'abbreviation')" />
-                                </div>
-                                <div class="app-form-field">
-                                    <Label :for="`conversion-${index}`" required>Jumlah</Label>
-                                    <Input
-                                        :id="`conversion-${index}`"
-                                        v-model="unit.conversion_quantity"
-                                        type="number"
-                                        min="0.0001"
-                                        step="0.0001"
-                                        :disabled="unit.is_base_unit"
-                                        required
-                                    />
-                                    <InputError :message="error(index, 'conversion_quantity')" />
-                                </div>
-                                <div class="app-form-field">
-                                    <Label :for="`price-${index}`" required>Harga jual</Label>
-                                    <CurrencyInput
-                                        :id="`price-${index}`"
-                                        v-model="unit.price"
-                                        required
-                                    />
-                                    <InputError :message="error(index, 'price')" />
-                                </div>
-                                <div class="app-form-field md:col-span-2">
-                                    <Label :for="`barcode-${index}`">Barcode</Label>
-                                    <Input
-                                        :id="`barcode-${index}`"
-                                        v-model="unit.barcode"
-                                        inputmode="numeric"
-                                        placeholder="Opsional"
-                                    />
-                                    <InputError :message="error(index, 'barcode')" />
-                                </div>
-                                <div class="flex flex-wrap items-center gap-x-5 gap-y-3 pt-1 md:col-span-2">
-                                    <label class="flex cursor-pointer items-center gap-2 text-sm">
-                                        <Checkbox
-                                            :model-value="unit.is_base_unit"
-                                            @update:model-value="choose(index, 'is_base_unit')"
-                                        />
-                                        Satuan Dasar
-                                    </label>
-                                    <label class="flex cursor-pointer items-center gap-2 text-sm">
-                                        <Checkbox
-                                            :model-value="unit.is_default_sale_unit"
-                                            @update:model-value="choose(index, 'is_default_sale_unit')"
-                                        />
-                                        Unit Penjualan Utama
-                                    </label>
-                                    <label class="flex cursor-pointer items-center gap-2 text-sm">
-                                        <Checkbox
-                                            :model-value="unit.is_default_purchase_unit"
-                                            @update:model-value="choose(index, 'is_default_purchase_unit')"
-                                        />
-                                        Unit Pembelian Utama
-                                    </label>
-                                </div>
+                            <div class="app-form-field">
+                                <Label for="unit-abbreviation" required
+                                    >Singkatan</Label
+                                >
+                                <Input
+                                    id="unit-abbreviation"
+                                    v-model="form.unit_abbreviation"
+                                    autocomplete="off"
+                                    required
+                                />
+                                <InputError
+                                    :message="form.errors.unit_abbreviation"
+                                />
+                            </div>
+                            <div class="app-form-field">
+                                <Label for="price" required>Harga jual</Label>
+                                <CurrencyInput
+                                    id="price"
+                                    v-model="form.price"
+                                    required
+                                />
+                                <InputError :message="form.errors.price" />
+                            </div>
+                            <div class="app-form-field">
+                                <Label for="barcode">Barcode</Label>
+                                <Input
+                                    id="barcode"
+                                    v-model="form.barcode"
+                                    class="font-mono"
+                                    inputmode="numeric"
+                                    autocomplete="off"
+                                    placeholder="Opsional"
+                                />
+                                <InputError :message="form.errors.barcode" />
                             </div>
                         </div>
-                    </div>
-                    <InputError class="px-5 pb-5" :message="form.errors.units" />
-                </section>
-            </div>
+                    </section>
+                    <section class="app-card-body flex flex-col gap-5">
+                        <div>
+                            <h2 class="font-semibold">Gambar produk</h2>
+                        </div>
+                        <div
+                            class="flex flex-col gap-5 sm:flex-row sm:items-center"
+                        >
+                            <div
+                                class="size-40 shrink-0 overflow-hidden rounded-lg border bg-slate-50"
+                            >
+                                <img
+                                    v-if="imagePreview"
+                                    :src="imagePreview"
+                                    :alt="`Gambar ${form.name || 'produk'}`"
+                                    class="size-full object-cover"
+                                />
+                                <div
+                                    v-else
+                                    class="text-muted-foreground flex size-full flex-col items-center justify-center gap-2 p-4 text-center"
+                                >
+                                    <ImagePlus class="size-8" />
+                                    <span class="text-sm"
+                                        >Belum ada gambar</span
+                                    >
+                                </div>
+                            </div>
+                            <div class="flex flex-col gap-3">
+                                <input
+                                    ref="imageInput"
+                                    class="sr-only"
+                                    type="file"
+                                    accept="image/jpeg,image/png,image/webp"
+                                    @change="chooseImage"
+                                />
+                                <div class="flex flex-wrap gap-2">
+                                    <Button
+                                        type="button"
+                                        variant="outline"
+                                        size="sm"
+                                        @click="imageInput?.click()"
+                                    >
+                                        {{
+                                            imagePreview
+                                                ? 'Ganti gambar'
+                                                : 'Pilih gambar'
+                                        }}
+                                    </Button>
+                                    <Button
+                                        type="button"
+                                        variant="ghost"
+                                        size="sm"
+                                        :disabled="!imagePreview"
+                                        @click="removeImage"
+                                    >
+                                        Hapus
+                                    </Button>
+                                </div>
+                                <p class="text-muted-foreground text-xs leading-5">
+                                    JPG, PNG, atau WebP. Maksimal 10 MB dan
+                                    minimal 256×256 piksel.
+                                </p>
+                                <InputError
+                                    :message="
+                                        form.errors.image ||
+                                        form.errors.image_crop
+                                    "
+                                />
+                            </div>
+                        </div>
+                    </section>
 
-            <aside class="app-card h-fit p-5 xl:sticky xl:top-6">
-                <h2 class="font-semibold">Pengaturan stok</h2>
-                <div class="app-form-stack mt-5">
-                    <div class="app-form-field">
-                        <Label for="cost-price" required>Harga modal</Label>
-                        <CurrencyInput
-                            id="cost-price"
-                            v-model="form.cost_price"
-                            required
-                        />
-                        <InputError :message="form.errors.cost_price" />
-                        <p class="text-muted-foreground text-xs">
-                            Harga beli default per satuan dasar. Dipakai untuk mengisi penerimaan stok.
+                    <section class="app-card-body flex flex-col gap-5">
+                        <div>
+                            <h2 class="font-semibold">Harga Modal & Stok</h2>
+                        </div>
+                        <div class="grid gap-5 sm:grid-cols-2">
+                            <div class="app-form-field">
+                                <Label for="cost-price" required>Harga Modal</Label>
+                                <CurrencyInput id="cost-price" v-model="form.cost_price" required/>
+                                <InputError :message="form.errors.cost_price"/>
+                                <p class="text-muted-foreground text-xs">
+                                    Harga beli per satuan dasar.
+                                    Dipakai untuk mengisi penerimaan stok.
+                                </p>
+                            </div>
+                            <div class="app-form-field">
+                                <Label for="minimum-stock" required>Batas Stok Minimum</Label>
+                                <div class="relative">
+                                    <Input
+                                        id="minimum-stock"
+                                        v-model="form.minimum_stock"
+                                        type="number"
+                                        min="0"
+                                        step="0.0001"
+                                        class="pr-24"
+                                        required
+                                    />
+                                    <span v-if="baseUnit" class="text-muted-foreground pointer-events-none absolute inset-y-0 right-4 flex max-w-20 items-center truncate text-sm">{{ baseUnit }}</span>
+                                </div>
+                                <InputError :message="form.errors.minimum_stock"/>
+                                <p class="text-muted-foreground text-xs">
+                                    Peringatan muncul saat stok di bawah batas ini.
+                                </p>
+                            </div>
+                            <label class="flex cursor-pointer items-start gap-3 rounded-lg border p-4 sm:col-span-2">
+                                <Checkbox v-model="form.is_active" class="mt-0.5"/>
+                                <span>
+                                    <span class="block text-sm font-medium">Produk Aktif</span>
+                                    <span class="text-muted-foreground mt-1 block text-xs leading-5">
+                                        Aktifkan agar produk dapat dijual dikasir.
+                                    </span>
+                                </span>
+                            </label>
+                        </div>
+                    </section>
+
+                    <div class="app-card-body flex flex-col-reverse gap-3 sm:flex-row sm:items-center sm:justify-end">
+                        <p v-if="product && form.isDirty" class="text-sm font-medium text-amber-700">
+                            Ada perubahan data produk yang belum disimpan.
                         </p>
+                        <Button type="submit" :disabled="form.processing">
+                            <Save class="size-4" />
+                            {{ form.processing ? 'Menyimpan…' : product ? 'Simpan produk' : 'Buat Produk' }}
+                        </Button>
                     </div>
-                    <div class="app-form-field">
-                        <Label for="minimum-stock" required>Batas stok minimum</Label
-                        ><Input
-                            id="minimum-stock"
-                            v-model="form.minimum_stock"
-                            type="number"
-                            min="0"
-                            step="0.0001"
-                            required
-                        /><InputError :message="form.errors.minimum_stock" />
-                        <p class="text-muted-foreground text-xs">
-                            Peringatan dihitung dalam satuan dasar.
-                        </p>
-                    </div>
-                    <label class="flex cursor-pointer items-start gap-3 rounded-lg border p-4">
-                        <Checkbox v-model="form.is_active" class="mt-0.5" />
-                        <span>
-                            <span class="block text-sm font-medium">Produk Aktif</span>
-                            <span class="text-muted-foreground mt-1 block text-xs leading-5">
-                                Aktifkan agar produk dapat dijual di kasir.
-                            </span>
-                        </span>
-              
-                    </label>
-                    <Button type="submit" :disabled="form.processing">
-                        <Save class="size-4" />
-                        {{ form.processing ? "Menyimpan…" : "Simpan Produk" }}
-                    </Button>
-                </div>
-            </aside>
-        </form>
+                </form>
+            </TabsContent>
+
+            <template v-if="product">
+                <TabsContent value="units">
+                    <ProductUnitsCard
+                        :product-id="product.id"
+                        :base-unit="product.base_unit"
+                        :units="units"
+                    />
+                </TabsContent>
+                <TabsContent value="barcodes">
+                    <ProductBarcodesCard
+                        :product-id="product.id"
+                        :units="units"
+                        :barcodes="barcodes"
+                    />
+                </TabsContent>
+            </template>
+        </Tabs>
+
+        <ProductImageCropModal
+            v-model:open="cropOpen"
+            :image-src="cropSourceUrl"
+            :original-file-name="pendingImage?.name ?? 'produk'"
+            @crop="applyImageCrop"
+        />
     </main>
 </template>

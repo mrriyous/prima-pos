@@ -11,6 +11,8 @@ use App\Models\ProductBarcode;
 use App\Models\ProductCategory;
 use App\Models\ProductPrice;
 use App\Models\ProductUnit;
+use App\Models\StockReceiving;
+use App\Models\User;
 use App\Support\TenantContext;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -70,11 +72,17 @@ class SeedProductsCommandTest extends TestCase
             'inventory_location_id' => $inventoryLocation->id,
             'quantity' => 120,
         ]);
-        $this->assertDatabaseHas('inventory_transactions', [
-            'business_id' => $business->id,
-            'type' => 'opening_balance',
-            'destination_location_id' => $inventoryLocation->id,
-        ]);
+        $receiving = StockReceiving::withoutGlobalScopes()->where('business_id', $business->id)->sole();
+        $this->assertSame(StockReceiving::REASON_SUPPLIER_PURCHASE, $receiving->reason);
+        $this->assertSame(StockReceiving::STATUS_COMPLETED, $receiving->status);
+        $this->assertSame(50, $receiving->items()->count());
+        $this->assertSame(50, InventoryTransaction::withoutGlobalScopes()
+            ->where('business_id', $business->id)
+            ->where('type', 'purchase_receipt')
+            ->where('destination_location_id', $inventoryLocation->id)
+            ->where('reference_type', $receiving->getMorphClass())
+            ->where('reference_id', $receiving->id)
+            ->count());
         $this->assertSame(50, InventoryTransaction::withoutGlobalScopes()->where('business_id', $business->id)->count());
 
         $singleUnit->update(['name' => 'Pcs', 'abbreviation' => 'pcs']);
@@ -84,6 +92,7 @@ class SeedProductsCommandTest extends TestCase
 
         $this->assertSame(50, Product::withoutGlobalScopes()->where('business_id', $business->id)->count());
         $this->assertSame(50, InventoryTransaction::withoutGlobalScopes()->where('business_id', $business->id)->count());
+        $this->assertSame(1, StockReceiving::withoutGlobalScopes()->where('business_id', $business->id)->count());
         $this->assertSame(53, ProductUnit::query()->count());
         $this->assertSame(53, ProductBarcode::query()->count());
         $this->assertSame(53, ProductPrice::query()->count());
@@ -106,6 +115,17 @@ class SeedProductsCommandTest extends TestCase
         ]);
     }
 
+    public function test_it_requires_an_active_admin_to_record_the_purchase(): void
+    {
+        [$business] = $this->tenant('Toko Tanpa Admin', withAdmin: false);
+
+        $this->artisan('products:seed', ['business_id' => $business->id])
+            ->expectsOutputToContain('tidak memiliki Admin aktif')
+            ->assertFailed();
+
+        $this->assertSame(0, Product::withoutGlobalScopes()->where('business_id', $business->id)->count());
+    }
+
     public function test_it_rejects_an_unknown_business(): void
     {
         $this->artisan('products:seed', ['business_id' => 999999])
@@ -114,7 +134,7 @@ class SeedProductsCommandTest extends TestCase
     }
 
     /** @return array{Business, Location, InventoryLocation} */
-    private function tenant(string $name): array
+    private function tenant(string $name, bool $withAdmin = true): array
     {
         $business = Business::query()->create([
             'name' => $name,
@@ -137,6 +157,10 @@ class SeedProductsCommandTest extends TestCase
             'is_default' => true,
             'is_active' => true,
         ]);
+
+        if ($withAdmin) {
+            User::factory()->admin()->create(['business_id' => $business->id]);
+        }
 
         return [$business, $location, $inventoryLocation];
     }

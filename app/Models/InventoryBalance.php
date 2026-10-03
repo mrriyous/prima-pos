@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Models\Scopes\LocationScope;
+use App\Support\NumberFormat;
 use App\Traits\BelongsToBusiness;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Builder;
@@ -183,12 +184,12 @@ class InventoryBalance extends Model
 
     public function getQuantityLabelAttribute(): string
     {
-        return self::formatQuantity($this->quantity).' '.$this->product->unit;
+        return NumberFormat::quantity($this->quantity).' '.$this->product->unit;
     }
 
     public function getMinimumStockLabelAttribute(): string
     {
-        return 'Min. '.self::formatQuantity($this->product->minimum_stock).' '.$this->product->unit;
+        return 'Min. '.NumberFormat::quantity($this->product->minimum_stock).' '.$this->product->unit;
     }
 
     public function getAverageCostLabelAttribute(): string
@@ -199,11 +200,5 @@ class InventoryBalance extends Model
     public function getStockValueLabelAttribute(): string
     {
         return CashierShift::formatRupiah($this->stock_value);
-    }
-
-    /** Indonesian number format with up to four decimals and no trailing zeros. */
-    public static function formatQuantity(float|int|string|null $quantity): string
-    {
-        return rtrim(rtrim(number_format((float) ($quantity ?? 0), 4, ',', '.'), '0'), ',');
     }
 }

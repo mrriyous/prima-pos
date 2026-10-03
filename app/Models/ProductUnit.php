@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\NumberFormat;
 use App\Support\TenantContext;
 use App\Traits\AppActivityLog;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -25,6 +26,9 @@ use Illuminate\Support\Carbon;
  * @property bool $is_active
  * @property Collection<int, ProductBarcode> $barcodes
  * @property Collection<int, ProductPrice> $prices
+ * @property-read string $conversion_label
+ * @property-read string $option_label
+ * @property-read string $price_label
  */
 #[Fillable(['product_id', 'name', 'abbreviation', 'conversion_quantity', 'is_base_unit', 'is_default_sale_unit', 'is_default_purchase_unit', 'is_active'])]
 class ProductUnit extends Model
@@ -77,6 +81,17 @@ class ProductUnit extends Model
     }
 
     /**
+     * Active units of active products that have an active retail price.
+     *
+     * @param  Builder<static>  $query
+     */
+    public function scopeSellable(Builder $query): void
+    {
+        $query->available()
+            ->whereHas('prices', fn (Builder $prices) => $prices->where('price_type', 'retail')->where('is_active', true));
+    }
+
+    /**
      * Units the cashier app can sell, with the stock of the store's own inventory location.
      *
      * @param  Builder<static>  $query
@@ -85,8 +100,7 @@ class ProductUnit extends Model
     {
         $inventoryLocationId = InventoryLocation::defaultIdFor(app(TenantContext::class)->locationId());
 
-        $query->available()
-            ->whereHas('prices', fn (Builder $prices) => $prices->where('price_type', 'retail')->where('is_active', true))
+        $query->sellable()
             ->with([
                 'product.inventoryBalances' => fn ($balances) => $balances->where('inventory_location_id', $inventoryLocationId),
                 'barcodes',
@@ -145,6 +159,34 @@ class ProductUnit extends Model
     public function scopeOrdered(Builder $query): void
     {
         $query->orderByDesc('is_base_unit')->orderBy('conversion_quantity')->orderBy('name');
+    }
+
+    /**
+     * Products by name, each with its main selling unit first, so a name or SKU
+     * lookup picks the unit the store usually sells. The cashier app's offline
+     * search uses the same order.
+     *
+     * @param  Builder<static>  $query
+     */
+    public function scopeSaleOrdered(Builder $query): void
+    {
+        $query->orderBy(Product::query()->select('name')->whereColumn('products.id', 'product_units.product_id'))
+            ->orderByDesc('is_default_sale_unit')
+            ->ordered();
+    }
+
+    /**
+     * Units as listed on the product edit page, each with its barcodes.
+     *
+     * @param  Builder<static>  $query
+     */
+    public function scopeForProductForm(Builder $query): void
+    {
+        $query->ordered()->with([
+            'product',
+            'prices',
+            'barcodes' => fn ($barcodes) => $barcodes->ordered()->with('unit'),
+        ]);
     }
 
     /** @param  Builder<static>  $query */
@@ -235,5 +277,31 @@ class ProductUnit extends Model
     public function activeBarcode(): ?ProductBarcode
     {
         return $this->barcodes->first(fn (ProductBarcode $barcode): bool => $barcode->is_active && $barcode->is_primary);
+    }
+
+    /** Sales, receivings, returns, and stock movements keep reading this unit's conversion. */
+    public function isUsed(): bool
+    {
+        return SaleItem::query()->where('product_unit_id', $this->id)->exists()
+            || StockReceivingItem::query()->where('unit_id', $this->id)->exists()
+            || SaleReturnItem::query()->where('product_unit_id', $this->id)->exists()
+            || InventoryTransactionLine::query()->where('product_unit_id', $this->id)->exists();
+    }
+
+    public function getConversionLabelAttribute(): string
+    {
+        return NumberFormat::quantity($this->conversion_quantity).' '.$this->product->unit;
+    }
+
+    public function getOptionLabelAttribute(): string
+    {
+        return "{$this->name} ({$this->abbreviation})";
+    }
+
+    public function getPriceLabelAttribute(): string
+    {
+        $price = $this->activeRetailPrice();
+
+        return $price ? CashierShift::formatRupiah($price->amount) : '—';
     }
 }

@@ -29,7 +29,10 @@ POS operations.
 The response contains the canonical business, location, machine, subscription, and payment-method
 configuration. The device should replace its cached copies with this response. Product data remains
 streamed from `GET /api/cashier/products/export` after cashier login so large catalogs do not make
-bootstrap responses expensive.
+bootstrap responses expensive. Each product line carries only the unit's main barcode; every active
+barcode (including old packaging and supplier codes) is streamed separately from
+`GET /api/cashier/products/barcodes/export` as `{"barcode", "product_unit_id"}` lines. The device
+downloads both files and replaces its product and barcode copies together.
 
 All cashier login, Shift, sale sync, history, refund, catalog, and payment queries are scoped from
 the authenticated machine. IDs from another business or location resolve as not found.

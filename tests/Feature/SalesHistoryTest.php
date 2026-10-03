@@ -5,7 +5,6 @@ namespace Tests\Feature;
 use App\Models\CashierShift;
 use App\Models\Location;
 use App\Models\PosMachine;
-use App\Models\Product;
 use App\Models\Sale;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -129,13 +128,40 @@ class SalesHistoryTest extends TestCase
             ->where('sale.stored_receipt', "Prima Mart\nTOTAL Rp25.000"));
     }
 
+    public function test_sale_detail_shows_where_and_by_whom_it_was_rung_up(): void
+    {
+        [$user, $sale] = $this->sale();
+        $sale->update(['cashier_username' => 'kasir01']);
+        $sale->payments()->firstOrFail()->update(['reference' => 'REF-778', 'fields' => [['key' => 'bank', 'label' => 'Bank', 'value' => 'BCA'], ['key' => 'note', 'label' => 'Catatan', 'value' => ' ']]]);
+        $sale->shift->posMachine->delete();
+        $sale->shift->delete();
+
+        $this->actingAs($user)->get(route('sales.show', $sale))
+            ->assertOk()->assertInertia(fn (Assert $page) => $page
+            ->where('sale.cashier', $user->name)
+            ->where('sale.cashier_username', 'kasir01')
+            ->where('sale.pos_machine', 'Mesin POS Utama')
+            ->where('sale.pos_machine_code', 'POS-UTAMA')
+            ->where('sale.shift.status_label', 'Sedang berjalan')
+            ->where('sale.shift.closed_at', null)
+            ->where('sale.shift.report_url', route('shifts.show', $sale->cashier_shift_id))
+            ->where('sale.items_count_label', '1 produk')
+            ->has('sale.payments', 1)
+            ->where('sale.payments.0.method', 'Tunai')
+            ->where('sale.payments.0.amount_formatted', 'Rp 25.000')
+            ->where('sale.payments.0.amount_received_formatted', 'Rp 30.000')
+            ->where('sale.payments.0.change_amount_formatted', 'Rp 5.000')
+            ->where('sale.payments.0.reference', 'REF-778')
+            ->where('sale.payments.0.fields', [['key' => 'bank', 'label' => 'Bank', 'value' => 'BCA']]));
+    }
+
     /** @return array{User, Sale} */
     private function sale(): array
     {
         $user = User::factory()->admin()->create();
         $machine = PosMachine::create(['name' => 'Mesin POS Utama', 'code' => 'POS-UTAMA', 'is_active' => true]);
         $shift = CashierShift::create(['pos_machine_id' => $machine->id, 'user_id' => $user->id, 'status' => CashierShift::STATUS_OPEN, 'opening_balance' => 100000, 'opened_at' => now()]);
-        $product = Product::create(['name' => 'Biskuit Kelapa', 'sku' => 'BSK-001', 'barcode' => '8991001001', 'unit' => 'pcs', 'cost_price' => 9000, 'selling_price' => 12500, 'stock_quantity' => 10, 'minimum_stock' => 2, 'is_active' => true]);
+        $product = $this->seedProduct(['name' => 'Biskuit Kelapa', 'sku' => 'BSK-001', 'barcode' => '8991001001', 'unit' => 'pcs', 'cost_price' => 9000, 'selling_price' => 12500, 'stock_quantity' => 10, 'minimum_stock' => 2, 'is_active' => true]);
         $unit = $product->units()->firstOrFail();
         $sale = Sale::create(['invoice_number' => 'INV-260915-0001', 'cashier_shift_id' => $shift->id, 'user_id' => $user->id, 'status' => Sale::STATUS_COMPLETED, 'subtotal' => 25000, 'discount' => 0, 'total' => 25000, 'completed_at' => now()]);
         $sale->payments()->create(['method_code' => Sale::PAYMENT_CASH, 'method_name' => 'Tunai', 'affects_cash_drawer' => true, 'amount' => 25000, 'amount_received' => 30000, 'change_amount' => 5000]);

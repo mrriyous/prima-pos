@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Head, router } from '@inertiajs/vue3';
+import { Head, Link, router } from '@inertiajs/vue3';
 import { Ban, History, PackageCheck, Printer, RotateCcw } from '@lucide/vue';
 import { computed, reactive, ref } from 'vue';
 import { toast } from 'vue-sonner';
@@ -55,6 +55,16 @@ type Item = {
     net_total: number;
     net_total_formatted: string;
 };
+type Payment = {
+    id: number;
+    method: string;
+    amount_formatted: string;
+    amount_received_formatted: string;
+    change_amount: number;
+    change_amount_formatted: string;
+    reference: string | null;
+    fields: Array<{ key: string; label: string; value: string }>;
+};
 type SaleReturn = {
     id: number;
     type: 'return' | 'void';
@@ -73,7 +83,19 @@ type Sale = {
     receipt_date: string;
     receipt_time: string;
     cashier: string;
+    cashier_username: string | null;
     location: string | null;
+    location_code: string | null;
+    pos_machine: string;
+    pos_machine_code: string;
+    shift: {
+        status_label: string;
+        opened_at: string;
+        closed_at: string | null;
+        report_url: string | null;
+    };
+    items_count_label: string;
+    payments: Payment[];
     payment_method: string;
     payment_method_value: string;
     payment_reference: string | null;
@@ -323,6 +345,81 @@ function submitVoid(): void {
 
         <div class="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_auto]">
             <div class="print-hidden min-w-0 space-y-6">
+                <section class="app-card">
+                    <div class="app-card-header">
+                        <h2 class="font-semibold">Informasi transaksi</h2>
+                    </div>
+                    <dl
+                        class="app-card-body grid gap-x-6 gap-y-5 text-sm sm:grid-cols-2 lg:grid-cols-3"
+                    >
+                        <div>
+                            <dt class="text-muted-foreground">Waktu</dt>
+                            <dd class="mt-1 font-medium">
+                                {{ sale.completed_at }}
+                            </dd>
+                        </div>
+                        <div>
+                            <dt class="text-muted-foreground">Lokasi</dt>
+                            <dd class="mt-1 font-medium">
+                                {{ sale.location ?? '—' }}
+                            </dd>
+                            <dd
+                                v-if="sale.location_code"
+                                class="text-muted-foreground font-mono text-xs"
+                            >
+                                {{ sale.location_code }}
+                            </dd>
+                        </div>
+                        <div>
+                            <dt class="text-muted-foreground">Mesin POS</dt>
+                            <dd class="mt-1 font-medium">
+                                {{ sale.pos_machine }}
+                            </dd>
+                            <dd class="text-muted-foreground font-mono text-xs">
+                                {{ sale.pos_machine_code }}
+                            </dd>
+                        </div>
+                        <div>
+                            <dt class="text-muted-foreground">Kasir</dt>
+                            <dd class="mt-1 font-medium">{{ sale.cashier }}</dd>
+                            <dd
+                                v-if="sale.cashier_username"
+                                class="text-muted-foreground text-xs"
+                            >
+                                {{ sale.cashier_username }}
+                            </dd>
+                        </div>
+                        <div>
+                            <dt class="text-muted-foreground">Shift</dt>
+                            <dd class="mt-1 font-medium">
+                                {{ sale.shift.status_label }}
+                            </dd>
+                            <dd class="text-muted-foreground text-xs">
+                                Dibuka {{ sale.shift.opened_at }}
+                            </dd>
+                            <dd
+                                v-if="sale.shift.closed_at"
+                                class="text-muted-foreground text-xs"
+                            >
+                                Ditutup {{ sale.shift.closed_at }}
+                            </dd>
+                            <dd v-if="sale.shift.report_url" class="mt-1">
+                                <Link
+                                    :href="sale.shift.report_url"
+                                    class="text-primary text-xs font-medium hover:underline"
+                                    >Lihat laporan Shift</Link
+                                >
+                            </dd>
+                        </div>
+                        <div>
+                            <dt class="text-muted-foreground">Jumlah produk</dt>
+                            <dd class="mt-1 font-medium">
+                                {{ sale.items_count_label }}
+                            </dd>
+                        </div>
+                    </dl>
+                </section>
+
                 <section class="app-card overflow-hidden">
                     <div class="app-card-header">
                         <h2 class="font-semibold">Barang terjual</h2>
@@ -452,6 +549,60 @@ function submitVoid(): void {
                         >
                             <span>Total Transaksi</span>
                             <span>{{ sale.total_formatted }}</span>
+                        </div>
+                    </div>
+                </section>
+
+                <section class="app-card overflow-hidden">
+                    <div class="app-card-header">
+                        <h2 class="font-semibold">Pembayaran</h2>
+                    </div>
+                    <div class="divide-y">
+                        <div
+                            v-for="payment in sale.payments"
+                            :key="payment.id"
+                            class="p-5 text-sm"
+                        >
+                            <div
+                                class="flex items-baseline justify-between gap-4 font-semibold"
+                            >
+                                <span>{{ payment.method }}</span>
+                                <span>{{ payment.amount_formatted }}</span>
+                            </div>
+                            <dl class="mt-3 space-y-2">
+                                <div class="flex justify-between gap-6">
+                                    <dt class="text-muted-foreground">Diterima</dt>
+                                    <dd>{{ payment.amount_received_formatted }}</dd>
+                                </div>
+                                <div
+                                    v-if="payment.change_amount"
+                                    class="flex justify-between gap-6"
+                                >
+                                    <dt class="text-muted-foreground">Kembalian</dt>
+                                    <dd>{{ payment.change_amount_formatted }}</dd>
+                                </div>
+                                <div
+                                    v-if="payment.reference"
+                                    class="flex justify-between gap-6"
+                                >
+                                    <dt class="text-muted-foreground">Referensi</dt>
+                                    <dd class="text-right font-mono break-all">
+                                        {{ payment.reference }}
+                                    </dd>
+                                </div>
+                                <div
+                                    v-for="field in payment.fields"
+                                    :key="field.key"
+                                    class="flex justify-between gap-6"
+                                >
+                                    <dt class="text-muted-foreground">
+                                        {{ field.label }}
+                                    </dt>
+                                    <dd class="text-right break-all">
+                                        {{ field.value }}
+                                    </dd>
+                                </div>
+                            </dl>
                         </div>
                     </div>
                 </section>

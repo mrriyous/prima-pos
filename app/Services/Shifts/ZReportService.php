@@ -12,7 +12,7 @@ class ZReportService
     /** Snapshot financial records, never recalculate a saved closing report. */
     public function snapshot(CashierShift $shift): array
     {
-        $shift->loadMissing(['cashier', 'posMachine', 'business', 'location']);
+        $shift->loadMissing(['business', 'location']);
         $allSales = $shift->sales()->with('payments')->orderBy('id')->get();
         $sales = $allSales->where('status', '!=', Sale::STATUS_VOIDED)->values();
         $returns = $shift->saleReturns()->orderBy('id')->get();
@@ -45,12 +45,12 @@ class ZReportService
         return [
             'shift_id' => $shift->id,
             'business' => $shift->business?->name,
-            'location' => $location?->name,
+            'location' => $shift->location_name,
             'address' => $location?->formattedAddress(),
             'phone' => $location?->phone,
             'timezone_offset' => $offset === null ? (int) config('pos.display_timezone_offset', 420) : (int) $offset,
-            'cashier' => $shift->cashier?->name,
-            'machine' => $shift->posMachine?->name,
+            'cashier' => $shift->cashier_name,
+            'machine' => $shift->pos_machine_name,
             'opened_at' => $shift->opened_at->toIso8601String(),
             'transaction_count' => $sales->count(),
             'voided_count' => $allSales->count() - $sales->count(),
@@ -103,7 +103,8 @@ class ZReportService
             $this->center($lines, 'Telp: '.$snapshot['phone'], $width);
         }
         $lines[] = $double;
-        $this->center($lines, $closed ? '*** Z-REPORT ***' : '*** Z-REPORT ***', $width);
+        // $this->center($lines, $closed ? '*** Z-REPORT ***' : '*** Z-REPORT ***', $width);
+        $this->center($lines, '*** Z-REPORT ***', $width);
         $lines[] = $double;
         $this->row($lines, 'No. laporan', $number, $width);
         $this->row($lines, 'Mesin POS', (string) $snapshot['machine'], $width);
@@ -114,8 +115,7 @@ class ZReportService
         } else {
             $this->row($lines, 'Dicetak', $this->dateTime(now()->toIso8601String(), $offset), $width);
         }
-        $this->row($lines, 'Status', $closed ? 'DITUTUP' : 'BELUM DITUTUP', $width);
-        $lines[] = $single;
+        // $this->row($lines, 'Status', $closed ? 'DITUTUP' : 'BELUM DITUTUP', $width);
 
         $this->section($lines, 'RINGKASAN PENJUALAN', $width);
         $this->row($lines, 'Penjualan bruto', $this->money($snapshot['gross_sales']), $width);
@@ -168,12 +168,9 @@ class ZReportService
         }
 
         $lines[] = $double;
-        if ($closed) {
-            $this->center($lines, 'SHIFT BERHASIL DITUTUP', $width);
-            $this->center($lines, 'TERIMA KASIH, SELAMAT ISTIRAHAT', $width);
-        } else {
-            $this->center($lines, 'CEK STRUK - BELUM DITUTUP', $width);
-        }
+        $this->center($lines, 'SHIFT BERHASIL DITUTUP', $width);
+        $this->center($lines, 'TERIMA KASIH, SELAMAT ISTIRAHAT', $width);
+
         $lines[] = $double;
 
         $report['receipt_text'] = implode("\n", $lines);
@@ -225,7 +222,7 @@ class ZReportService
     private function section(array &$lines, string $title, int $width): void
     {
         $lines[] = '';
-        $lines[] = substr('[ '.$title.' ]', 0, $width);
+        $lines[] = substr('['.$title.']', 0, $width);
     }
 
     private function money(float $amount): string

@@ -11,7 +11,7 @@ class DatabaseSeeder extends Seeder
      * Seed the application's database.
      *
      * Note: WithoutModelEvents is intentionally not used so Product::created
-     * can create units, barcodes, prices, and inventory balances.
+     * can create each product's inventory balance.
      */
     public function run(): void
     {

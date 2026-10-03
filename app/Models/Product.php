@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\Catalog\ProductImageService;
 use App\Support\TenantContext;
 use App\Traits\AppActivityLog;
 use App\Traits\BelongsToBusiness;
@@ -13,10 +14,10 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
-/** @property int $id @property string $name @property string $sku @property string|null $barcode @property string $unit @property string $cost_price @property string $average_cost_price @property string $selling_price @property int $stock_quantity @property string $minimum_stock @property int|null $product_category_id @property ProductCategory|null $category @property ProductUnit|null $defaultSaleUnit @property \Illuminate\Database\Eloquent\Collection<int, ProductUnit> $units @property \Illuminate\Database\Eloquent\Collection<int, InventoryBalance> $inventoryBalances @property InventoryBalance|null $inventoryBalance */
+/** @property int $id @property int $business_id @property string $name @property string|null $image_key @property string $sku @property string $unit @property string $cost_price @property string $average_cost_price @property int $stock_quantity @property string $minimum_stock @property int|null $product_category_id @property ProductCategory|null $category @property ProductUnit|null $defaultSaleUnit @property \Illuminate\Database\Eloquent\Collection<int, ProductUnit> $units @property \Illuminate\Database\Eloquent\Collection<int, InventoryBalance> $inventoryBalances @property InventoryBalance|null $inventoryBalance @property-read string|null $image_url @property-read string|null $image_medium_url @property-read string|null $image_thumb_url @property-read string|null $image_original_url */
 #[Fillable([
-    'business_id', 'product_category_id', 'name', 'sku', 'barcode', 'unit', 'cost_price',
-    'average_cost_price', 'selling_price', 'stock_quantity', 'minimum_stock', 'is_active',
+    'business_id', 'product_category_id', 'name', 'image_key', 'sku', 'unit', 'cost_price',
+    'average_cost_price', 'stock_quantity', 'minimum_stock', 'is_active',
 ])]
 class Product extends Model
 {
@@ -25,19 +26,6 @@ class Product extends Model
     protected static function booted(): void
     {
         static::created(function (Product $product): void {
-            $unit = $product->units()->create([
-                'name' => $product->unit,
-                'abbreviation' => $product->unit,
-                'conversion_quantity' => 1,
-                'is_base_unit' => true,
-                'is_default_sale_unit' => true,
-                'is_default_purchase_unit' => true,
-                'is_active' => true,
-            ]);
-            if ($product->barcode) {
-                $unit->barcodes()->create(['product_id' => $product->id, 'barcode' => $product->barcode, 'barcode_type' => 'ean', 'is_primary' => true, 'is_active' => true]);
-            }
-            $unit->prices()->create(['price_type' => 'retail', 'amount' => $product->selling_price, 'is_active' => true]);
             $locationQuery = InventoryLocation::query()->where('is_active', true);
             if (app(TenantContext::class)->locationId() !== null) {
                 $locationQuery->where('location_id', app(TenantContext::class)->locationId());
@@ -67,7 +55,6 @@ class Product extends Model
         return [
             'cost_price' => 'decimal:2',
             'average_cost_price' => 'decimal:4',
-            'selling_price' => 'decimal:2',
             'stock_quantity' => 'integer',
             'minimum_stock' => 'integer',
             'is_active' => 'boolean',
@@ -150,7 +137,6 @@ class Product extends Model
         $query->where(fn (Builder $inner) => $inner
             ->where('name', 'like', $like)
             ->orWhere('sku', 'like', $like)
-            ->orWhere('barcode', 'like', $like)
             ->orWhereHas('barcodes', fn (Builder $barcodes) => $barcodes->where('barcode', 'like', $like))
             ->orWhereHas('category', fn (Builder $category) => $category
                 ->where('name', 'like', $like)
@@ -216,11 +202,6 @@ class Product extends Model
         return (float) ($this->inventoryBalance->average_cost ?? $this->average_cost_price);
     }
 
-    public function getPriceFormattedAttribute(): string
-    {
-        return CashierShift::formatRupiah($this->selling_price);
-    }
-
     public function getStockLabelAttribute(): string
     {
         return $this->stock_quantity.' '.$this->unit;
@@ -234,5 +215,25 @@ class Product extends Model
     public function getStatusLabelAttribute(): string
     {
         return $this->is_active ? 'Aktif' : 'Nonaktif';
+    }
+
+    public function getImageUrlAttribute(): ?string
+    {
+        return app(ProductImageService::class)->url($this);
+    }
+
+    public function getImageMediumUrlAttribute(): ?string
+    {
+        return app(ProductImageService::class)->url($this, ProductImageService::MEDIUM);
+    }
+
+    public function getImageThumbUrlAttribute(): ?string
+    {
+        return app(ProductImageService::class)->url($this, ProductImageService::THUMB);
+    }
+
+    public function getImageOriginalUrlAttribute(): ?string
+    {
+        return app(ProductImageService::class)->url($this, ProductImageService::ORIGINAL);
     }
 }

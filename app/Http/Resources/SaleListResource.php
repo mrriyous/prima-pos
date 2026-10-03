@@ -22,7 +22,7 @@ class SaleListResource extends JsonResource
             'local_time' => $this->local_time,
             'local_time_formatted' => $this->local_time_formatted,
             'cashier' => $this->cashier->name,
-            'pos_machine_code' => $this->shift->posMachine->code,
+            'pos_machine_code' => $this->shift->pos_machine_code,
             'location' => $this->location?->name,
             'location_code' => $this->location_code,
             'items_count' => $this->items_count,

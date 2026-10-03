@@ -37,7 +37,7 @@ class CashierHeldTransactionTest extends TestCase
         $held = HeldTransaction::query()->firstOrFail();
         $this->assertSame(1, $held->cart_state['version']);
         $this->assertSame(10000, $held->cart_state['items'][0]['product']['price']);
-        $this->assertSame(12500.0, (float) $product->refresh()->selling_price);
+        $this->assertSame(12500.0, (float) $unit->activeRetailPrice()?->amount);
 
         $this->withHeaders($headers)
             ->getJson('/api/cashier/held-transactions')
@@ -286,7 +286,7 @@ class CashierHeldTransactionTest extends TestCase
     {
         $category = ProductCategory::create(['name' => 'Makanan', 'slug' => 'makanan', 'is_active' => true]);
 
-        return Product::create([
+        return $this->seedProduct([
             'product_category_id' => $category->id,
             'name' => 'Biskuit Kelapa',
             'sku' => 'BSK-001',

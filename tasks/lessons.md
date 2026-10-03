@@ -115,12 +115,44 @@
 - A modal that resets its form when opened must watch a source array, `watch([() => props.open, () => props.item?.id], …)`, never a getter that returns a new array, `watch(() => [props.open, props.item?.id], …)`. The getter form re-fires whenever a partial reload (`router.reload({ only: [...] })`) replaces the item object, even with the same id, which silently wipes one-time data such as a freshly generated device token and any unsaved edits.
 - Before claiming state "survives a reload", prove it: simulate the prop replacement with Vue reactivity (or in the browser) instead of reasoning about it.
 
+## 2026-10-02 — Verify file previews inside dialogs before handoff
+
+- Image crop dialogs must decode the selected file and be exercised in the real dialog lifecycle before completion; a passing production build does not prove a blob preview is visible.
+- When a cropper is mounted inside a teleported or animated dialog, account for its container measurement timing and render an explicit loading/error state instead of leaving an empty crop surface.
+
 ## 2026-09-27 — Product seed data must exercise the unit model
 
 - Seeded piece-based products use the unit name `Piece` and abbreviation `PC`; do not persist the legacy `pcs` abbreviation in new seed data.
 - Keep representative multi-unit products in `ProductSeeder`, with a conversion quantity, price, and distinct barcode for every unit, so seed data exercises the same unit structure used by the product form and POS API.
 
+## 2026-10-03 — Every history page is a standard list page
+
+- Any "Riwayat …" or operational index (Shift, transaksi, penerimaan, and similar) starts as a list page: filter form in `app-card-header` with text search, status select when the record has a status, `DatePicker` from/to range, Cari/Reset with `size="field"`, a table whose primary column links to a separate `/{resource}/{id}` detail page, and `Paginated::make` pagination. Do not ship a single-date picker in the page header or render a selected record's detail above the list.
+- Timestamp columns in list tables use the Riwayat Transaksi two-line pattern: date (`d M Y`) on top, time (`H:i`) below in `text-muted-foreground text-xs`, both sent as separate `*_date_formatted` / `*_time_formatted` fields defined as model accessors (like `Sale::getLocalDateFormattedAttribute`). Resources only read `$this->xxx_formatted`; never call `formatLocalTime()` or other formatting helpers inside a Resource. Never show a combined "date, time" string in a list cell; show `—` when the timestamp is empty.
+- Filters are model scopes fed by a Form Request `filters()` method; the list uses a lean `*ListResource` and never computes per-row aggregates (such as payment totals) that only the detail page shows.
+
+## 2026-10-03 — Debug in the project, not in throwaway harnesses
+
+- When a UI bug cannot be reproduced because local login fails, ask the user for working credentials or for a comparison page right away. Do not build temporary HTML/TS test pages and iterate on them; that burns the user's time without changing the product.
+- First diff the broken page against a sibling page the user confirms works (e.g. Riwayat Transaksi), and copy its structure exactly. List filter rows copy Riwayat Transaksi's grid (`sm:grid-cols-2 lg:grid-cols-4 2xl:grid-cols-[…]`, search `sm:col-span-2 2xl:col-span-1`, date pickers before selects).
+- Do not call a bug fixed because a layout change made it disappear. The "second date picker won't open" bug came back as "second select won't open"; the real cause was Teleport hydration (next lesson). Read the console warnings and the library source before reshuffling markup.
+
+## 2026-10-03 — Never hydrate a Teleport under Inertia SSR
+
+- SSR is on (`config/inertia.php`), and Inertia does not inject teleported markup. Hydrating a `<Teleport to="body">` therefore matches its placeholder against unrelated `<body>` nodes, and Vue's mismatch handler deletes them, including neighbouring Teleports' anchors. The next dropdown then cannot mount. The console shows "Hydration completed but contains mismatches".
+- Any floating layer must not exist during hydration: put the open state on the Teleport itself (`<Teleport v-if="teleportTo && isOpen">`, as in `CustomSelect` and `PhoneInput`), use reka-ui portals (they wait for `useMounted`), or for third-party components use `useClientTeleport` (teleport off until mounted, then a `key` re-mount, as in the date pickers). The leftover date-picker "children mismatch" warning is harmless: Vue only adds the missing nodes.
+- Verify hydration fixes against the unmodified code as well as the fix: capture `console.warn` with `Page.addScriptToEvaluateOnNewDocument` and look for "Hydration node mismatch" naming a `<body>`-level node (such as `<script data-page="app">`). Server HTML fetched after an edit only shows the edited version.
+
+## 2026-10-03 — Only run formatters the project installs
+
+- The project formats PHP with Pint (`vendor/bin/pint --dirty`) and has no Prettier dependency. Never run `npx prettier` on Vue files; it downloads an unconfigured version and rewraps unrelated lines. Check `git diff --stat` after formatting to confirm only intended lines changed.
+
 ## 2026-09-27 — Receipt content outside the builder is only what the user asked for
 
 - The receipt header and footer belong to the owner's receipt builder (`ReceiptTemplateService`). Do not hardcode extra header/footer lines (machine name, location, logo) in `saleReceiptLines`; if something should be optional, offer it as a builder variable.
 - When consolidating or refactoring existing code, list the inherited behavior that bypasses user configuration and flag it instead of silently carrying it forward.
+
+## 2026-10-03 — Cashier behavior changes ship online and offline together
+
+- The cashier app lives at `/Users/alfisyahri/Documents/WORK/Apps/PrimaPosCashier`. It searches its own SQLite copy of the catalog (`AppDatabase.findProduct` / `searchProducts`) whenever the server is unreachable. Any change to cashier lookup, search, or product data on the server must land in the app's offline path in the same task, not be left as a "follow-up".
+- New product fields reach the app through `Cashier\ProductResource`: add them to the contract snapshot by hand when unrelated uncommitted work also changes the snapshot, and in the app update `Product`, the fresh SQLite schema, and `onUpgrade` together with a real upgrade test.

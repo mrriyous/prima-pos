@@ -3,6 +3,7 @@ import { VueDatePicker } from '@vuepic/vue-datepicker';
 import type { HTMLAttributes } from 'vue';
 import { computed } from 'vue';
 import { useAppearance } from '@/composables/useAppearance';
+import { useClientTeleport } from '@/composables/useClientTeleport';
 import { resolveDatePickerLocale } from '@/lib/datePickerLocale';
 import { cn } from '@/lib/utils';
 
@@ -25,6 +26,7 @@ const props = withDefaults(defineProps<{
 const emit = defineEmits<{ (e: 'update:modelValue', value: string): void }>();
 const { resolvedAppearance } = useAppearance();
 const isDark = computed(() => resolvedAppearance.value === 'dark');
+const { key: pickerKey, teleport } = useClientTeleport(() => (props.inline ? false : props.teleportTo));
 
 function normalizeDate(value: Date | string | null | undefined) {
     if (!value) return undefined;
@@ -52,6 +54,7 @@ const highlightConfig = computed(() => {
 <template>
     <div class="date-picker-pos dp__main" :class="cn('w-full min-w-0', props.class, inline && 'dp-inline-only dp-inline-flush')">
         <VueDatePicker
+            :key="pickerKey"
             :model-value="modelValue"
             :locale="resolveDatePickerLocale()"
             :inline="inline ? { input: false } : undefined"
@@ -65,7 +68,7 @@ const highlightConfig = computed(() => {
             :formats="{ input: 'dd/MM/yyyy' }"
             auto-apply
             :dark="isDark"
-            :teleport="inline ? false : teleportTo"
+            :teleport="teleport"
             :clearable="!inline"
             class="dp-pos"
             @update:model-value="emit('update:modelValue', $event ?? '')"

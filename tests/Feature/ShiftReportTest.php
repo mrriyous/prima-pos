@@ -3,8 +3,8 @@
 namespace Tests\Feature;
 
 use App\Models\CashierShift;
+use App\Models\Location;
 use App\Models\PosMachine;
-use App\Models\Product;
 use App\Models\Sale;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -30,8 +30,8 @@ class ShiftReportTest extends TestCase
             'difference' => 0, 'opened_at' => now(), 'closed_at' => now(),
         ]);
         $shift->forceFill(['z_report' => ['report_number' => 'Z-TEST', 'receipt_text' => 'Saved original']])->save();
-        $url = route('shifts.index', ['shift' => $shift->id]);
-        $this->actingAs($admin)->get($url)->assertOk()->assertInertia(fn (Assert $page) => $page->where('z_report.receipt_text', 'Saved original'));
+        $url = route('shifts.show', $shift);
+        $this->actingAs($admin)->get($url)->assertOk()->assertInertia(fn (Assert $page) => $page->component('shifts/Show')->where('z_report.receipt_text', 'Saved original'));
         $this->actingAs($manager)->get($url)->assertOk()->assertInertia(fn (Assert $page) => $page->where('z_report', null));
         $this->actingAs($cashier)->get($url)->assertForbidden();
     }
@@ -45,7 +45,7 @@ class ShiftReportTest extends TestCase
     {
         $admin = User::factory()->admin()->create();
         $cashier = User::factory()->create(['name' => 'Kasir Satu']);
-        $product = Product::create([
+        $product = $this->seedProduct([
             'name' => 'Air Mineral',
             'sku' => 'AIR-001',
             'barcode' => '8991001999',
@@ -76,7 +76,7 @@ class ShiftReportTest extends TestCase
     {
         $admin = User::factory()->admin()->create();
         $cashier = User::factory()->create();
-        $product = Product::create([
+        $product = $this->seedProduct([
             'name' => 'Air Mineral', 'sku' => 'AIR-002', 'barcode' => '8991001998', 'unit' => 'pcs',
             'cost_price' => 2000, 'selling_price' => 5000, 'stock_quantity' => 20, 'minimum_stock' => 2, 'is_active' => true,
         ]);
@@ -84,17 +84,145 @@ class ShiftReportTest extends TestCase
         $this->checkout($shift, $product, 2, 10000, Sale::PAYMENT_QRIS, reference: 'QR-001');
         $this->checkout($shift, $product, 1, 5000);
 
-        $this->actingAs($admin)->get(route('shifts.index', ['shift' => $shift->id]))
+        $this->actingAs($admin)->get(route('shifts.show', $shift))
+            ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
-                ->where('shifts.0.net_sales_formatted', 'Rp 15.000')
-                ->where('shifts.0.expected_balance_formatted', 'Rp 105.000')
-                ->has('shifts.0.payment_totals', 2)
-                ->where('shifts.0.payment_totals.0.code', Sale::PAYMENT_CASH)
-                ->where('shifts.0.payment_totals.0.total_formatted', 'Rp 5.000')
-                ->where('shifts.0.payment_totals.0.affects_cash_drawer', true)
-                ->where('shifts.0.payment_totals.1.code', Sale::PAYMENT_QRIS)
-                ->where('shifts.0.payment_totals.1.total_formatted', 'Rp 10.000')
+                ->component('shifts/Show')
+                ->where('shift.net_sales_formatted', 'Rp 15.000')
+                ->where('shift.expected_balance_formatted', 'Rp 105.000')
+                ->has('shift.payment_totals', 2)
+                ->where('shift.payment_totals.0.code', Sale::PAYMENT_CASH)
+                ->where('shift.payment_totals.0.total_formatted', 'Rp 5.000')
+                ->where('shift.payment_totals.0.affects_cash_drawer', true)
+                ->where('shift.payment_totals.1.code', Sale::PAYMENT_QRIS)
+                ->where('shift.payment_totals.1.total_formatted', 'Rp 10.000')
                 ->has('sales', 2));
+    }
+
+    public function test_shift_list_links_each_shift_to_its_detail_page(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $cashier = User::factory()->create(['name' => 'Kasir Pagi']);
+        $shift = $this->openShift($cashier, 100000);
+
+        $this->actingAs($admin)->get(route('shifts.index'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('shifts/Index')
+                ->has('shifts.data', 1)
+                ->where('shifts.total', 1)
+                ->where('shifts.data.0.cashier_name', 'Kasir Pagi')
+                ->where('shifts.data.0.report_url', route('shifts.show', $shift))
+                ->where('shifts.data.0.closed_date_formatted', null)
+                ->where('shifts.data.0.closed_time_formatted', null)
+                ->missing('shifts.data.0.payment_totals')
+                ->missing('sales')
+                ->missing('z_report'));
+
+        $this->actingAs($admin)->get(route('shifts.show', $shift))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page->where('shift.id', $shift->id));
+
+        $this->actingAs($cashier)->get(route('shifts.show', $shift))->assertForbidden();
+    }
+
+    public function test_shift_keeps_cashier_machine_and_location_names_after_they_change(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $cashier = User::factory()->create(['name' => 'Kasir Pagi', 'username' => 'kasirpagi']);
+        $machine = PosMachine::create(['name' => 'Kasir Depan', 'code' => 'POS-DPN', 'is_active' => true]);
+        $shift = $this->openShift($cashier, 100000, $machine);
+        $location = $shift->location;
+        $locationName = $location->name;
+        $locationCode = $location->code;
+
+        $this->assertSame('kasirpagi', $shift->cashier_username);
+        $this->assertSame($locationName, $shift->location_name);
+        $this->assertSame($locationCode, $shift->location_code);
+
+        $cashier->update(['name' => 'Nama Baru']);
+        $cashier->delete();
+        $machine->update(['name' => 'Mesin Baru', 'code' => 'POS-BARU']);
+        $machine->delete();
+        $location->update(['name' => 'Lokasi Baru']);
+
+        $this->actingAs($admin)->get(route('shifts.index', ['search' => 'kasirpagi']))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->has('shifts.data', 1)
+                ->where('shifts.data.0.cashier_name', 'Kasir Pagi')
+                ->where('shifts.data.0.pos_machine_name', 'Kasir Depan')
+                ->where('shifts.data.0.pos_machine_code', 'POS-DPN'));
+
+        $this->actingAs($admin)->get(route('shifts.show', $shift))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('shift.cashier_name', 'Kasir Pagi')
+                ->where('shift.pos_machine_name', 'Kasir Depan'));
+
+        $this->assertSame($locationName, $shift->fresh()->location_name);
+    }
+
+    public function test_shift_list_shows_and_filters_by_location(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $branch = Location::withoutGlobalScopes()->create([
+            'business_id' => $admin->business_id,
+            'name' => 'Cabang',
+            'code' => 'CBG',
+            'is_active' => true,
+        ]);
+        $this->openShift(User::factory()->create(['name' => 'Kasir Utama']), 100000);
+        $branchMachine = PosMachine::create(['location_id' => $branch->id, 'name' => 'Kasir Cabang', 'code' => 'POS-CBG', 'is_active' => true]);
+        $branchShift = $this->openShift(User::factory()->create(['name' => 'Kasir Cabang']), 100000, $branchMachine);
+
+        $this->actingAs($admin)->get(route('shifts.index'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->has('shifts.data', 2)
+                ->where('filters.location_id', null)
+                ->has('locations', 2));
+
+        $this->actingAs($admin)->get(route('shifts.index', ['location_id' => $branch->id]))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('filters.location_id', $branch->id)
+                ->has('shifts.data', 1)
+                ->where('shifts.data.0.id', $branchShift->id)
+                ->where('shifts.data.0.location_name', 'Cabang')
+                ->where('shifts.data.0.location_code', 'CBG'));
+
+        $this->actingAs($admin)->get(route('shifts.index', ['location_id' => 999999]))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('filters.location_id', null)
+                ->has('shifts.data', 2));
+    }
+
+    public function test_shift_list_filters_by_cashier_or_machine_text_and_status(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $machine = PosMachine::create(['name' => 'Kasir Depan', 'code' => 'POS-DPN', 'is_active' => true]);
+        $other = PosMachine::create(['name' => 'Kasir Belakang', 'code' => 'POS-BLK', 'is_active' => true]);
+        $base = [
+            'status' => CashierShift::STATUS_CLOSED, 'opening_balance' => 0, 'expected_closing_balance' => 0,
+            'closing_counted_balance' => 0, 'difference' => 0, 'opened_at' => now()->subHours(3), 'closed_at' => now()->subHour(),
+        ];
+        CashierShift::create([...$base, 'pos_machine_id' => $machine->id, 'user_id' => User::factory()->create(['name' => 'Siti Aminah'])->id]);
+        CashierShift::create([...$base, 'pos_machine_id' => $other->id, 'user_id' => User::factory()->create(['name' => 'Budi', 'username' => 'budi01'])->id]);
+        CashierShift::create([...$base, 'status' => CashierShift::STATUS_OPEN, 'closed_at' => null, 'pos_machine_id' => $other->id, 'user_id' => User::factory()->create(['name' => 'Rina'])->id]);
+
+        $names = fn (array $query) => $this->actingAs($admin)->get(route('shifts.index', $query))
+            ->assertOk()->viewData('page')['props']['shifts']['data'];
+
+        $this->assertSame(['Siti Aminah'], array_column($names(['search' => 'siti']), 'cashier_name'));
+        $this->assertSame(['Budi'], array_column($names(['search' => 'budi01']), 'cashier_name'));
+        $this->assertSame(['Siti Aminah'], array_column($names(['search' => 'POS-DPN']), 'cashier_name'));
+        $this->assertSame(['Rina'], array_column($names(['status' => CashierShift::STATUS_OPEN]), 'cashier_name'));
+        $this->assertCount(2, $names(['status' => CashierShift::STATUS_CLOSED]));
+        $this->assertCount(3, $names([]));
+
+        $this->actingAs($admin)->get(route('shifts.index', ['status' => 'bogus']))->assertSessionHasErrors('status');
     }
 
     public function test_admin_can_open_shift_report_for_a_previous_date(): void
@@ -118,14 +246,19 @@ class ShiftReportTest extends TestCase
             'closed_at' => $openedAt->addHours(8),
         ]);
 
-        $this->actingAs($admin)->get(route('shifts.index', ['date' => $openedAt->toDateString()]))
+        $day = $openedAt->toDateString();
+        $this->actingAs($admin)->get(route('shifts.index', ['from' => $day, 'to' => $day]))
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->component('shifts/Index')
-                ->has('shifts', 1)
-                ->where('shifts.0.cashier_name', 'Kasir Malam')
-                ->where('shifts.0.expected_balance_formatted', 'Rp 215.000')
-                ->where('shifts.0.closing_counted_balance_formatted', 'Rp 214.000'));
+                ->has('shifts.data', 1)
+                ->where('shifts.data.0.cashier_name', 'Kasir Malam')
+                ->where('shifts.data.0.expected_balance_formatted', 'Rp 215.000'));
+
+        $today = now()->toDateString();
+        $this->actingAs($admin)->get(route('shifts.index', ['from' => $today, 'to' => $today]))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page->has('shifts.data', 0));
     }
 
     public function test_shift_report_lists_local_times_and_filters_by_jakarta_calendar_day(): void
@@ -148,18 +281,27 @@ class ShiftReportTest extends TestCase
             'closed_at' => '2026-09-19 18:05:00',
         ]);
 
-        $this->actingAs($admin)->get(route('shifts.index', ['date' => '2026-09-20']))
+        $this->actingAs($admin)->get(route('shifts.index', ['from' => '2026-09-20', 'to' => '2026-09-20']))
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->component('shifts/Index')
-                ->has('shifts', 1)
-                ->where('shifts.0.opened_at_formatted', fn (string $value): bool => str_contains($value, '00:30'))
-                ->where('shifts.0.closed_at_formatted', fn (string $value): bool => str_contains($value, '01:05')));
+                ->has('shifts.data', 1)
+                ->where('shifts.data.0.opened_date_formatted', '20 Sep 2026')
+                ->where('shifts.data.0.opened_time_formatted', '00:30')
+                ->where('shifts.data.0.closed_date_formatted', '20 Sep 2026')
+                ->where('shifts.data.0.closed_time_formatted', '01:05'));
 
-        $this->actingAs($admin)->get(route('shifts.index', ['date' => '2026-09-19']))
+        $this->actingAs($admin)->get(route('shifts.index', ['from' => '2026-09-19', 'to' => '2026-09-19']))
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->component('shifts/Index')
-                ->has('shifts', 0));
+                ->has('shifts.data', 0));
+
+        $this->actingAs($admin)->get(route('shifts.index', ['to' => '2026-09-19']))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page->has('shifts.data', 0));
+        $this->actingAs($admin)->get(route('shifts.index', ['from' => '2026-09-21']))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page->has('shifts.data', 0));
     }
 }

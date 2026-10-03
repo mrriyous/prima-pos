@@ -69,7 +69,7 @@ class SaleController extends Controller
 
     public function show(Request $request, Sale $sale): Response
     {
-        $sale->load(['items.returnItems', 'cashier', 'location', 'payments', 'shift', 'firstReceipt', 'returns.processor', 'returns.items.saleItem']);
+        $sale->loadDetails();
 
         return Inertia::render('sales/Show', [
             'dispositionOptions' => SaleReturnItem::dispositionOptions(),

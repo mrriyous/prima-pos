@@ -78,7 +78,7 @@ class InventoryTransaction extends Model
             ->orWhereHas('lines.product', fn (Builder $product) => $product
                 ->where('name', 'like', $like)
                 ->orWhere('sku', 'like', $like)
-                ->orWhere('barcode', 'like', $like)));
+                ->orWhereHas('barcodes', fn (Builder $barcodes) => $barcodes->where('barcode', 'like', $like))));
     }
 
     /**

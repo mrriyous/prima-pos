@@ -3,6 +3,7 @@ import { VueDatePicker } from '@vuepic/vue-datepicker';
 import type { HTMLAttributes } from 'vue';
 import { computed, ref, watch } from 'vue';
 import { useAppearance } from '@/composables/useAppearance';
+import { useClientTeleport } from '@/composables/useClientTeleport';
 import { resolveDatePickerLocale } from '@/lib/datePickerLocale';
 import { cn } from '@/lib/utils';
 
@@ -20,6 +21,7 @@ const props = withDefaults(defineProps<{
 const emit = defineEmits<{ (e: 'update:modelValue', value: DateRangeValue): void }>();
 const { resolvedAppearance } = useAppearance();
 const isDark = computed(() => resolvedAppearance.value === 'dark');
+const { key: pickerKey, teleport } = useClientTeleport(() => props.teleportTo);
 const internalRange = ref<[Date, Date] | undefined>();
 const pendingStart = ref<Date | null>(null);
 const toDate = (value: string) => value ? new Date(`${value}T12:00:00`) : null;
@@ -57,12 +59,13 @@ function clear() {
 <template>
     <div class="date-picker-pos dp__main" :class="cn('w-full min-w-0', props.class)">
         <VueDatePicker
+            :key="pickerKey"
             :model-value="internalRange"
             :locale="resolveDatePickerLocale()"
             range multi-calendars :placeholder="placeholder" :disabled="disabled"
             model-type="date" :formats="{ input: 'dd/MM/yyyy' }"
             :time-config="{ enableTimePicker: false }" auto-apply :dark="isDark"
-            :teleport="teleportTo" clearable class="dp-pos"
+            :teleport="teleport" clearable class="dp-pos"
             @update:model-value="onUpdate"
             @range-start="pendingStart = $event"
             @range-end="onRangeEnd"

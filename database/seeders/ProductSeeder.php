@@ -3,13 +3,17 @@
 namespace Database\Seeders;
 
 use App\Models\Business;
-use App\Models\InventoryBalance;
 use App\Models\InventoryLocation;
-use App\Models\InventoryTransaction;
 use App\Models\Location;
 use App\Models\Product;
 use App\Models\ProductCategory;
+use App\Models\ProductUnit;
+use App\Models\StockReceiving;
+use App\Models\User;
+use App\Services\Catalog\ProductBarcodeService;
 use App\Services\Catalog\ProductCatalogService;
+use App\Services\Catalog\ProductUnitService;
+use App\Services\Inventory\StockReceivingService;
 use App\Support\TenantContext;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
@@ -36,10 +40,29 @@ class ProductSeeder extends Seeder
             throw new RuntimeException("Bisnis {$business->id} tidak memiliki lokasi inventori aktif.");
         }
 
+        $admin = User::withoutGlobalScopes()
+            ->where('business_id', $business->id)
+            ->where('role', User::ROLE_ADMIN)
+            ->where('is_active', true)
+            ->orderBy('id')
+            ->first();
+
+        if (! $admin instanceof User) {
+            throw new RuntimeException("Bisnis {$business->id} tidak memiliki Admin aktif untuk mencatat penerimaan stok.");
+        }
+
         $location = Location::withoutGlobalScopes()->find($inventoryLocation->location_id);
         app(TenantContext::class)->set($business, $location, false);
 
+        DB::transaction(function () use ($admin): void {
+            $this->seedProducts($admin);
+        });
+    }
+
+    private function seedProducts(User $admin): void
+    {
         $categories = $this->seedCategories();
+        $purchasedItems = [];
 
         foreach ($this->products() as $item) {
             $selling = (int) $item['selling_price'];
@@ -51,155 +74,78 @@ class ProductSeeder extends Seeder
                 'cost_price' => $cost,
                 'minimum_stock' => $item['minimum_stock'],
                 'is_active' => true,
-                'units' => $this->unitsFor($item, $selling),
+            ];
+            $base = [
+                'name' => $item['unit'] === 'PC' ? 'Piece' : str($item['unit'])->ucfirst()->toString(),
+                'abbreviation' => $item['unit'],
+                'price' => $selling,
             ];
             $existing = Product::query()->where('sku', $item['sku'])->first();
 
             if ($existing instanceof Product) {
-                $existing->load(['units.barcodes', 'units.prices']);
+                app(ProductCatalogService::class)->update($existing, $data);
+                $this->syncUnits($existing, $base, $item);
 
-                if ($this->matchesSeedData($existing, $data)) {
-                    continue;
-                }
-
-                foreach ($data['units'] as $index => $unitData) {
-                    $unit = $unitData['is_base_unit']
-                        ? $existing->units()->where('is_base_unit', true)->first()
-                        : $existing->units()->where('abbreviation', $unitData['abbreviation'])->first();
-
-                    if ($unit !== null) {
-                        $data['units'][$index]['id'] = $unit->id;
-                    }
-                }
+                continue;
             }
 
-            DB::transaction(function () use ($business, $cost, $data, $existing, $inventoryLocation, $item): void {
-                if ($existing instanceof Product) {
-                    app(ProductCatalogService::class)->update($existing, $data);
-
-                    return;
-                }
-
-                $product = app(ProductCatalogService::class)->create($data);
-
-                $this->seedOpeningStock($business, $inventoryLocation, $product, $item['stock'], $cost);
-            });
-        }
-    }
-
-    /** @param array<string, mixed> $data */
-    private function matchesSeedData(Product $product, array $data): bool
-    {
-        if (
-            $product->product_category_id !== $data['product_category_id']
-            || $product->name !== $data['name']
-            || $product->sku !== $data['sku']
-            || (float) $product->cost_price !== (float) $data['cost_price']
-            || (float) $product->minimum_stock !== (float) $data['minimum_stock']
-            || $product->is_active !== $data['is_active']
-            || $product->units->count() !== count($data['units'])
-        ) {
-            return false;
-        }
-
-        foreach ($data['units'] as $unitData) {
-            $unit = $unitData['is_base_unit']
-                ? $product->units->firstWhere('is_base_unit', true)
-                : $product->units->firstWhere('abbreviation', $unitData['abbreviation']);
-
-            if (
-                $unit === null
-                || $unit->name !== $unitData['name']
-                || $unit->abbreviation !== $unitData['abbreviation']
-                || (float) $unit->conversion_quantity !== (float) $unitData['conversion_quantity']
-                || $unit->is_base_unit !== $unitData['is_base_unit']
-                || $unit->is_default_sale_unit !== $unitData['is_default_sale_unit']
-                || $unit->is_default_purchase_unit !== $unitData['is_default_purchase_unit']
-                || $unit->activeBarcode()?->barcode !== $unitData['barcode']
-                || (float) $unit->activeRetailPrice()?->amount !== (float) $unitData['price']
-            ) {
-                return false;
-            }
-        }
-
-        return true;
-    }
-
-    /**
-     * @param  array{unit: string, barcode: string, additional_units?: list<array{name: string, abbreviation: string, conversion_quantity: int, price: int, barcode: string}>}  $item
-     * @return list<array{name: string, abbreviation: string, conversion_quantity: int, price: int, barcode: string, is_base_unit: bool, is_default_sale_unit: bool, is_default_purchase_unit: bool}>
-     */
-    private function unitsFor(array $item, int $sellingPrice): array
-    {
-        $additionalUnits = $item['additional_units'] ?? [];
-        $units = [[
-            'name' => $item['unit'] === 'PC' ? 'Piece' : str($item['unit'])->ucfirst()->toString(),
-            'abbreviation' => $item['unit'],
-            'conversion_quantity' => 1,
-            'price' => $sellingPrice,
-            'barcode' => $item['barcode'],
-            'is_base_unit' => true,
-            'is_default_sale_unit' => true,
-            'is_default_purchase_unit' => $additionalUnits === [],
-        ]];
-
-        foreach ($additionalUnits as $unit) {
-            $units[] = [
-                ...$unit,
-                'is_base_unit' => false,
-                'is_default_sale_unit' => false,
-                'is_default_purchase_unit' => true,
+            $product = app(ProductCatalogService::class)->create([
+                ...$data,
+                'unit_name' => $base['name'],
+                'unit_abbreviation' => $base['abbreviation'],
+                'price' => $base['price'],
+                'barcode' => $item['barcode'],
+            ]);
+            $this->syncUnits($product, $base, $item);
+            $purchasedItems[] = [
+                'product_id' => $product->id,
+                'unit_id' => $product->units()->where('is_base_unit', true)->firstOrFail()->id,
+                'quantity' => $item['stock'],
+                'unit_cost' => $cost,
             ];
         }
 
-        return $units;
+        if ($purchasedItems === []) {
+            return;
+        }
+
+        $receivings = app(StockReceivingService::class);
+        $receiving = $receivings->createDraft($admin, [
+            'received_at' => now()->toDateTimeString(),
+            'reason' => StockReceiving::REASON_SUPPLIER_PURCHASE,
+            'notes' => 'Pembelian produk contoh dari product seeder',
+            'items' => $purchasedItems,
+        ]);
+        $receivings->complete($admin, $receiving);
     }
 
-    private function seedOpeningStock(
-        Business $business,
-        InventoryLocation $inventoryLocation,
-        Product $product,
-        int $quantity,
-        int $unitCost,
-    ): void {
-        $stockValue = $quantity * $unitCost;
-        $balance = InventoryBalance::withoutGlobalScopes()->updateOrCreate(
-            [
-                'product_id' => $product->id,
-                'inventory_location_id' => $inventoryLocation->id,
-            ],
-            [
-                'business_id' => $business->id,
-                'location_id' => $inventoryLocation->location_id,
-                'quantity' => $quantity,
-                'average_cost' => $unitCost,
-                'stock_value' => $stockValue,
-            ],
-        );
-        $product->forceFill([
-            'stock_quantity' => $quantity,
-            'average_cost_price' => $unitCost,
-        ])->save();
+    /**
+     * Brings the product's units and barcodes to the seed definition. The services
+     * only write what differs, so re-running the seeder adds no rows.
+     *
+     * @param  array{name: string, abbreviation: string, price: int}  $base
+     * @param  array{barcode: string, additional_units?: list<array{name: string, abbreviation: string, conversion_quantity: int, price: int, barcode: string}>}  $item
+     */
+    private function syncUnits(Product $product, array $base, array $item): void
+    {
+        $units = app(ProductUnitService::class);
+        $baseUnit = $product->units()->where('is_base_unit', true)->firstOrFail();
+        $units->update($baseUnit, [...$base, 'is_default_sale_unit' => true, 'is_default_purchase_unit' => ($item['additional_units'] ?? []) === []]);
+        $this->ensureBarcode($baseUnit, $item['barcode']);
 
-        $unit = $product->units()->where('is_base_unit', true)->firstOrFail();
-        $transaction = InventoryTransaction::withoutGlobalScopes()->create([
-            'business_id' => $business->id,
-            'transaction_number' => "SEED-{$business->id}-{$product->id}",
-            'type' => 'opening_balance',
-            'destination_location_id' => $inventoryLocation->id,
-            'occurred_at' => now(),
-            'notes' => 'Stok awal dari product seeder',
-        ]);
-        $transaction->lines()->create([
-            'product_id' => $product->id,
-            'product_unit_id' => $unit->id,
-            'quantity' => $quantity,
-            'base_quantity' => $quantity,
-            'unit_cost' => $unitCost,
-            'total_cost' => $stockValue,
-            'balance_quantity_after' => $balance->quantity,
-            'average_cost_after' => $balance->average_cost,
-        ]);
+        foreach ($item['additional_units'] ?? [] as $definition) {
+            $data = [...$definition, 'is_default_purchase_unit' => true];
+            $unit = $product->units()->where('abbreviation', $definition['abbreviation'])->first();
+            $unit = $unit instanceof ProductUnit ? $units->update($unit, $data) : $units->create($product, $data);
+            $this->ensureBarcode($unit, $definition['barcode']);
+        }
+    }
+
+    private function ensureBarcode(ProductUnit $unit, string $barcode): void
+    {
+        if (! $unit->barcodes()->where('barcode', $barcode)->exists()) {
+            app(ProductBarcodeService::class)->create($unit, ['barcode' => $barcode]);
+        }
     }
 
     /**

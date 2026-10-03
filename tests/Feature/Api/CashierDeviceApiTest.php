@@ -18,6 +18,7 @@ use App\Models\Sale;
 use App\Models\SaleReceipt;
 use App\Models\SaleReturnItem;
 use App\Models\User;
+use App\Services\Catalog\ProductUnitService;
 use App\Services\Sales\SaleReturnService;
 use App\Services\Subscription\SubscriptionService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -1265,6 +1266,75 @@ class CashierDeviceApiTest extends TestCase
     }
 
     /** @return array{PosMachine, string} */
+    public function test_barcode_export_lists_every_active_barcode_of_sellable_units(): void
+    {
+        [$machine, $deviceToken] = $this->configuredMachine();
+        User::factory()->create(['username' => 'Kasir01']);
+        $product = $this->product();
+        $base = $product->units()->sole();
+        $barcode = fn (ProductUnit $unit, string $code, bool $active = true) => ProductBarcode::create([
+            'product_id' => $product->id, 'product_unit_id' => $unit->id, 'barcode' => $code,
+            'barcode_type' => 'ean', 'is_primary' => false, 'is_active' => $active,
+        ]);
+        $barcode($base, '8991001002');
+        $barcode($base, '8991001003', false);
+        $barcode($base, '8991001004')->delete();
+        $unpriced = ProductUnit::create([
+            'product_id' => $product->id, 'name' => 'Karton', 'abbreviation' => 'ctn', 'conversion_quantity' => 5,
+            'is_base_unit' => false, 'is_default_sale_unit' => false, 'is_default_purchase_unit' => false, 'is_active' => true,
+        ]);
+        $barcode($unpriced, '8991001005');
+        $headers = [...$this->deviceHeaders($machine, $deviceToken), 'Authorization' => 'Bearer '.$this->login($machine, $deviceToken)];
+
+        $lines = array_map(
+            fn (string $line): array => json_decode($line, true),
+            array_values(array_filter(explode("\n", $this->withHeaders($headers)->get('/api/cashier/products/barcodes/export')->assertOk()->streamedContent()))),
+        );
+
+        $this->assertSame('metadata', $lines[0]['type']);
+        $this->assertSame([
+            ['barcode' => '8991001001', 'product_unit_id' => $base->id],
+            ['barcode' => '8991001002', 'product_unit_id' => $base->id],
+        ], array_slice($lines, 1));
+        $this->withHeaders($headers)->get('/api/cashier/products/export')->assertDontSee('"barcodes"', false);
+    }
+
+    public function test_name_and_sku_lookups_prefer_the_main_selling_unit(): void
+    {
+        [$machine, $deviceToken] = $this->configuredMachine();
+        User::factory()->create(['username' => 'Kasir01']);
+        $product = $this->product();
+        $base = $product->units()->sole();
+        $pack = app(ProductUnitService::class)->create($product, [
+            'name' => 'Pak', 'abbreviation' => 'pak', 'conversion_quantity' => 5, 'price' => 60000,
+            'is_default_sale_unit' => true,
+        ]);
+        $coconut = $this->seedProduct([
+            'name' => 'Kelapa Muda', 'sku' => 'KLP-001', 'unit' => 'pcs', 'cost_price' => 8000,
+            'selling_price' => 10000, 'stock_quantity' => 5, 'minimum_stock' => 1, 'is_active' => true,
+        ])->units()->sole();
+        $headers = [...$this->deviceHeaders($machine, $deviceToken), 'Authorization' => 'Bearer '.$this->login($machine, $deviceToken)];
+
+        foreach (['BSK-001', 'kelapa'] as $query) {
+            $this->withHeaders($headers)
+                ->getJson('/api/cashier/products/lookup?query='.$query)
+                ->assertOk()
+                ->assertJsonPath('product.product_unit_id', $pack->id)
+                ->assertJsonPath('product.is_default_sale_unit', true);
+        }
+        $this->withHeaders($headers)
+            ->getJson('/api/cashier/products/search?query=kelapa')
+            ->assertOk()
+            ->assertJsonPath('products.0.product_unit_id', $pack->id)
+            ->assertJsonPath('products.1.product_unit_id', $base->id)
+            ->assertJsonPath('products.1.is_default_sale_unit', false)
+            ->assertJsonPath('products.2.product_unit_id', $coconut->id);
+        $this->withHeaders($headers)
+            ->getJson('/api/cashier/products/lookup?query=8991001001')
+            ->assertOk()
+            ->assertJsonPath('product.product_unit_id', $base->id);
+    }
+
     private function configuredMachine(): array
     {
         $machine = $this->machine();
@@ -1338,7 +1408,7 @@ class CashierDeviceApiTest extends TestCase
     {
         $category = ProductCategory::create(['name' => 'Makanan', 'slug' => 'makanan', 'is_active' => true]);
 
-        return Product::create([
+        return $this->seedProduct([
             'product_category_id' => $category->id,
             'name' => 'Biskuit Kelapa',
             'sku' => 'BSK-001',

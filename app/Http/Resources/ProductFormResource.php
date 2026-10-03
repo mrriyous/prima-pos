@@ -3,7 +3,6 @@
 namespace App\Http\Resources;
 
 use App\Models\Product;
-use App\Models\ProductUnit;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -21,17 +20,11 @@ class ProductFormResource extends JsonResource
             'product_category_id' => $this->product_category_id,
             'minimum_stock' => (float) $this->minimum_stock,
             'is_active' => $this->is_active,
-            'units' => $this->units->map(fn (ProductUnit $unit): array => [
-                'id' => $unit->id,
-                'name' => $unit->name,
-                'abbreviation' => $unit->abbreviation,
-                'conversion_quantity' => (float) $unit->conversion_quantity,
-                'price' => (float) $unit->activeRetailPrice()?->amount,
-                'barcode' => (string) $unit->activeBarcode()?->barcode,
-                'is_base_unit' => $unit->is_base_unit,
-                'is_default_sale_unit' => $unit->is_default_sale_unit,
-                'is_default_purchase_unit' => $unit->is_default_purchase_unit,
-            ])->values()->all(),
+            'base_unit' => $this->unit,
+            'image_url' => $this->image_url,
+            'image_medium_url' => $this->image_medium_url,
+            'image_thumb_url' => $this->image_thumb_url,
+            'image_original_url' => $this->image_original_url,
         ];
     }
 }

@@ -3,7 +3,6 @@
 namespace Tests\Feature\Settings;
 
 use App\Models\PaymentMethod;
-use App\Models\Product;
 use App\Models\Sale;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -111,7 +110,7 @@ class PaymentMethodSettingsTest extends TestCase
             'sort_order' => 4,
             'fields' => [],
         ]);
-        $product = Product::create([
+        $product = $this->seedProduct([
             'name' => 'Teh Botol',
             'sku' => 'TEH-001',
             'barcode' => '8991002001',
@@ -142,7 +141,7 @@ class PaymentMethodSettingsTest extends TestCase
             'sort_order' => 4,
             'fields' => [],
         ]);
-        $product = Product::create([
+        $product = $this->seedProduct([
             'name' => 'Kopi Sachet',
             'sku' => 'KOP-001',
             'barcode' => '8991003001',
@@ -157,14 +156,14 @@ class PaymentMethodSettingsTest extends TestCase
         $this->checkout($shift, $product, 2, 5000);
         $this->checkout($shift, $product, 3, method: 'gopay');
 
-        $this->actingAs($admin)->get(route('shifts.index'))
+        $this->actingAs($admin)->get(route('shifts.show', $shift))
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
-                ->has('shifts.0.payment_totals', 2)
-                ->where('shifts.0.payment_totals.0.code', 'cash')
-                ->where('shifts.0.payment_totals.0.total_formatted', 'Rp 4.000')
-                ->where('shifts.0.payment_totals.1.code', 'gopay')
-                ->where('shifts.0.payment_totals.1.name', 'GoPay')
-                ->where('shifts.0.payment_totals.1.total_formatted', 'Rp 6.000'));
+                ->has('shift.payment_totals', 2)
+                ->where('shift.payment_totals.0.code', 'cash')
+                ->where('shift.payment_totals.0.total_formatted', 'Rp 4.000')
+                ->where('shift.payment_totals.1.code', 'gopay')
+                ->where('shift.payment_totals.1.name', 'GoPay')
+                ->where('shift.payment_totals.1.total_formatted', 'Rp 6.000'));
     }
 }

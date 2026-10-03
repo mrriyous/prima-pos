@@ -7,7 +7,7 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
 /**
- * Requires withCashTotals() and the cashier and posMachine relations.
+ * Requires withCashTotals().
  *
  * @mixin CashierShift
  */
@@ -20,8 +20,8 @@ class ShiftReportResource extends JsonResource
             'id' => $this->id,
             'status' => $this->status,
             'status_label' => $this->status_label,
-            'cashier_name' => $this->cashier?->name,
-            'pos_machine_name' => $this->posMachine?->name,
+            'cashier_name' => $this->cashier_name,
+            'pos_machine_name' => $this->pos_machine_name,
             'opened_at_formatted' => $this->opened_at_formatted,
             'opened_at_short' => $this->getLocalTime('opened_at', format: 'H:i'),
             'closed_at_formatted' => $this->closed_at_formatted,

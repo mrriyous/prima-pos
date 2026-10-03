@@ -146,7 +146,7 @@ class InventoryOverviewTest extends TestCase
 
     private function createProduct(string $name, int $stock, int $minimum, float $cost = 8000, bool $active = true, ?ProductCategory $category = null): Product
     {
-        return Product::create([
+        return $this->seedProduct([
             'product_category_id' => ($category ?? $this->category('Umum'))->id,
             'name' => $name,
             'sku' => 'SKU-'.str()->upper(str()->random(6)),

@@ -58,7 +58,6 @@ class HandleInertiaRequests extends Middleware
                 ] : null;
             }
             $shiftQuery = CashierShift::query()
-                ->with(['cashier', 'posMachine'])
                 ->withCashTotals()
                 ->where('status', CashierShift::STATUS_OPEN);
             if (! Access::allows($user, Access::SUPERVISE_SHIFTS)) {

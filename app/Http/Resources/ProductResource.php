@@ -23,6 +23,7 @@ class ProductResource extends JsonResource
             'sale_price_label' => $this->sale_price_label,
             'is_active' => $this->is_active,
             'status_label' => $this->status_label,
+            'image_url' => $this->image_thumb_url,
         ];
     }
 }
