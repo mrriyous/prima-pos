@@ -1,6 +1,10 @@
 <script setup lang="ts">
 import { router } from '@inertiajs/vue3';
 import {
+    ChevronDown,
+    ChevronUp,
+    CircleDollarSign,
+    CornerDownRight,
     EllipsisVertical,
     Pencil,
     Plus,
@@ -11,6 +15,7 @@ import {
 import { ref } from 'vue';
 import { toast } from 'vue-sonner';
 import ManageProductUnitModal from '@/components/modal/Products/ManageProductUnitModal.vue';
+import ManageProductPriceModal from '@/components/modal/Products/ManageProductPriceModal.vue';
 import { Button } from '@/components/ui/button';
 import {
     DropdownMenu,
@@ -20,7 +25,7 @@ import {
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { confirmDialog } from '@/composables/useConfirmDialog';
-import type { ProductUnitRow } from '@/types';
+import type { ProductPriceHistory, ProductUnitRow } from '@/types';
 
 const props = defineProps<{
     productId: number;
@@ -30,19 +35,74 @@ const props = defineProps<{
 
 const dialogOpen = ref(false);
 const editedUnit = ref<ProductUnitRow | null>(null);
+const priceDialogOpen = ref(false);
+const pricedUnit = ref<ProductUnitRow | null>(null);
+const editedPrice = ref<ProductPriceHistory | null>(null);
+const expandedPriceUnits = ref(new Set<number>());
 
 const requestOptions = {
     preserveScroll: true,
     preserveState: true,
     only: ['product', 'units', 'barcodes'],
     onError: (errors: Record<string, string>) => {
-        toast.error(Object.values(errors)[0] ?? 'Satuan belum dapat disimpan.');
+        toast.error(
+            Object.values(errors)[0] ?? 'Perubahan belum dapat disimpan.',
+        );
     },
 };
 
 function openDialog(unit: ProductUnitRow | null): void {
     editedUnit.value = unit;
     dialogOpen.value = true;
+}
+
+function openPriceDialog(
+    unit: ProductUnitRow,
+    price: ProductPriceHistory | null = null,
+): void {
+    pricedUnit.value = unit;
+    editedPrice.value = price;
+    priceDialogOpen.value = true;
+}
+
+function additionalPriceRows(unit: ProductUnitRow): ProductPriceHistory[] {
+    return unit.price_history.filter(
+        (price) =>
+            price.id !== unit.main_price_id &&
+            (price.status === 'current' || price.status === 'scheduled'),
+    );
+}
+
+function isPriceRowsExpanded(unitId: number): boolean {
+    return expandedPriceUnits.value.has(unitId);
+}
+
+function togglePriceRows(unitId: number): void {
+    if (expandedPriceUnits.value.has(unitId)) {
+        expandedPriceUnits.value.delete(unitId);
+        return;
+    }
+
+    expandedPriceUnits.value.add(unitId);
+}
+
+async function deletePrice(
+    unit: ProductUnitRow,
+    price: ProductPriceHistory,
+): Promise<void> {
+    const confirmed = await confirmDialog({
+        title: 'Hapus harga?',
+        description: price.delete_description,
+        confirmLabel: 'Hapus',
+        cancelLabel: 'Batal',
+        variant: 'destructive',
+    });
+    if (!confirmed) return;
+
+    router.delete(
+        `/products/${props.productId}/units/${unit.id}/prices/${price.id}`,
+        requestOptions,
+    );
 }
 
 function assignRole(
@@ -86,9 +146,9 @@ async function deleteUnit(unit: ProductUnitRow): Promise<void> {
             class="app-card-header flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between"
         >
             <div>
-                <h2 class="font-semibold">Satuan & Harga Jual</h2>
+                <h2 class="font-semibold">Satuan & Harga</h2>
                 <p class="text-muted-foreground mt-1 text-sm">
-                    Atur satuan dan harga jual untuk produk.
+                    Atur Satuan dan Harga Jual untuk semua lokasi atau lokasi tertentu.
                 </p>
             </div>
             <Button
@@ -102,123 +162,238 @@ async function deleteUnit(unit: ProductUnitRow): Promise<void> {
             </Button>
         </div>
         <div class="overflow-x-auto">
-            <table class="w-full text-sm">
-                <thead class="bg-muted/50 text-muted-foreground whitespace-nowrap">
+            <table class="w-full min-w-262.5 table-fixed text-sm">
+                <thead
+                    class="bg-muted/50 text-muted-foreground whitespace-nowrap"
+                >
                     <tr>
-                        <th class="px-5 py-2.5 text-left">Satuan</th>
-                        <th class="px-5 py-2.5 text-left">Isi</th>
-                        <th class="px-5 py-2.5 text-right">Harga Jual</th>
-                        <th class="px-5 py-2.5 text-left">Peran</th>
-                        <th class="w-16 px-5 py-2.5 text-right">Aksi</th>
+                        <th class="w-[15%] px-5 py-2.5 text-left">Satuan</th>
+                        <th class="w-[12%] px-5 py-2.5 text-left">Isi</th>
+                        <th class="w-[16%] px-5 py-2.5 text-right">
+                            Harga Jual
+                        </th>
+                        <th class="px-5 py-2.5 text-left">Tipe</th>
+                        <th class="w-64 px-5 py-2.5 text-right">Aksi</th>
                     </tr>
                 </thead>
                 <tbody>
-                    <tr
-                        v-for="unit in units"
-                        :key="unit.id"
-                        class="hover:bg-muted/30 border-t"
-                    >
-                        <td class="px-5 py-3">
-                            <div class="flex items-center gap-2">
-                                <span class="font-medium">{{ unit.name }}</span>
-                                <span
-                                    class="bg-muted text-muted-foreground rounded-md px-1.5 py-0.5 text-[11px] font-semibold"
-                                    >{{ unit.abbreviation }}</span
-                                >
-                            </div>
-                        </td>
-                        <td
-                            class="text-muted-foreground px-5 py-3 whitespace-nowrap"
-                        >
-                            {{ unit.conversion_label }}
-                        </td>
-                        <td
-                            class="px-5 py-3 text-right font-semibold whitespace-nowrap"
-                        >
-                            {{ unit.price_label }}
-                        </td>
-                        <td class="px-5 py-3">
-                            <div class="flex flex-wrap gap-1.5">
-                                <span
-                                    v-if="unit.is_base_unit"
-                                    class="rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] font-medium text-slate-700"
-                                >
-                                    Satuan Dasar
-                                </span>
-                                <span
-                                    v-if="unit.is_default_sale_unit"
-                                    class="border-primary/30 bg-primary/10 text-primary rounded-md border px-2 py-0.5 text-[11px] font-medium"
-                                >
-                                    Penjualan Utama
-                                </span>
-                                <span
-                                    v-if="unit.is_default_purchase_unit"
-                                    class="rounded-md border border-sky-200 bg-sky-50 px-2 py-0.5 text-[11px] font-medium text-sky-700"
-                                >
-                                    Pembelian Utama
-                                </span>
-                            </div>
-                        </td>
-                        <td class="px-5 py-2">
-                            <div class="flex justify-end">
-                                <DropdownMenu>
-                                    <DropdownMenuTrigger as-child>
-                                        <Button
-                                            variant="ghost"
-                                            size="icon-sm"
-                                            :aria-label="`Aksi untuk satuan ${unit.name}`"
-                                            ><EllipsisVertical
-                                        /></Button>
-                                    </DropdownMenuTrigger>
-                                    <DropdownMenuContent
-                                        align="end"
-                                        class="w-56 rounded-lg"
+                    <template v-for="unit in units" :key="unit.id">
+                        <tr class="bg-background border-t">
+                            <td class="px-5 py-4">
+                                <div class="flex items-center gap-2">
+                                    <span class="font-medium">{{
+                                        unit.name
+                                    }}</span>
+                                    <span
+                                        class="bg-muted text-muted-foreground rounded-md px-1.5 py-0.5 text-[11px] font-semibold"
+                                        >{{ unit.abbreviation }}</span
                                     >
-                                        <DropdownMenuItem
-                                            class="cursor-pointer"
-                                            @select="openDialog(unit)"
+                                </div>
+                            </td>
+                            <td
+                                class="text-muted-foreground px-5 py-4 whitespace-nowrap"
+                            >
+                                {{ unit.conversion_label }}
+                            </td>
+                            <td class="px-5 py-4 whitespace-nowrap">
+                                <div
+                                    class="flex items-center justify-end gap-2"
+                                >
+                                    <span
+                                        v-if="
+                                            additionalPriceRows(unit).length > 0
+                                        "
+                                        class="bg-primary/10 text-primary rounded-md px-1.5 py-0.5 text-[11px] font-semibold"
+                                        >Utama</span
+                                    >
+                                    <span class="font-semibold">{{
+                                        unit.price_label
+                                    }}</span>
+                                </div>
+                            </td>
+                            <td class="text-muted-foreground px-5 py-4">
+                                {{ unit.type_label }}
+                            </td>
+                            <td class="px-5 py-2">
+                                <div
+                                    class="flex items-center justify-end gap-1"
+                                >
+                                    <Button
+                                        v-if="
+                                            additionalPriceRows(unit).length > 0
+                                        "
+                                        type="button"
+                                        variant="ghost"
+                                        size="sm"
+                                        :aria-expanded="
+                                            isPriceRowsExpanded(unit.id)
+                                        "
+                                        @click="togglePriceRows(unit.id)"
+                                    >
+                                        <ChevronUp
+                                            v-if="isPriceRowsExpanded(unit.id)"
+                                        />
+                                        <ChevronDown v-else />
+                                        Harga lainnya
+                                        <span
+                                            class="bg-primary/10 text-primary rounded-full px-1.5 py-0.5 text-[11px] leading-none font-semibold tabular-nums"
+                                            >{{
+                                                additionalPriceRows(unit).length
+                                            }}</span
                                         >
-                                            <Pencil />Edit
-                                        </DropdownMenuItem>
-                                        <DropdownMenuItem
-                                            v-if="!unit.is_default_sale_unit"
-                                            class="cursor-pointer"
-                                            @select="
-                                                assignRole(
-                                                    unit,
-                                                    'is_default_sale_unit',
-                                                )
-                                            "
+                                    </Button>
+                                    <DropdownMenu>
+                                        <DropdownMenuTrigger as-child>
+                                            <Button
+                                                variant="ghost"
+                                                size="icon-sm"
+                                                :aria-label="`Aksi untuk satuan ${unit.name}`"
+                                                ><EllipsisVertical
+                                            /></Button>
+                                        </DropdownMenuTrigger>
+                                        <DropdownMenuContent
+                                            align="end"
+                                            class="w-56 rounded-lg"
                                         >
-                                            <ShoppingBag />Jadikan Penjualan Utama
-                                        </DropdownMenuItem>
-                                        <DropdownMenuItem
-                                            v-if="!unit.is_default_purchase_unit"
-                                            class="cursor-pointer"
-                                            @select="
-                                                assignRole(
-                                                    unit,
-                                                    'is_default_purchase_unit',
-                                                )
-                                            "
+                                            <DropdownMenuItem
+                                                class="cursor-pointer"
+                                                @select="openPriceDialog(unit)"
+                                            >
+                                                <CircleDollarSign />Tambah harga
+                                            </DropdownMenuItem>
+                                            <DropdownMenuSeparator />
+                                            <DropdownMenuItem
+                                                class="cursor-pointer"
+                                                @select="openDialog(unit)"
+                                            >
+                                                <Pencil />Edit
+                                            </DropdownMenuItem>
+                                            <DropdownMenuItem
+                                                v-if="
+                                                    !unit.is_default_sale_unit
+                                                "
+                                                class="cursor-pointer"
+                                                @select="
+                                                    assignRole(
+                                                        unit,
+                                                        'is_default_sale_unit',
+                                                    )
+                                                "
+                                            >
+                                                <ShoppingBag />Jadikan Penjualan
+                                                Utama
+                                            </DropdownMenuItem>
+                                            <DropdownMenuItem
+                                                v-if="
+                                                    !unit.is_default_purchase_unit
+                                                "
+                                                class="cursor-pointer"
+                                                @select="
+                                                    assignRole(
+                                                        unit,
+                                                        'is_default_purchase_unit',
+                                                    )
+                                                "
+                                            >
+                                                <Truck />Jadikan Pembelian Utama
+                                            </DropdownMenuItem>
+                                            <template v-if="!unit.is_base_unit">
+                                                <DropdownMenuSeparator />
+                                                <DropdownMenuItem
+                                                    variant="destructive"
+                                                    class="cursor-pointer"
+                                                    @select="deleteUnit(unit)"
+                                                >
+                                                    <Trash2 />Hapus
+                                                </DropdownMenuItem>
+                                            </template>
+                                        </DropdownMenuContent>
+                                    </DropdownMenu>
+                                </div>
+                            </td>
+                        </tr>
+                        <template v-if="additionalPriceRows(unit).length > 0 && isPriceRowsExpanded(unit.id)">
+                            <tr
+                                class="bg-primary/5 border-primary/10 text-muted-foreground border-t text-xs"
+                            >
+                                <th
+                                    colspan="2"
+                                    class="border-primary border-l-2 py-2 pr-5 pl-11 text-left font-medium"
+                                >
+                                    Lokasi
+                                </th>
+                                <th class="px-5 py-2 text-right font-medium">
+                                    Harga Jual
+                                </th>
+                                <th class="px-5 py-2 text-left font-medium">
+                                    Periode
+                                </th>
+                                <th></th>
+                            </tr>
+                            <tr
+                                v-for="price in additionalPriceRows(unit)"
+                                :key="price.id"
+                                class="bg-primary/5 border-primary/10 border-t"
+                            >
+                                <td
+                                    colspan="2"
+                                    class="border-primary border-l-2 py-2.5 pr-5 pl-5"
+                                >
+                                    <div class="flex items-center gap-2">
+                                        <CornerDownRight
+                                            class="text-primary/60 size-4 shrink-0"
+                                        />
+                                        <span class="font-medium">{{
+                                            price.scope_label
+                                        }}</span>
+                                    </div>
+                                </td>
+                                <td
+                                    class="px-5 py-2.5 text-right font-medium whitespace-nowrap"
+                                >
+                                    {{ price.amount_label }}
+                                </td>
+                                <td
+                                    class="text-muted-foreground px-5 py-2.5 whitespace-nowrap"
+                                >
+                                    {{ price.active_period }}
+                                </td>
+                                <td class="px-5 py-2 text-right">
+                                    <DropdownMenu>
+                                        <DropdownMenuTrigger as-child>
+                                            <Button
+                                                type="button"
+                                                variant="ghost"
+                                                size="icon-sm"
+                                                :aria-label="`Aksi untuk harga ${price.scope_label}`"
+                                            >
+                                                <EllipsisVertical />
+                                            </Button>
+                                        </DropdownMenuTrigger>
+                                        <DropdownMenuContent
+                                            align="end"
+                                            class="w-52 rounded-lg"
                                         >
-                                            <Truck />Jadikan Pembelian Utama
-                                        </DropdownMenuItem>
-                                        <template v-if="!unit.is_base_unit">
+                                            <DropdownMenuItem
+                                                class="cursor-pointer"
+                                                @select="openPriceDialog(unit, price)"
+                                            >
+                                                <Pencil />Edit
+                                            </DropdownMenuItem>
                                             <DropdownMenuSeparator />
                                             <DropdownMenuItem
                                                 variant="destructive"
                                                 class="cursor-pointer"
-                                                @select="deleteUnit(unit)"
+                                                @select="deletePrice(unit, price)"
                                             >
                                                 <Trash2 />Hapus
                                             </DropdownMenuItem>
-                                        </template>
-                                    </DropdownMenuContent>
-                                </DropdownMenu>
-                            </div>
-                        </td>
-                    </tr>
+                                        </DropdownMenuContent>
+                                    </DropdownMenu>
+                                </td>
+                            </tr>
+                        </template>
+                    </template>
                 </tbody>
             </table>
         </div>
@@ -228,6 +403,12 @@ async function deleteUnit(unit: ProductUnitRow): Promise<void> {
             :product-id="productId"
             :base-unit="baseUnit"
             :unit="editedUnit"
+        />
+        <ManageProductPriceModal
+            v-model:open="priceDialogOpen"
+            :product-id="productId"
+            :unit="pricedUnit"
+            :price="editedPrice"
         />
     </section>
 </template>

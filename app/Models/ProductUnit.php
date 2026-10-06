@@ -2,9 +2,11 @@
 
 namespace App\Models;
 
+use App\Services\Catalog\ProductPriceResolver;
 use App\Support\NumberFormat;
 use App\Support\TenantContext;
 use App\Traits\AppActivityLog;
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
@@ -12,7 +14,6 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
-use Illuminate\Support\Carbon;
 
 /**
  * @property int $id
@@ -29,6 +30,7 @@ use Illuminate\Support\Carbon;
  * @property-read string $conversion_label
  * @property-read string $option_label
  * @property-read string $price_label
+ * @property-read string $type_label
  */
 #[Fillable(['product_id', 'name', 'abbreviation', 'conversion_quantity', 'is_base_unit', 'is_default_sale_unit', 'is_default_purchase_unit', 'is_active'])]
 class ProductUnit extends Model
@@ -55,7 +57,7 @@ class ProductUnit extends Model
     /** @return HasMany<ProductPrice, $this> */
     public function prices(): HasMany
     {
-        return $this->hasMany(ProductPrice::class);
+        return $this->hasMany(ProductPrice::class)->withTrashed();
     }
 
     /** @param  Builder<static>  $query */
@@ -87,8 +89,17 @@ class ProductUnit extends Model
      */
     public function scopeSellable(Builder $query): void
     {
+        $locationId = app(TenantContext::class)->locationId();
+        $now = now();
+
         $query->available()
-            ->whereHas('prices', fn (Builder $prices) => $prices->where('price_type', 'retail')->where('is_active', true));
+            ->whereHas('prices', fn (Builder $prices) => $prices
+                ->whereNull('product_prices.deleted_at')
+                ->where('price_type', 'retail')
+                ->where('is_active', true)
+                ->where(fn (Builder $period) => $period->whereNull('starts_at')->orWhere('starts_at', '<=', $now))
+                ->where(fn (Builder $period) => $period->whereNull('ends_at')->orWhere('ends_at', '>', $now))
+                ->when($locationId === null, fn (Builder $scope) => $scope->whereNull('location_id'), fn (Builder $scope) => $scope->where(fn (Builder $available) => $available->whereNull('location_id')->orWhere('location_id', $locationId))));
     }
 
     /**
@@ -184,7 +195,8 @@ class ProductUnit extends Model
     {
         $query->ordered()->with([
             'product',
-            'prices',
+            'prices.location',
+            'prices.creator',
             'barcodes' => fn ($barcodes) => $barcodes->ordered()->with('unit'),
         ]);
     }
@@ -243,35 +255,23 @@ class ProductUnit extends Model
 
     public function activeRetailPrice(): ?ProductPrice
     {
-        if ($this->relationLoaded('prices')) {
-            return $this->prices
-                ->filter(fn (ProductPrice $price): bool => $this->retailPriceIsCurrent($price))
-                ->sortByDesc(fn (ProductPrice $price): int => $price->starts_at instanceof Carbon ? $price->starts_at->getTimestamp() : PHP_INT_MIN)
-                ->first();
-        }
-
-        return $this->prices()
-            ->where('price_type', 'retail')
-            ->where('is_active', true)
-            ->where(fn ($query) => $query->whereNull('starts_at')->orWhere('starts_at', '<=', now()))
-            ->where(fn ($query) => $query->whereNull('ends_at')->orWhere('ends_at', '>=', now()))
-            ->latest('starts_at')
-            ->first();
+        return app(ProductPriceResolver::class)->resolve($this, app(TenantContext::class)->locationId());
     }
 
-    private function retailPriceIsCurrent(ProductPrice $price): bool
+    public function standardRetailPrice(?CarbonInterface $at = null): ?ProductPrice
     {
-        if ($price->price_type !== 'retail' || ! $price->is_active) {
-            return false;
-        }
-        if ($price->starts_at instanceof Carbon && $price->starts_at->isFuture()) {
-            return false;
-        }
-        if ($price->ends_at instanceof Carbon && $price->ends_at->isPast()) {
-            return false;
-        }
+        return app(ProductPriceResolver::class)->standard($this, $at);
+    }
 
-        return true;
+    /** The open-ended all-location price, changed only by editing the unit. */
+    public function mainRetailPrice(?CarbonInterface $at = null): ?ProductPrice
+    {
+        return app(ProductPriceResolver::class)->main($this, $at);
+    }
+
+    public function retailPriceForLocation(int $locationId, ?CarbonInterface $at = null): ?ProductPrice
+    {
+        return app(ProductPriceResolver::class)->resolve($this, $locationId, $at);
     }
 
     public function activeBarcode(): ?ProductBarcode
@@ -303,5 +303,21 @@ class ProductUnit extends Model
         $price = $this->activeRetailPrice();
 
         return $price ? CashierShift::formatRupiah($price->amount) : '—';
+    }
+
+    public function getTypeLabelAttribute(): string
+    {
+        $types = [];
+        if ($this->is_base_unit) {
+            $types[] = 'Satuan Dasar';
+        }
+        if ($this->is_default_sale_unit) {
+            $types[] = 'Penjualan Utama';
+        }
+        if ($this->is_default_purchase_unit) {
+            $types[] = 'Pembelian Utama';
+        }
+
+        return $types === [] ? 'Satuan Tambahan' : implode(' / ', $types);
     }
 }

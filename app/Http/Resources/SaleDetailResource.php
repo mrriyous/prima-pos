@@ -62,6 +62,7 @@ class SaleDetailResource extends JsonResource
             'payment_fields' => $this->paymentFieldEntries(),
             'status' => $this->status,
             'status_label' => $this->status_label,
+            'status_badge_class' => $this->status_badge_class,
             'subtotal' => (float) $this->subtotal,
             'subtotal_formatted' => CashierShift::formatRupiah($this->subtotal),
             'discount' => (float) $this->discount,

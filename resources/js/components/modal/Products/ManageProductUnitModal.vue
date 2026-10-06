@@ -127,18 +127,10 @@ function submit(): void {
                             class="pr-20"
                             :disabled="unit?.conversion_locked"
                         />
-                        <span
-                            class="text-muted-foreground pointer-events-none absolute inset-y-0 right-4 flex items-center text-sm"
-                            >{{ baseUnit }}</span
-                        >
+                        <span class="text-muted-foreground pointer-events-none absolute inset-y-0 right-4 flex items-center text-sm">{{ baseUnit }}</span>
                     </div>
-                    <p
-                        v-if="unit?.conversion_locked"
-                        class="text-muted-foreground text-xs leading-5"
-                    >
-                        Isi tidak bisa diubah karena satuan ini sudah dipakai di
-                        transaksi atau stok. Tambahkan satuan baru bila isinya
-                        berubah.
+                    <p v-if="unit?.conversion_locked" class="text-muted-foreground text-xs leading-5">
+                        Isi tidak bisa diubah karena satuan ini sudah dipakai di transaksi atau stok. Tambahkan satuan baru bila isinya berubah.
                     </p>
                     <p v-else class="text-muted-foreground text-xs">
                         Jumlah satuan dasar di dalam satu satuan ini.
@@ -146,8 +138,11 @@ function submit(): void {
                     <InputError :message="form.errors.conversion_quantity" />
                 </div>
                 <div class="app-form-field">
-                    <Label for="unit-price" required>Harga jual</Label>
+                    <Label for="unit-price" required>Harga Jual</Label>
                     <CurrencyInput id="unit-price" v-model="form.price" />
+                    <p class="text-muted-foreground text-xs">
+                        Tentukan harga jual untuk satuan ini.
+                    </p>
                     <InputError :message="form.errors.price" />
                 </div>
                 <div v-if="!unit" class="app-form-field">

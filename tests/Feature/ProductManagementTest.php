@@ -249,6 +249,7 @@ class ProductManagementTest extends TestCase
                 ->where('product.base_unit', 'pcs')
                 ->has('units', 1)
                 ->where('units.0.conversion_label', '1 pcs')
+                ->where('units.0.type_label', 'Satuan Dasar / Penjualan Utama / Pembelian Utama')
                 ->where('units.0.price_label', 'Rp 5.000')
                 ->has('barcodes', 1)
                 ->where('barcodes.0.barcode', '8990000000005')

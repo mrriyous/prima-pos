@@ -178,7 +178,7 @@ class SyncCashierSaleRequest extends FormRequest
      * Cart lines in the shape SaleCheckoutService expects, for receipts queued
      * by app versions predating the immutable offline snapshot contract.
      *
-     * @return array<int, array{product_id: int, product_unit_id: int, barcode: string|null, quantity: int, discount: float|int, discount_percentage: float|null, discount_reason: string|null}>
+     * @return array<int, array{product_id: int, product_unit_id: int, barcode: string|null, expected_unit_price: float|null, quantity: int, discount: float|int, discount_percentage: float|null, discount_reason: string|null}>
      */
     public function checkoutItems(): array
     {
@@ -189,6 +189,7 @@ class SyncCashierSaleRequest extends FormRequest
                 'product_id' => $item['product_id'],
                 'product_unit_id' => $item['product_unit_id'],
                 'barcode' => $item['barcode'],
+                'expected_unit_price' => $item['unit_price'],
                 'quantity' => $item['quantity'],
                 'discount' => $isPercent ? 0 : $item['discount_value'],
                 'discount_percentage' => $isPercent ? $item['discount_value'] : null,

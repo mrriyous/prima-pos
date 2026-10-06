@@ -25,7 +25,7 @@ class SaleCheckoutService
     public function __construct(private readonly PaymentMethodService $paymentMethods) {}
 
     /**
-     * @param  array<int, array{product_id: int, product_unit_id?: int|null, barcode?: string|null, quantity: int, discount?: float|int|null, discount_percentage?: float|int|null, discount_reason?: string|null}>  $items
+     * @param  array<int, array{product_id: int, product_unit_id?: int|null, barcode?: string|null, expected_unit_price?: float|int|null, quantity: int, discount?: float|int|null, discount_percentage?: float|int|null, discount_reason?: string|null}>  $items
      * @param  list<array{method: string, reference: string|null, fields: array<string, string>, amount_received: float}>  $payments  as submitted by the device
      */
     public function checkout(User $user, CashierShift $shift, string $idempotencyKey, array $items, float $discount, ?float $discountPercentage, ?string $discountReason, array $payments, Carbon $completedAt, ?string $invoiceNumber = null, ?string $localDate = null, ?string $localTime = null): Sale
@@ -78,7 +78,7 @@ class SaleCheckoutService
                     throw ValidationException::withMessages(['items' => 'Salah satu produk tidak tersedia.']);
                 }
 
-                $lines = collect($items)->map(function (array $item) use ($products): array {
+                $lines = collect($items)->map(function (array $item, int $index) use ($products, $shift): array {
                     $product = $products->get($item['product_id']);
                     $unit = $product instanceof Product
                         ? $product->units->firstWhere('id', (int) $item['product_unit_id'])
@@ -86,11 +86,17 @@ class SaleCheckoutService
                     if (! $product instanceof Product || ! $unit instanceof ProductUnit || ! $unit->is_active) {
                         throw ValidationException::withMessages(['items' => 'Satuan produk tidak tersedia.']);
                     }
-                    $activePrice = $unit->activeRetailPrice();
+                    $activePrice = $unit->retailPriceForLocation((int) $shift->location_id);
                     if ($activePrice === null) {
                         throw ValidationException::withMessages(['items' => 'Harga jual satuan tidak tersedia.']);
                     }
                     $price = (float) $activePrice->amount;
+                    $expectedPrice = isset($item['expected_unit_price']) ? (float) $item['expected_unit_price'] : null;
+                    if ($expectedPrice !== null && round($expectedPrice, 2) !== round($price, 2)) {
+                        throw ValidationException::withMessages([
+                            "items.$index.unit_price" => "Harga {$product->name} berubah dari ".CashierShift::formatRupiah($expectedPrice).' menjadi '.CashierShift::formatRupiah($price).'. Perbarui keranjang sebelum melanjutkan pembayaran.',
+                        ]);
+                    }
                     $barcode = isset($item['barcode']) ? trim((string) $item['barcode']) : '';
                     $discountReason = isset($item['discount_reason']) ? trim((string) $item['discount_reason']) : '';
                     $discountPercentage = isset($item['discount_percentage']) ? (float) $item['discount_percentage'] : null;
@@ -104,6 +110,7 @@ class SaleCheckoutService
                         'unit' => $unit,
                         'quantity' => $item['quantity'],
                         'unit_price' => $price,
+                        'product_price_id' => $activePrice->id,
                         'subtotal' => $subtotal,
                         'discount_percentage' => $discountPercentage,
                         'manual_discount' => $discountAmount,
@@ -176,6 +183,7 @@ class SaleCheckoutService
                     $itemRows[] = [
                         'product_id' => $product->id,
                         'product_unit_id' => $unit->id,
+                        'product_price_id' => $line['product_price_id'],
                         'product_name' => $product->name,
                         'product_sku' => $product->sku,
                         'barcode' => $line['barcode'] ?: $unit->activeBarcode()?->barcode,

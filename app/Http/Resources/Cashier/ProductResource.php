@@ -40,7 +40,7 @@ class ProductResource extends JsonResource
             'image_url' => $thumbnailUrl,
             'image_thumb_url' => $thumbnailUrl,
             'image_medium_url' => $mediumUrl,
-            'updated_at' => $product->updated_at->max($this->updated_at)->toIso8601String(),
+            'updated_at' => $product->updated_at->max($this->updated_at)->max($price->updated_at)->toIso8601String(),
         ];
     }
 

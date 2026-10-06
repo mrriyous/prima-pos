@@ -102,6 +102,7 @@ type Sale = {
     payment_fields?: Array<{ key: string; label: string; value: string }>;
     status: string;
     status_label: string;
+    status_badge_class: string;
     subtotal: number;
     subtotal_formatted: string;
     discount: number;
@@ -306,20 +307,9 @@ function submitVoid(): void {
             class="print-hidden app-page-header sm:flex-row sm:items-end sm:justify-between"
         >
             <div>
-                <div class="flex flex-wrap items-center gap-3">
-                    <h1 class="app-page-title">Detail transaksi</h1>
-                    <span
-                        class="rounded-full border px-2.5 py-1 text-xs font-semibold"
-                        :class="
-                            sale.status === 'completed'
-                                ? 'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-300'
-                                : 'border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-300'
-                        "
-                        >{{ sale.status_label }}</span
-                    >
-                </div>
+                <h1 class="app-page-title">{{ sale.invoice_number }}</h1>
                 <p class="text-muted-foreground mt-2">
-                    {{ sale.invoice_number }} · {{ sale.completed_at }}
+                    {{ sale.completed_at }}
                 </p>
             </div>
             <div class="flex flex-wrap gap-2">
@@ -344,18 +334,20 @@ function submitVoid(): void {
         </header>
 
         <div class="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_auto]">
-            <div class="print-hidden min-w-0 space-y-6">
-                <section class="app-card">
-                    <div class="app-card-header">
-                        <h2 class="font-semibold">Informasi transaksi</h2>
-                    </div>
+            <div class="print-hidden app-card min-w-0 divide-y overflow-hidden">
+                <section class="app-card-body flex flex-col gap-5">
+                    <h2 class="font-semibold">Informasi transaksi</h2>
                     <dl
-                        class="app-card-body grid gap-x-6 gap-y-5 text-sm sm:grid-cols-2 lg:grid-cols-3"
+                        class="grid gap-x-6 gap-y-5 text-sm sm:grid-cols-2 lg:grid-cols-3"
                     >
                         <div>
-                            <dt class="text-muted-foreground">Waktu</dt>
-                            <dd class="mt-1 font-medium">
-                                {{ sale.completed_at }}
+                            <dt class="text-muted-foreground">Status</dt>
+                            <dd class="mt-1">
+                                <span
+                                    class="inline-flex rounded-full border px-2.5 py-0.5 text-xs font-semibold"
+                                    :class="sale.status_badge_class"
+                                    >{{ sale.status_label }}</span
+                                >
                             </dd>
                         </div>
                         <div>
@@ -411,18 +403,17 @@ function submitVoid(): void {
                                 >
                             </dd>
                         </div>
-                        <div>
-                            <dt class="text-muted-foreground">Jumlah produk</dt>
-                            <dd class="mt-1 font-medium">
-                                {{ sale.items_count_label }}
-                            </dd>
-                        </div>
                     </dl>
                 </section>
 
-                <section class="app-card overflow-hidden">
-                    <div class="app-card-header">
-                        <h2 class="font-semibold">Barang terjual</h2>
+                <section>
+                    <div
+                        class="flex items-center justify-between gap-3 px-5 pt-5 pb-4"
+                    >
+                        <h2 class="font-semibold">Barang Terjual</h2>
+                        <span class="text-muted-foreground">
+                            {{ sale.items_count_label }}
+                        </span>
                     </div>
                     <div class="overflow-x-auto">
                         <table class="w-full min-w-180 text-sm">
@@ -553,15 +544,13 @@ function submitVoid(): void {
                     </div>
                 </section>
 
-                <section class="app-card overflow-hidden">
-                    <div class="app-card-header">
-                        <h2 class="font-semibold">Pembayaran</h2>
-                    </div>
+                <section>
+                    <h2 class="px-5 pt-5 font-semibold">Pembayaran</h2>
                     <div class="divide-y">
                         <div
                             v-for="payment in sale.payments"
                             :key="payment.id"
-                            class="p-5 text-sm"
+                            class="px-5 py-4 text-sm"
                         >
                             <div
                                 class="flex items-baseline justify-between gap-4 font-semibold"
@@ -607,8 +596,8 @@ function submitVoid(): void {
                     </div>
                 </section>
 
-                <section class="app-card overflow-hidden">
-                    <div class="app-card-header flex items-center gap-3">
+                <section class="app-card-body flex flex-col gap-5">
+                    <div class="flex items-center gap-3">
                         <History class="text-primary size-5" />
                         <div>
                             <h2 class="font-semibold">Jejak transaksi</h2>
@@ -618,7 +607,7 @@ function submitVoid(): void {
                             </p>
                         </div>
                     </div>
-                    <div class="app-card-body">
+                    <div>
                         <ol class="relative ml-2 border-l pl-6">
                             <li
                                 v-for="entry in sale.returns"

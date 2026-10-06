@@ -30,6 +30,7 @@ type Sale = {
     total_formatted: string;
     status: string;
     status_label: string;
+    status_badge_class: string;
     refunded_amount_formatted: string;
 };
 type LinkItem = { url: string | null; label: string; active: boolean };
@@ -256,11 +257,7 @@ defineOptions({
                             <td class="px-5 py-2">
                                 <span
                                     class="rounded-full border px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap"
-                                    :class="
-                                        sale.status === 'completed'
-                                            ? 'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-300'
-                                            : 'border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-300'
-                                    "
+                                    :class="sale.status_badge_class"
                                 >{{ sale.status_label }}</span>
                             </td>
                             <td class="px-5 py-2 text-right font-semibold whitespace-nowrap">

@@ -335,12 +335,12 @@ function isNextLink(label: string): boolean {
                     <Boxes class="size-5" />
                 </span>
                 <div class="min-w-0">
-                    <p class="text-muted-foreground text-sm">Total produk</p>
+                    <p class="text-muted-foreground text-sm">Total Produk</p>
                     <p class="mt-1 text-2xl font-semibold tabular-nums">
                         {{ stats.product_count }}
                     </p>
                     <p class="text-muted-foreground mt-1 text-xs">
-                        Tercatat di lokasi ini
+                        Produk tercatat di sistem
                     </p>
                 </div>
             </div>
@@ -352,10 +352,10 @@ function isNextLink(label: string): boolean {
                 </span>
                 <div class="min-w-0">
                     <p class="text-muted-foreground text-sm">
-                        Nilai persediaan
+                        Nilai Persediaan
                     </p>
                     <p
-                        class="mt-1 text-xl leading-tight font-semibold break-words tabular-nums 2xl:text-2xl"
+                        class="mt-1 text-xl leading-tight font-semibold wrap-break-word tabular-nums 2xl:text-2xl"
                         :title="stats.total_value_label"
                     >
                         {{ stats.total_value_label }}
@@ -377,7 +377,7 @@ function isNextLink(label: string): boolean {
                     <AlertTriangle class="size-5" />
                 </span>
                 <div class="min-w-0">
-                    <p class="text-muted-foreground text-sm">Stok menipis</p>
+                    <p class="text-muted-foreground text-sm">Stok Menipis</p>
                     <p class="mt-1 text-2xl font-semibold tabular-nums">
                         {{ stats.low_stock_count }}
                     </p>
@@ -398,7 +398,7 @@ function isNextLink(label: string): boolean {
                     <PackageX class="size-5" />
                 </span>
                 <div class="min-w-0">
-                    <p class="text-muted-foreground text-sm">Stok habis</p>
+                    <p class="text-muted-foreground text-sm">Stok Habis</p>
                     <p class="mt-1 text-2xl font-semibold tabular-nums">
                         {{ stats.out_of_stock_count }}
                     </p>

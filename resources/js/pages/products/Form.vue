@@ -180,9 +180,8 @@ defineOptions({
                 v-if="product"
                 class="text-muted-foreground mt-2 flex flex-wrap items-center gap-2"
             >
-                <span>SKU</span>
                 <span
-                    class="bg-muted text-foreground rounded-md px-2 py-0.5 font-mono text-sm"
+                    class="bg-muted text-foreground rounded-md px-2 py-0.5 text-sm"
                     >{{ product.sku }}</span
                 >
             </p>
@@ -207,7 +206,7 @@ defineOptions({
                     :disabled="!product"
                     :title="product ? undefined : 'Simpan produk dulu'"
                 >
-                    <Layers />Satuan
+                    <Layers />Satuan & Harga
                     <span
                         v-if="product"
                         class="bg-muted text-muted-foreground rounded-md px-1.5 py-0.5 text-[11px] font-semibold"
@@ -301,18 +300,14 @@ defineOptions({
                                 <InputError :message="form.errors.unit_name" />
                             </div>
                             <div class="app-form-field">
-                                <Label for="unit-abbreviation" required
-                                    >Singkatan</Label
-                                >
+                                <Label for="unit-abbreviation" required>Singkatan</Label>
                                 <Input
                                     id="unit-abbreviation"
                                     v-model="form.unit_abbreviation"
                                     autocomplete="off"
                                     required
                                 />
-                                <InputError
-                                    :message="form.errors.unit_abbreviation"
-                                />
+                                <InputError :message="form.errors.unit_abbreviation"/>
                             </div>
                             <div class="app-form-field">
                                 <Label for="price" required>Harga jual</Label>
@@ -338,29 +333,18 @@ defineOptions({
                         </div>
                     </section>
                     <section class="app-card-body flex flex-col gap-5">
-                        <div>
-                            <h2 class="font-semibold">Gambar produk</h2>
-                        </div>
-                        <div
-                            class="flex flex-col gap-5 sm:flex-row sm:items-center"
-                        >
-                            <div
-                                class="size-40 shrink-0 overflow-hidden rounded-lg border bg-slate-50"
-                            >
+                        <h2 class="font-semibold">Gambar produk</h2>
+                        <div class="flex flex-col gap-5 sm:flex-row sm:items-center">
+                            <div class="size-40 shrink-0 overflow-hidden rounded-lg border bg-slate-50">
                                 <img
                                     v-if="imagePreview"
                                     :src="imagePreview"
                                     :alt="`Gambar ${form.name || 'produk'}`"
                                     class="size-full object-cover"
                                 />
-                                <div
-                                    v-else
-                                    class="text-muted-foreground flex size-full flex-col items-center justify-center gap-2 p-4 text-center"
-                                >
+                                <div v-else class="text-muted-foreground flex size-full flex-col items-center justify-center gap-2 p-4 text-center">
                                     <ImagePlus class="size-8" />
-                                    <span class="text-sm"
-                                        >Belum ada gambar</span
-                                    >
+                                    <span class="text-sm">Belum ada gambar</span>
                                 </div>
                             </div>
                             <div class="flex flex-col gap-3">
@@ -378,11 +362,7 @@ defineOptions({
                                         size="sm"
                                         @click="imageInput?.click()"
                                     >
-                                        {{
-                                            imagePreview
-                                                ? 'Ganti gambar'
-                                                : 'Pilih gambar'
-                                        }}
+                                        {{ imagePreview ? 'Ganti gambar' : 'Pilih gambar' }}
                                     </Button>
                                     <Button
                                         type="button"
@@ -395,31 +375,23 @@ defineOptions({
                                     </Button>
                                 </div>
                                 <p class="text-muted-foreground text-xs leading-5">
-                                    JPG, PNG, atau WebP. Maksimal 10 MB dan
-                                    minimal 256×256 piksel.
+                                    JPG, PNG, atau WebP. Maksimal 10 MB dan minimal 256×256 piksel.
                                 </p>
-                                <InputError
-                                    :message="
-                                        form.errors.image ||
-                                        form.errors.image_crop
-                                    "
-                                />
+                                <InputError :message="form.errors.image || form.errors.image_crop"/>
                             </div>
                         </div>
                     </section>
 
                     <section class="app-card-body flex flex-col gap-5">
-                        <div>
-                            <h2 class="font-semibold">Harga Modal & Stok</h2>
-                        </div>
+                        <h2 class="font-semibold">Harga Modal & Stok</h2>
                         <div class="grid gap-5 sm:grid-cols-2">
                             <div class="app-form-field">
                                 <Label for="cost-price" required>Harga Modal</Label>
                                 <CurrencyInput id="cost-price" v-model="form.cost_price" required/>
-                                <InputError :message="form.errors.cost_price"/>
+                                <InputError :message="form.errors.cost_price" />
                                 <p class="text-muted-foreground text-xs">
-                                    Harga beli per satuan dasar.
-                                    Dipakai untuk mengisi penerimaan stok.
+                                    Harga beli per satuan dasar. Dipakai untuk
+                                    mengisi penerimaan stok.
                                 </p>
                             </div>
                             <div class="app-form-field">
@@ -436,7 +408,7 @@ defineOptions({
                                     />
                                     <span v-if="baseUnit" class="text-muted-foreground pointer-events-none absolute inset-y-0 right-4 flex max-w-20 items-center truncate text-sm">{{ baseUnit }}</span>
                                 </div>
-                                <InputError :message="form.errors.minimum_stock"/>
+                                <InputError :message="form.errors.minimum_stock" />
                                 <p class="text-muted-foreground text-xs">
                                     Peringatan muncul saat stok di bawah batas ini.
                                 </p>

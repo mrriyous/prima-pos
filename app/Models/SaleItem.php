@@ -38,7 +38,7 @@ use Illuminate\Support\Carbon;
  * @property-read float $returnable_quantity
  * @property-read float $line_total
  */
-#[Fillable(['sale_id', 'product_id', 'product_unit_id', 'product_name', 'product_sku', 'barcode', 'unit_name', 'unit_conversion', 'unit_price', 'quantity', 'quantity_in_base_unit', 'subtotal', 'gross_subtotal', 'discount_percentage', 'discount_amount', 'manual_discount_amount', 'discount_reason', 'receipt_discount_amount', 'total_discount_amount', 'net_subtotal', 'unit_cost', 'cost_total', 'gross_profit', 'stock_processed', 'stock_processed_at'])]
+#[Fillable(['sale_id', 'product_id', 'product_unit_id', 'product_price_id', 'product_name', 'product_sku', 'barcode', 'unit_name', 'unit_conversion', 'unit_price', 'quantity', 'quantity_in_base_unit', 'subtotal', 'gross_subtotal', 'discount_percentage', 'discount_amount', 'manual_discount_amount', 'discount_reason', 'receipt_discount_amount', 'total_discount_amount', 'net_subtotal', 'unit_cost', 'cost_total', 'gross_profit', 'stock_processed', 'stock_processed_at'])]
 class SaleItem extends Model
 {
     use AppActivityLog, SoftDeletes;
@@ -58,6 +58,12 @@ class SaleItem extends Model
     public function product(): BelongsTo
     {
         return $this->belongsTo(Product::class);
+    }
+
+    /** @return BelongsTo<ProductPrice, $this> */
+    public function productPrice(): BelongsTo
+    {
+        return $this->belongsTo(ProductPrice::class)->withTrashed();
     }
 
     /** @return HasMany<SaleReturnItem, $this> */

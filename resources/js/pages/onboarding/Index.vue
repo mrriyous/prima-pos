@@ -38,10 +38,10 @@ function submit(): void {
             <AppLogoIcon variant="full" class="mx-auto mb-8 h-12 w-auto" />
 
             <form class="app-card app-card-body app-form-stack" @submit.prevent="submit">
-                <div>
+                <div class="text-center w-full">
                     <h1 class="text-2xl font-semibold tracking-tight">Siapkan toko</h1>
                     <p class="text-muted-foreground mt-1 text-sm">
-                        Lengkapi identitas bisnis dan lokasi pertama Anda.
+                        Lengkapi identitas bisnis untuk melanjutkan.
                     </p>
                 </div>
 
@@ -49,7 +49,7 @@ function submit(): void {
                     <div>
                         <h2 class="font-semibold">Identitas bisnis</h2>
                         <p class="text-muted-foreground mt-1 text-sm">
-                            Nama yang digunakan pada akun dan langganan PrimaPOS.
+                            Masukan nama bisnis atau usaha Anda.
                         </p>
                     </div>
                     <div class="app-form-field">
@@ -68,15 +68,15 @@ function submit(): void {
 
                 <section class="space-y-4 border-t pt-6">
                     <div>
-                        <h2 class="font-semibold">Lokasi pertama</h2>
+                        <h2 class="font-semibold">Lokasi Pertama</h2>
                         <p class="text-muted-foreground mt-1 text-sm">
-                            Data lokasi dipakai pada struk, stok, laporan, dan nomor transaksi.
+                            Data lokasi toko digunakan untuk identifikasi lokasi usaha Anda.
                         </p>
                     </div>
 
                     <div class="grid gap-4 sm:grid-cols-2">
                         <div class="app-form-field">
-                            <Label for="location_name" required>Nama lokasi</Label>
+                            <Label for="location_name" required>Nama Lokasi</Label>
                             <Input
                                 id="location_name"
                                 v-model="form.location_name"
@@ -87,7 +87,7 @@ function submit(): void {
                             <InputError :message="form.errors.location_name" />
                         </div>
                         <div class="app-form-field">
-                            <Label for="location_code" required>Kode lokasi</Label>
+                            <Label for="location_code" required>Kode Lokasi</Label>
                             <Input
                                 id="location_code"
                                 v-model="form.location_code"

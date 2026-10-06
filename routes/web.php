@@ -11,6 +11,7 @@ use App\Http\Controllers\PosMachineController;
 use App\Http\Controllers\ProductBarcodeController;
 use App\Http\Controllers\ProductCategoryController;
 use App\Http\Controllers\ProductController;
+use App\Http\Controllers\ProductPriceController;
 use App\Http\Controllers\ProductUnitController;
 use App\Http\Controllers\SaleController;
 use App\Http\Controllers\SaleReturnController;
@@ -56,6 +57,9 @@ Route::middleware(['auth', 'verified', 'active', 'tenant', 'store.ready'])->grou
                 Route::post('products/{product}/units', [ProductUnitController::class, 'store'])->name('products.units.store');
                 Route::put('products/{product}/units/{unit}', [ProductUnitController::class, 'update'])->name('products.units.update');
                 Route::delete('products/{product}/units/{unit}', [ProductUnitController::class, 'destroy'])->name('products.units.destroy');
+                Route::post('products/{product}/units/{unit}/prices', [ProductPriceController::class, 'store'])->name('products.units.prices.store');
+                Route::put('products/{product}/units/{unit}/prices/{price}', [ProductPriceController::class, 'update'])->name('products.units.prices.update');
+                Route::delete('products/{product}/units/{unit}/prices/{price}', [ProductPriceController::class, 'destroy'])->name('products.units.prices.destroy');
                 Route::post('products/{product}/barcodes', [ProductBarcodeController::class, 'store'])->name('products.barcodes.store');
                 Route::put('products/{product}/barcodes/{barcode}', [ProductBarcodeController::class, 'update'])->name('products.barcodes.update');
                 Route::delete('products/{product}/barcodes/{barcode}', [ProductBarcodeController::class, 'destroy'])->name('products.barcodes.destroy');

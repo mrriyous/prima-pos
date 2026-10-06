@@ -412,6 +412,7 @@ class CashierDeviceApiTest extends TestCase
                 'product_id' => $product->id,
                 'product_unit_id' => $unit->id,
                 'barcode' => '8991001001',
+                'unit_price' => 12500,
                 'quantity' => 11,
                 'discount_mode' => 'percent',
                 'discount_value' => 10,
@@ -451,6 +452,7 @@ class CashierDeviceApiTest extends TestCase
         ]);
         $this->assertDatabaseHas('sale_items', [
             'sale_id' => $saleId,
+            'product_price_id' => $unit->activeRetailPrice()?->id,
             'unit_conversion' => 1,
             'quantity_in_base_unit' => 11,
             'stock_processed' => false,
@@ -471,6 +473,23 @@ class CashierDeviceApiTest extends TestCase
 
         $this->artisan('sales:process-stock')->assertSuccessful();
         $this->assertSame(-1, $product->refresh()->stock_quantity);
+
+        ProductPrice::create([
+            'product_unit_id' => $unit->id,
+            'location_id' => $machine->location_id,
+            'price_type' => 'retail',
+            'amount' => 13000,
+            'is_active' => true,
+        ]);
+        $changedPricePayload = [
+            ...$payload,
+            'client_receipt_id' => 'UTAMAPOS012609220099',
+            'invoice_number' => 'UTAMAPOS012609220099',
+        ];
+        $this->withHeaders($headers)->postJson('/api/cashier/sales/sync', $changedPricePayload)
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['items.0.unit_price']);
+        $this->assertDatabaseCount('sales', 1);
     }
 
     public function test_sale_sync_accepts_split_payments_and_converts_units_to_base_quantity(): void

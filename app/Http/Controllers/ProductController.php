@@ -41,6 +41,7 @@ class ProductController extends Controller
             ->orderBy('name')
             ->paginate(50)
             ->withQueryString();
+
         if ($paginator->isEmpty() && $paginator->currentPage() > 1) {
             return to_route('products.index', [...$filters, 'page' => $paginator->lastPage()]);
         }

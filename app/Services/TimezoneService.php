@@ -10,6 +10,18 @@ use Illuminate\Support\Facades\Session;
 class TimezoneService
 {
     /**
+     * Offset in minutes for a location, falling back to the current business offset.
+     */
+    public function getLocationTimeoffset(Location|int|null $location = null): int
+    {
+        if (is_int($location)) {
+            $location = Location::query()->findOrFail($location);
+        }
+
+        return $location?->timezone_offset ?? (int) $this->getCurrentBusinessTimeoffset();
+    }
+
+    /**
      * Convert UTC datetime to local time using offset in minutes.
      */
     public function convertToLocalTime(string|\DateTimeInterface $utcDateTime, ?int $offsetMinutes = null, string $format = 'Y-m-d H:i:s'): string

@@ -308,6 +308,13 @@ class Sale extends Model
         };
     }
 
+    public function getStatusBadgeClassAttribute(): string
+    {
+        return $this->status === self::STATUS_COMPLETED
+            ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+            : 'border-amber-200 bg-amber-50 text-amber-800';
+    }
+
     public function getItemsCountLabelAttribute(): string
     {
         return $this->items->count().' produk';

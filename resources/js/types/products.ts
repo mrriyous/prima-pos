@@ -17,6 +17,8 @@ export type ProductUnitRow = {
     option_label: string;
     conversion_quantity: number;
     conversion_label: string;
+    type_label: string;
+    main_price_id: number | null;
     price: number;
     price_label: string;
     is_base_unit: boolean;
@@ -24,6 +26,40 @@ export type ProductUnitRow = {
     is_default_purchase_unit: boolean;
     conversion_locked: boolean;
     barcode_count: number;
+    location_prices: ProductLocationPrice[];
+    price_history: ProductPriceHistory[];
+};
+
+export type ProductLocationPrice = {
+    location_id: number;
+    location_name: string;
+    location_code: string;
+    amount: number | null;
+    amount_label: string;
+    source: 'standard' | 'location';
+    source_label: string;
+};
+
+export type ProductPriceHistory = {
+    id: number;
+    location_id: number | null;
+    scope_label: string;
+    amount: number;
+    amount_label: string;
+    starts_at: string | null;
+    starts_at_label: string | null;
+    starts_date: string | null;
+    starts_time: string | null;
+    ends_at: string | null;
+    ends_at_label: string | null;
+    ends_date: string | null;
+    ends_time: string | null;
+    active_period: string;
+    reason: string | null;
+    creator_name: string | null;
+    status: 'current' | 'scheduled' | 'ended' | 'cancelled';
+    status_label: string;
+    delete_description: string;
 };
 
 export type ProductBarcodeRow = {

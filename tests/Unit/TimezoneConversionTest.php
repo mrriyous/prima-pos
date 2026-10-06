@@ -64,4 +64,16 @@ class TimezoneConversionTest extends TestCase
 
         $this->assertSame(540, (new TimezoneService)->getCurrentBusinessTimeoffset());
     }
+
+    public function test_location_offset_uses_explicit_location_then_tenant_context(): void
+    {
+        $currentLocation = new Location(['timezone_offset' => 420]);
+        $explicitLocation = new Location(['timezone_offset' => 540]);
+        app(TenantContext::class)->set(new Business, $currentLocation, false);
+
+        $service = new TimezoneService;
+
+        $this->assertSame(540, $service->getLocationTimeoffset($explicitLocation));
+        $this->assertSame(420, $service->getLocationTimeoffset());
+    }
 }

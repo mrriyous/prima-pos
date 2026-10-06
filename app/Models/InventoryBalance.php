@@ -22,10 +22,10 @@ class InventoryBalance extends Model
 
     /** @var array<string, string> */
     public const STATUSES = [
-        'all' => 'Semua produk',
-        'low' => 'Stok menipis',
-        'out' => 'Stok habis',
-        'idle' => 'Tanpa pergerakan',
+        'all' => 'Semua Produk',
+        'low' => 'Stok Menipis',
+        'out' => 'Stok Habis',
+        'idle' => 'Tanpa Pergerakan',
     ];
 
     /** @var list<string> */

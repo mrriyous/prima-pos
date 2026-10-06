@@ -138,6 +138,8 @@ class SalesHistoryTest extends TestCase
 
         $this->actingAs($user)->get(route('sales.show', $sale))
             ->assertOk()->assertInertia(fn (Assert $page) => $page
+            ->where('sale.status_label', 'Selesai')
+            ->where('sale.status_badge_class', 'border-emerald-200 bg-emerald-50 text-emerald-700')
             ->where('sale.cashier', $user->name)
             ->where('sale.cashier_username', 'kasir01')
             ->where('sale.pos_machine', 'Mesin POS Utama')

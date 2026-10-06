@@ -10,7 +10,10 @@ use Illuminate\Validation\ValidationException;
 
 class ProductUnitService
 {
-    public function __construct(private readonly ProductBarcodeService $barcodes) {}
+    public function __construct(
+        private readonly ProductBarcodeService $barcodes,
+        private readonly ProductPricingService $pricing,
+    ) {}
 
     /** @param array{name: string, abbreviation: string, price: int|float|string} $data */
     public function createBase(Product $product, array $data): ProductUnit
@@ -109,14 +112,12 @@ class ProductUnitService
      */
     private function setPrice(ProductUnit $unit, int|float|string $amount): void
     {
-        $current = $unit->activeRetailPrice();
+        $current = $unit->mainRetailPrice();
         if ($current !== null && round((float) $current->amount, 2) === round((float) $amount, 2)) {
             return;
         }
 
-        $current?->update(['is_active' => false, 'ends_at' => now()]);
-        $unit->prices()->create(['price_type' => 'retail', 'amount' => $amount, 'starts_at' => now(), 'is_active' => true]);
-        $unit->unsetRelation('prices');
+        $this->pricing->change($unit, (float) $amount, null, now(), null, null, auth()->user(), main: true);
     }
 
     /**
