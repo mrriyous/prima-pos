@@ -1,7 +1,7 @@
 <?php
 
 return [
-    'terms' => [
+    'terms-conditions' => [
         'title' => 'Syarat dan Ketentuan',
         'updated_label' => 'Terakhir diperbarui',
         'updated_at' => '26 September 2026',
@@ -75,13 +75,13 @@ return [
             ],
         ],
     ],
-    'privacy' => [
+    'privacy-policy' => [
         'title' => 'Kebijakan Privasi',
         'updated_label' => 'Terakhir diperbarui',
         'updated_at' => '26 September 2026',
         'intro' => 'Kebijakan ini menjelaskan data yang PrimaPOS kumpulkan saat Anda membuat akun dan menjalankan toko, serta untuk apa data itu dipakai.',
         'related' => [
-            'href' => '/terms',
+            'href' => '/terms-conditions',
             'label' => 'Syarat dan Ketentuan',
         ],
         'sections' => [

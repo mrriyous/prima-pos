@@ -37,10 +37,8 @@ export type ReceiptSale = {
     payment_method_label: string;
     payment_reference: string | null;
     payment_fields?: Array<{ key: string; label: string; value: string }>;
-    /** Before any discount. */
+    /** After item discounts, before the receipt discount. */
     subtotal_formatted: string;
-    item_discount: number;
-    item_discount_formatted: string;
     receipt_discount: number;
     receipt_discount_formatted: string;
     receipt_discount_percentage_label: string | null;

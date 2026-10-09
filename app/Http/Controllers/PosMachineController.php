@@ -88,7 +88,7 @@ class PosMachineController extends Controller
         return response()->json([
             'message' => 'Token perangkat berhasil dibuat.',
             'token' => $token,
-            'hint' => substr($token, -8),
+            'hint' => $posMachine->refresh()->device_token_hint,
         ]);
     }
 

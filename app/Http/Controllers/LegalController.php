@@ -7,14 +7,14 @@ use Inertia\Response;
 
 class LegalController extends Controller
 {
-    public function terms(): Response
+    public function termsConditions(): Response
     {
-        return $this->document('legal.terms');
+        return $this->document('legal.terms-conditions');
     }
 
-    public function privacy(): Response
+    public function privacyPolicy(): Response
     {
-        return $this->document('legal.privacy');
+        return $this->document('legal.privacy-policy');
     }
 
     private function document(string $key): Response

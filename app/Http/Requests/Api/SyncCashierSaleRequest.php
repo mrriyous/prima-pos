@@ -75,7 +75,7 @@ class SyncCashierSaleRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'snapshot_version' => ['sometimes', 'integer', 'in:1'],
+            'snapshot_version' => ['sometimes', 'integer', 'in:1,2'],
             'client_receipt_id' => ['required', 'string', 'max:150'],
             'invoice_number' => ['required_with:snapshot_version', 'string', 'max:150', 'regex:/^[A-Z0-9]+$/'],
             'shift_id' => ['required', 'integer'],
@@ -93,6 +93,8 @@ class SyncCashierSaleRequest extends FormRequest
             'items.*.unit' => ['required_with:snapshot_version', 'string', 'max:50'],
             'items.*.barcode' => ['nullable', 'string', 'max:100'],
             'items.*.unit_price' => ['required_with:snapshot_version', 'numeric', 'min:0'],
+            'items.*.real_price' => ['required_if:items.*.is_price_override,true', 'nullable', 'numeric', 'min:0'],
+            'items.*.is_price_override' => ['nullable', 'boolean'],
             'items.*.price_type' => ['nullable', Rule::in(SaleItem::PRICE_TYPES)],
             'items.*.quantity' => ['required', 'integer', 'min:1', 'max:999'],
             'items.*.unit_conversion' => ['required_with:snapshot_version', 'nullable', 'numeric', 'gt:0'],
@@ -109,7 +111,10 @@ class SyncCashierSaleRequest extends FormRequest
             'discount.value' => ['nullable', 'numeric', 'min:0'],
             'discount.amount' => ['required_with:snapshot_version', 'numeric', 'min:0'],
             'discount.reason' => ['nullable', 'string', 'max:255'],
-            'subtotal' => ['sometimes', 'numeric', 'min:0'],
+            // Version 1 sends `subtotal` before item discounts; version 2 sends
+            // `gross_subtotal` before and `subtotal` after item discounts.
+            'gross_subtotal' => ['required_if:snapshot_version,2', 'numeric', 'min:0'],
+            'subtotal' => ['required_with:snapshot_version', 'numeric', 'min:0'],
             'item_discount' => ['required_with:snapshot_version', 'numeric', 'min:0'],
             'total' => ['required_with:snapshot_version', 'numeric', 'min:0'],
             'receipt_text' => ['required_with:snapshot_version', 'string', 'max:65535'],
@@ -186,12 +191,17 @@ class SyncCashierSaleRequest extends FormRequest
     {
         return collect($this->saleData()['items'])->map(function (array $item): array {
             $isPercent = $item['discount_mode'] === 'percent';
+            $isPriceOverride = array_key_exists('is_price_override', $item) && $item['is_price_override'];
 
             return [
                 'product_id' => $item['product_id'],
                 'product_unit_id' => $item['product_unit_id'],
                 'barcode' => $item['barcode'],
-                'expected_unit_price' => $item['unit_price'],
+                'expected_unit_price' => $isPriceOverride ? $item['real_price'] : $item['unit_price'],
+                ...(array_key_exists('is_price_override', $item) ? [
+                    'is_price_override' => $isPriceOverride,
+                    'override_unit_price' => $isPriceOverride ? $item['unit_price'] : null,
+                ] : []),
                 'quantity' => $item['quantity'],
                 'discount' => $isPercent ? 0 : $item['discount_value'],
                 'discount_percentage' => $isPercent ? $item['discount_value'] : null,
@@ -214,7 +224,7 @@ class SyncCashierSaleRequest extends FormRequest
      *   items: list<array{product_id: int, product_unit_id: int, product_name: string|null, sku: string|null, unit: string|null, barcode: string|null, unit_price: float|null, quantity: int, unit_conversion: float|null, quantity_in_base_unit: float|null, gross_subtotal: float|null, discount_mode: string, discount_value: float, discount_amount: float|null, discount_reason: string|null, receipt_discount_amount: float|null, total_discount_amount: float|null, net_subtotal: float|null, price_type?: string}>,
      *   discount: array{mode: string, value: float, reason: string|null},
      *   payments: list<array{method: string, name: string|null, affects_cash_drawer: bool|null, reference: string|null, fields: array<string, string>, field_snapshot: array<int, mixed>|null, amount: float|null, amount_received: float, change: float|null}>,
-     *   snapshot: array{subtotal: float, item_discount: float, receipt_discount: float, total: float}|null
+     *   snapshot: array{version?: int, gross_subtotal?: float, subtotal: float, item_discount: float, receipt_discount: float, total: float}|null
      * }
      */
     public function saleData(): array
@@ -230,6 +240,9 @@ class SyncCashierSaleRequest extends FormRequest
                 'unit' => isset($item['unit']) ? (string) $item['unit'] : null,
                 'barcode' => array_key_exists('barcode', $item) && $item['barcode'] !== null ? (string) $item['barcode'] : null,
                 'unit_price' => isset($item['unit_price']) ? (float) $item['unit_price'] : null,
+                // Only when sent, so receipts queued before overrides keep their sync fingerprint.
+                ...(array_key_exists('real_price', $item) ? ['real_price' => (float) $item['real_price']] : []),
+                ...(array_key_exists('is_price_override', $item) ? ['is_price_override' => (bool) $item['is_price_override']] : []),
                 'quantity' => (int) $item['quantity'],
                 'unit_conversion' => isset($item['unit_conversion']) ? (float) $item['unit_conversion'] : null,
                 'quantity_in_base_unit' => isset($item['quantity_in_base_unit']) ? (float) $item['quantity_in_base_unit'] : null,
@@ -286,6 +299,11 @@ class SyncCashierSaleRequest extends FormRequest
             ],
             'payments' => $payments,
             'snapshot' => isset($validated['snapshot_version']) ? [
+                // Only for version 2, so version 1 receipts keep their sync fingerprint.
+                ...((int) $validated['snapshot_version'] === 2 ? [
+                    'version' => 2,
+                    'gross_subtotal' => (float) $validated['gross_subtotal'],
+                ] : []),
                 'subtotal' => (float) $validated['subtotal'],
                 'item_discount' => (float) $validated['item_discount'],
                 'receipt_discount' => (float) $discount['amount'],

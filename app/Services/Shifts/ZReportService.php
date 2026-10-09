@@ -56,7 +56,7 @@ class ZReportService
             'voided_count' => $allSales->count() - $sales->count(),
             'first_invoice' => $sales->first()?->invoice_number,
             'last_invoice' => $sales->last()?->invoice_number,
-            'gross_sales' => (float) $sales->sum('subtotal'),
+            'gross_sales' => (float) $sales->sum('gross_subtotal'),
             'discounts' => (float) $sales->sum('discount'),
             'sales' => (float) $sales->sum('total'),
             'refunds' => (float) $returns->sum('total_amount'),
@@ -106,7 +106,7 @@ class ZReportService
         // $this->center($lines, $closed ? '*** Z-REPORT ***' : '*** Z-REPORT ***', $width);
         $this->center($lines, '*** Z-REPORT ***', $width);
         $lines[] = $double;
-        $this->row($lines, 'No. laporan', $number, $width);
+        $this->row($lines, 'No. Laporan', $number, $width);
         $this->row($lines, 'Mesin POS', (string) $snapshot['machine'], $width);
         $this->row($lines, 'Kasir', (string) $snapshot['cashier'], $width);
         $this->row($lines, 'Buka', $this->dateTime($snapshot['opened_at'], $offset), $width);
@@ -118,11 +118,11 @@ class ZReportService
         // $this->row($lines, 'Status', $closed ? 'DITUTUP' : 'BELUM DITUTUP', $width);
 
         $this->section($lines, 'RINGKASAN PENJUALAN', $width);
-        $this->row($lines, 'Penjualan bruto', $this->money($snapshot['gross_sales']), $width);
+        $this->row($lines, 'Penjualan Bruto', $this->money($snapshot['gross_sales']), $width);
         $this->row($lines, 'Diskon', $this->money(-$snapshot['discounts']), $width);
         $this->row($lines, 'Retur', $this->money(-$snapshot['refunds']), $width);
         $lines[] = $single;
-        $this->row($lines, 'Penjualan neto', $this->money($snapshot['net_sales']), $width);
+        $this->row($lines, 'Penjualan Netto', $this->money($snapshot['net_sales']), $width);
 
         $this->section($lines, 'RINCIAN PEMBAYARAN', $width);
         $collected = 0.0;
@@ -133,31 +133,33 @@ class ZReportService
             }
             $collected += $payment['received'] - $payment['refunded'];
         }
+
         if ($snapshot['payments'] === []) {
             $lines[] = 'Belum ada pembayaran';
         }
+
         $lines[] = $single;
-        $this->row($lines, 'Total pembayaran', $this->money($collected), $width);
+        $this->row($lines, 'Total Pembayaran', $this->money($collected), $width);
 
         $this->section($lines, 'REKONSILIASI KAS', $width);
-        $this->row($lines, 'Modal awal', $this->money($snapshot['opening_cash']), $width);
+        $this->row($lines, 'Modal Awal', $this->money($snapshot['opening_cash']), $width);
         $this->row($lines, '+ Penjualan tunai', $this->money($snapshot['cash_sales']), $width);
-        $this->row($lines, '+ Kas masuk', $this->money($snapshot['cash_in']), $width);
-        $this->row($lines, '- Kas keluar', $this->money(-$snapshot['cash_out']), $width);
-        $this->row($lines, '- Retur tunai', $this->money(-$snapshot['cash_refunds']), $width);
+        $this->row($lines, '+ Kas Masuk', $this->money($snapshot['cash_in']), $width);
+        $this->row($lines, '- Kas Keluar', $this->money(-$snapshot['cash_out']), $width);
+        $this->row($lines, '- Retur Tunai', $this->money(-$snapshot['cash_refunds']), $width);
         $lines[] = $single;
-        $this->row($lines, 'Kas seharusnya', $this->money($snapshot['expected_cash']), $width);
-        $this->row($lines, 'Kas dihitung', $this->money($counted), $width);
+        $this->row($lines, 'Kas Seharusnya', $this->money($snapshot['expected_cash']), $width);
+        $this->row($lines, 'Kas Terhitung', $this->money($counted), $width);
         $lines[] = $single;
         $variance = $this->money($difference);
         if ((int) round($difference) > 0) {
             $variance = '+'.$variance;
         }
-        $this->row($lines, 'Selisih', $variance, $width);
+        $this->row($lines, 'Selisih Kas', $variance, $width);
 
         $this->section($lines, 'AUDIT', $width);
-        $this->row($lines, 'Invoice Pertama', (string) ($snapshot['first_invoice'] ?? '-'), $width);
-        $this->row($lines, 'Invoice Terakhir', (string) ($snapshot['last_invoice'] ?? '-'), $width);
+        $this->row($lines, 'Inv Awal', (string) ($snapshot['first_invoice'] ?? '-'), $width);
+        $this->row($lines, 'Inv Akhir', (string) ($snapshot['last_invoice'] ?? '-'), $width);
         $this->row($lines, 'Total Transaksi', (string) $snapshot['transaction_count'], $width);
         $this->row($lines, 'Transaksi Batal', (string) $snapshot['voided_count'], $width);
         if (filled($notes)) {

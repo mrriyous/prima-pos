@@ -273,13 +273,17 @@ defineOptions({
 </script>
 
 <template>
-    <Head :title="existing ? 'Edit Stock Opname' : 'Buat Stock Opname'" />
+    <Head
+        :title="
+            existing ? 'Edit Campaign Stock Opname' : 'Buat Campaign Stock Opname'
+        "
+    />
     <main class="app-page">
         <header class="app-page-header">
             <h1 class="app-page-title">
                 {{
                     existing
-                        ? 'Edit Draft Stock Opname'
+                        ? 'Edit Campaign Stock Opname'
                         : 'Buat Campaign Stock Opname'
                 }}
             </h1>
@@ -456,7 +460,7 @@ defineOptions({
                             >
                         </div>
                     </div>
-                    <div class="max-h-[36rem] divide-y overflow-y-auto">
+                    <div class="max-h-144 divide-y overflow-y-auto">
                         <label
                             v-for="product in visibleProductOptions"
                             :key="product.id"
@@ -627,7 +631,7 @@ defineOptions({
                                 produk sudah dibagikan
                             </p>
                         </div>
-                        <div class="max-h-[36rem] divide-y overflow-y-auto">
+                        <div class="max-h-144 divide-y overflow-y-auto">
                             <div
                                 v-for="product in visibleManualProducts(plan)"
                                 :key="product.id"
@@ -756,7 +760,7 @@ defineOptions({
                     >
                     <Button type="submit" :disabled="form.processing">
                         <Save class="size-4" />
-                        {{ form.processing ? 'Menyimpan…' : 'Simpan Draft' }}
+                        {{ form.processing ? 'Menyimpan…' : 'Simpan Campaign' }}
                     </Button>
                 </div>
             </div>

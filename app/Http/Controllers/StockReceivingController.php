@@ -102,7 +102,7 @@ class StockReceivingController extends Controller
         return Inertia::render('stock-receivings/Form', [
             'receiving' => StockReceivingDetailResource::make($stockReceiving)->resolve($request),
             'reasonOptions' => StockReceiving::reasonOptions(),
-            'defaultLocation' => ['name' => $this->inventory->defaultLocation()->name],
+            'defaultLocation' => ['name' => $this->inventory->locationFor($stockReceiving->location_id)->name],
             'defaults' => null,
             'can' => [
                 'complete' => $request->user()->can(Access::COMPLETE_STOCK_RECEIVING),

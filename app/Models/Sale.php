@@ -26,7 +26,8 @@ use Illuminate\Support\Carbon;
  * @property string $payment_label
  * @property string $status
  * @property string $refunded_amount
- * @property string $subtotal
+ * @property string $gross_subtotal Quantity × price before any discount.
+ * @property string $subtotal After item discounts, before the receipt discount; the receipt's "Subtotal".
  * @property string $discount
  * @property string|null $discount_reason
  * @property string $total
@@ -51,7 +52,7 @@ use Illuminate\Support\Carbon;
  */
 #[Fillable([
     'business_id', 'location_id', 'location_code', 'invoice_number', 'idempotency_key', 'checkout_fingerprint', 'cashier_shift_id',
-    'user_id', 'cashier_username', 'status', 'subtotal', 'discount', 'item_discount_amount', 'receipt_discount_amount',
+    'user_id', 'cashier_username', 'status', 'gross_subtotal', 'subtotal', 'discount', 'item_discount_amount', 'receipt_discount_amount',
     'receipt_discount_percentage', 'discount_reason', 'total', 'refunded_amount', 'completed_at', 'local_date', 'local_time',
 ])]
 class Sale extends Model
@@ -80,6 +81,7 @@ class Sale extends Model
     protected function casts(): array
     {
         return [
+            'gross_subtotal' => 'decimal:2',
             'subtotal' => 'decimal:2',
             'discount' => 'decimal:2',
             'item_discount_amount' => 'decimal:2',

@@ -9,10 +9,14 @@ The existing cashier device token remains the trust anchor. A token belongs to e
 
 ```json
 {
-    "token": "ppd_…",
+    "token": "K7M2QX9P",
     "installation_id": "stable-device-installation-id"
 }
 ```
+
+New tokens are 8 uppercase characters without look-alikes (`0/O`, `1/I/L`) and are accepted in
+any case. Legacy `ppd_…` tokens remain valid and case-sensitive. Repeated failed device
+authentication from one IP returns HTTP 429 with `code: too_many_attempts`.
 
 The response now includes `business`, `location`, and `pos_machine`. Assignment returns HTTP 402
 with `code: subscription_required` when the 14-day trial or paid subscription no longer permits

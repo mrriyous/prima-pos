@@ -12,6 +12,7 @@ import {
     PackageMinus,
     PackagePlus,
     RotateCcw,
+    Scale,
     Search,
     ShoppingCart,
 } from '@lucide/vue';
@@ -99,6 +100,7 @@ const typeIcons: Record<string, Component> = {
     sale_return: RotateCcw,
     sale_void: RotateCcw,
     opening_balance: Boxes,
+    cost_correction: Scale,
 };
 
 const money = (value: number) =>
@@ -140,6 +142,9 @@ function typeClass(type: string): string {
     }
     if (type === 'sale_return' || type === 'sale_void') {
         return 'border-violet-200 bg-violet-50 text-violet-700';
+    }
+    if (type === 'cost_correction') {
+        return 'border-orange-200 bg-orange-50 text-orange-700';
     }
     return 'border-border bg-muted text-muted-foreground';
 }

@@ -23,6 +23,8 @@ class SaleItemResource extends JsonResource
             'discount' => (float) $this->discount_amount,
             'discount_percentage' => $this->discount_percentage === null ? null : (float) $this->discount_percentage,
             'unit_price' => (float) $this->unit_price,
+            'real_price' => (float) ($this->real_price === null ? $this->unit_price : $this->real_price),
+            'is_price_override' => $this->is_price_override,
             'net_subtotal' => (float) $this->net_subtotal,
         ];
     }

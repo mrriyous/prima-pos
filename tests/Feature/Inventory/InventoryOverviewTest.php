@@ -80,7 +80,7 @@ class InventoryOverviewTest extends TestCase
             ->whereIn('product_id', [$idle->id, $selling->id, $emptyOld->id])
             ->update(['created_at' => now()->subDays(InventoryBalance::IDLE_DAYS + 10)]);
         $sellingUnit = $selling->units()->where('is_base_unit', true)->firstOrFail();
-        app(InventoryService::class)->issue($user, $selling, $sellingUnit, 1, 'sale');
+        app(InventoryService::class)->issue($user, $selling, app(InventoryService::class)->defaultLocation(), $sellingUnit, 1, 'sale');
 
         $this->actingAs($user)->get(route('inventory.index', ['status' => 'idle']))
             ->assertInertia(fn (Assert $page) => $page

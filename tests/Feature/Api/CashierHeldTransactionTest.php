@@ -88,6 +88,29 @@ class CashierHeldTransactionTest extends TestCase
             ->assertJsonPath('held_transaction.cart_state.items.0.product.wholesale_price', 9000);
     }
 
+    public function test_price_override_survives_hold_and_recall_as_a_price(): void
+    {
+        [$machine, $token] = $this->configuredMachine();
+        $this->cashier($machine, 'Kasir01');
+        $headers = $this->cashierHeaders($machine, $token);
+        $this->withHeaders($headers)->postJson('/api/cashier/shifts/open', ['opening_balance' => 100000])->assertOk();
+        $product = $this->product();
+        $payload = $this->payload($product, $product->units()->firstOrFail()->id);
+        $payload['items'][0]['price_override'] = 8000;
+
+        $heldId = $this->withHeaders($headers)
+            ->postJson('/api/cashier/held-transactions', $payload)
+            ->assertCreated()
+            ->assertJsonPath('held_transaction.total', 13500)
+            ->json('held_transaction.id');
+
+        $this->withHeaders($headers)
+            ->postJson('/api/cashier/held-transactions/'.$heldId.'/recall')
+            ->assertOk()
+            ->assertJsonPath('held_transaction.cart_state.items.0.price_override', 8000)
+            ->assertJsonPath('held_transaction.cart_state.items.0.discount_value', 1000);
+    }
+
     public function test_repeating_the_same_client_hold_id_does_not_create_another_row(): void
     {
         [$machine, $token] = $this->configuredMachine();

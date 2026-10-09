@@ -153,6 +153,7 @@ class CashierHeldTransactionService
                 ],
                 'quantity' => (int) $item['quantity'],
                 'price_type' => $item['price_type'] ?? SaleItem::PRICE_RETAIL,
+                'price_override' => isset($item['price_override']) ? (float) $item['price_override'] : null,
                 'discount_mode' => $item['discount_mode'],
                 'discount_value' => (float) $item['discount_value'],
                 'discount_reason' => filled($item['discount_reason'] ?? null) ? trim((string) $item['discount_reason']) : '',
@@ -212,6 +213,9 @@ class CashierHeldTransactionService
             $unitPrice = $item['price_type'] === SaleItem::PRICE_WHOLESALE
                 ? $item['product']['wholesale_price']
                 : $item['product']['price'];
+            if ($item['price_override'] !== null) {
+                $unitPrice = $item['price_override'];
+            }
             $gross = (float) $unitPrice * (int) $item['quantity'];
             $value = (float) $item['discount_value'];
             $discount = $item['discount_mode'] === 'percent'

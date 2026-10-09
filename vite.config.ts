@@ -11,6 +11,12 @@ export default defineConfig(({ mode }) => {
     const devHost = env.VITE_DEV_HOST || '127.0.0.1';
     const devPort = Number(env.VITE_DEV_PORT || 5173);
     const appOrigin = env.VITE_APP_ORIGIN || env.APP_URL;
+    const appPort = new URL(appOrigin).port;
+    const allowedOrigins = [
+        appOrigin,
+        `http://localhost:${appPort}`,
+        `http://127.0.0.1:${appPort}`,
+    ];
 
     return {
         plugins: lazyPlugins(() => [
@@ -38,7 +44,7 @@ export default defineConfig(({ mode }) => {
             strictPort: true,
             origin: `http://${devHost}:${devPort}`,
             cors: {
-                origin: appOrigin,
+                origin: allowedOrigins,
             },
             hmr: {
                 host: devHost,

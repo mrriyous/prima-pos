@@ -22,6 +22,7 @@ type Movement = {
     id: number;
     number: string;
     type: string;
+    type_label: string;
     occurred_at: string;
 };
 
@@ -251,7 +252,7 @@ defineOptions({
             <div class="app-card-header">
                 <h2 class="font-semibold">Pergerakan stok terkait</h2>
                 <p class="text-muted-foreground mt-1 text-sm">
-                    Satu transaksi inventori per produk yang diterima.
+                    Transaksi inventori yang dicatat oleh penerimaan ini.
                 </p>
             </div>
             <div class="overflow-x-auto">
@@ -272,7 +273,7 @@ defineOptions({
                             <td class="px-5 py-3 font-medium">
                                 {{ movement.number }}
                             </td>
-                            <td class="px-5 py-3">{{ movement.type }}</td>
+                            <td class="px-5 py-3">{{ movement.type_label }}</td>
                             <td class="px-5 py-3">
                                 {{ movement.occurred_at }}
                             </td>

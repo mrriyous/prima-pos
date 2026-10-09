@@ -68,7 +68,7 @@ class CashierDeviceController extends Controller
     public function health(Request $request): JsonResponse
     {
         return response()->json([
-            'status' => 'ok',
+            'error' => false,
             ...DeviceResource::make($this->machine($request))->resolve($request),
             'server_time' => now()->toIso8601String(),
         ]);

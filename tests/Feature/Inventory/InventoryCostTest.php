@@ -28,6 +28,7 @@ class InventoryCostTest extends TestCase
         app(InventoryService::class)->receive(
             $user,
             $product,
+            app(InventoryService::class)->defaultLocation(),
             $unit,
             10,
             10000,
@@ -74,6 +75,7 @@ class InventoryCostTest extends TestCase
         app(InventoryService::class)->receive(
             $user,
             $product,
+            app(InventoryService::class)->defaultLocation(),
             $carton,
             2,
             90000,
@@ -102,6 +104,7 @@ class InventoryCostTest extends TestCase
         app(InventoryService::class)->receive(
             $manager,
             $product,
+            app(InventoryService::class)->defaultLocation(),
             $unit,
             10,
             10000,
@@ -149,6 +152,7 @@ class InventoryCostTest extends TestCase
         app(InventoryService::class)->receive(
             $user,
             $product,
+            app(InventoryService::class)->defaultLocation(),
             $unit,
             5,
             9000,
@@ -158,6 +162,7 @@ class InventoryCostTest extends TestCase
         app(InventoryService::class)->issue(
             $user,
             $product,
+            app(InventoryService::class)->defaultLocation(),
             $unit,
             1,
             'stock_issue',
@@ -251,6 +256,7 @@ class InventoryCostTest extends TestCase
         app(InventoryService::class)->issue(
             $user,
             $product,
+            app(InventoryService::class)->defaultLocation(),
             $unit,
             3,
             'stock_issue',
@@ -292,6 +298,7 @@ class InventoryCostTest extends TestCase
         app(InventoryService::class)->issue(
             $user,
             $product,
+            app(InventoryService::class)->defaultLocation(),
             $carton,
             1,
             'stock_issue',
@@ -317,6 +324,7 @@ class InventoryCostTest extends TestCase
             app(InventoryService::class)->issue(
                 $user,
                 $product,
+                app(InventoryService::class)->defaultLocation(),
                 $unit,
                 5,
                 'stock_issue',

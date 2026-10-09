@@ -34,6 +34,7 @@ class HoldCashierTransactionRequest extends FormRequest
             'items.*.product.unit_conversion' => ['nullable', 'numeric', 'gt:0'],
             'items.*.quantity' => ['required', 'integer', 'min:1', 'max:999'],
             'items.*.price_type' => ['nullable', Rule::in(SaleItem::PRICE_TYPES)],
+            'items.*.price_override' => ['nullable', 'numeric', 'gt:0'],
             'items.*.discount_mode' => ['required', Rule::in(['amount', 'percent'])],
             'items.*.discount_value' => ['required', 'numeric', 'min:0'],
             'items.*.discount_reason' => ['nullable', 'string', 'max:255'],
@@ -53,8 +54,8 @@ class HoldCashierTransactionRequest extends FormRequest
             'items.*.quantity' => 'jumlah produk',
             'items.*.discount_mode' => 'jenis diskon item',
             'items.*.discount_value' => 'nilai diskon item',
-            'receipt_discount.mode' => 'jenis diskon struk',
-            'receipt_discount.value' => 'nilai diskon struk',
+            'receipt_discount.mode' => 'jenis diskon',
+            'receipt_discount.value' => 'nilai diskon',
         ];
     }
 }

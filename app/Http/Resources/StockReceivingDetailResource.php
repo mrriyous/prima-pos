@@ -56,6 +56,7 @@ class StockReceivingDetailResource extends JsonResource
                     'id' => $transaction->id,
                     'number' => $transaction->transaction_number,
                     'type' => $transaction->type,
+                    'type_label' => $transaction->type_label,
                     'occurred_at' => $transaction->occurred_at_label,
                 ])->values(), []),
         ];

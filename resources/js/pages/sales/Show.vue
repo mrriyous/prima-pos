@@ -166,8 +166,6 @@ const receiptSale = computed((): ReceiptSale => ({
     payment_reference: props.sale.payment_reference,
     payment_fields: props.sale.payment_fields,
     subtotal_formatted: props.sale.subtotal_formatted,
-    item_discount: props.sale.item_discount,
-    item_discount_formatted: props.sale.item_discount_formatted,
     receipt_discount: props.sale.receipt_discount,
     receipt_discount_formatted: props.sale.receipt_discount_formatted,
     receipt_discount_percentage_label:
@@ -502,7 +500,7 @@ function submitVoid(): void {
                                         <p
                                             v-if="item.receipt_discount"
                                             class="text-muted-foreground text-xs"
-                                            title="Setelah porsi diskon struk; dasar nilai retur"
+                                            title="Setelah diskon; dasar nilai retur"
                                         >
                                             Bersih {{ item.net_total_formatted }}
                                         </p>
@@ -517,11 +515,7 @@ function submitVoid(): void {
                             <span>{{ sale.subtotal_formatted }}</span>
                         </div>
                         <div class="flex justify-between">
-                            <span class="text-muted-foreground">Diskon item</span>
-                            <span>{{ sale.item_discount ? `-${sale.item_discount_formatted}` : sale.item_discount_formatted }}</span>
-                        </div>
-                        <div class="flex justify-between">
-                            <span class="text-muted-foreground">Diskon struk
+                            <span class="text-muted-foreground">Diskon
                                 <template v-if="sale.receipt_discount_percentage_label">
                                     {{ sale.receipt_discount_percentage_label }}
                                 </template>

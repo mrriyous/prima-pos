@@ -18,6 +18,7 @@ use Illuminate\Support\Carbon;
 
 /**
  * @property int $id
+ * @property int|null $location_id
  * @property string $number
  * @property int|null $branch_id
  * @property Carbon $received_at

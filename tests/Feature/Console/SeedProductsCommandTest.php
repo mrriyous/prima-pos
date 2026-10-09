@@ -46,7 +46,7 @@ class SeedProductsCommandTest extends TestCase
         $singleUnit = $singleUnitProduct->units()->with('prices')->firstOrFail();
         $resolver = app(ProductPriceResolver::class);
 
-        $this->assertSame(50, Product::withoutGlobalScopes()->where('business_id', $business->id)->count());
+        $this->assertSame(150, Product::withoutGlobalScopes()->where('business_id', $business->id)->count());
         $this->assertSame(0, Product::withoutGlobalScopes()->where('business_id', $otherBusiness->id)->count());
         $this->assertSame(7, ProductCategory::withoutGlobalScopes()->where('business_id', $business->id)->count());
         $this->assertCount(3, $units);
@@ -89,9 +89,9 @@ class SeedProductsCommandTest extends TestCase
         $this->assertSame('PC', $singleUnit->abbreviation);
         $this->assertTrue($singleUnit->is_default_purchase_unit);
         $this->assertCount(1, $singleUnit->prices);
-        $this->assertSame(78, ProductUnit::query()->count());
-        $this->assertSame(78, ProductBarcode::query()->count());
-        $this->assertSame(135, ProductPrice::query()->count());
+        $this->assertSame(193, ProductUnit::query()->count());
+        $this->assertSame(193, ProductBarcode::query()->count());
+        $this->assertSame(260, ProductPrice::query()->count());
         $this->assertDatabaseHas('inventory_balances', [
             'business_id' => $business->id,
             'location_id' => $location->id,
@@ -102,27 +102,27 @@ class SeedProductsCommandTest extends TestCase
         $receiving = StockReceiving::withoutGlobalScopes()->where('business_id', $business->id)->sole();
         $this->assertSame(StockReceiving::REASON_SUPPLIER_PURCHASE, $receiving->reason);
         $this->assertSame(StockReceiving::STATUS_COMPLETED, $receiving->status);
-        $this->assertSame(50, $receiving->items()->count());
-        $this->assertSame(50, InventoryTransaction::withoutGlobalScopes()
+        $this->assertSame(150, $receiving->items()->count());
+        $this->assertSame(150, InventoryTransaction::withoutGlobalScopes()
             ->where('business_id', $business->id)
             ->where('type', 'purchase_receipt')
             ->where('destination_location_id', $inventoryLocation->id)
             ->where('reference_type', $receiving->getMorphClass())
             ->where('reference_id', $receiving->id)
             ->count());
-        $this->assertSame(50, InventoryTransaction::withoutGlobalScopes()->where('business_id', $business->id)->count());
+        $this->assertSame(150, InventoryTransaction::withoutGlobalScopes()->where('business_id', $business->id)->count());
 
         $singleUnit->update(['name' => 'Pcs', 'abbreviation' => 'pcs']);
         $singleUnitProduct->update(['unit' => 'pcs']);
 
         $this->artisan('products:seed', ['business_id' => $business->id])->assertSuccessful();
 
-        $this->assertSame(50, Product::withoutGlobalScopes()->where('business_id', $business->id)->count());
-        $this->assertSame(50, InventoryTransaction::withoutGlobalScopes()->where('business_id', $business->id)->count());
+        $this->assertSame(150, Product::withoutGlobalScopes()->where('business_id', $business->id)->count());
+        $this->assertSame(150, InventoryTransaction::withoutGlobalScopes()->where('business_id', $business->id)->count());
         $this->assertSame(1, StockReceiving::withoutGlobalScopes()->where('business_id', $business->id)->count());
-        $this->assertSame(78, ProductUnit::query()->count());
-        $this->assertSame(78, ProductBarcode::query()->count());
-        $this->assertSame(135, ProductPrice::query()->count());
+        $this->assertSame(193, ProductUnit::query()->count());
+        $this->assertSame(193, ProductBarcode::query()->count());
+        $this->assertSame(260, ProductPrice::query()->count());
         $this->assertDatabaseHas('product_units', [
             'id' => $singleUnit->id,
             'name' => 'Piece',

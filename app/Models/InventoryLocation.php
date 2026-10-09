@@ -10,7 +10,11 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
-/** @property int $id @property string $name */
+/**
+ * @property int $id
+ * @property int|null $location_id
+ * @property string $name
+ */
 #[Fillable(['business_id', 'location_id', 'name', 'code', 'type', 'branch_id', 'is_default', 'is_active'])]
 class InventoryLocation extends Model
 {

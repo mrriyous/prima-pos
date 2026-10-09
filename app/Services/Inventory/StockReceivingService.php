@@ -5,6 +5,7 @@ namespace App\Services\Inventory;
 use App\Models\InventoryBalance;
 use App\Models\Product;
 use App\Models\ProductUnit;
+use App\Models\Scopes\LocationScope;
 use App\Models\StockReceiving;
 use App\Models\StockReceivingItem;
 use App\Models\User;
@@ -29,7 +30,7 @@ class StockReceivingService
             $items = $this->validatedItems($data['items']);
             $receiving = StockReceiving::create([
                 'business_id' => $user->business_id,
-                'location_id' => $user->location_id,
+                'location_id' => $this->inventory->defaultLocation()->location_id,
                 'number' => $this->temporaryNumber(),
                 'received_at' => $data['received_at'],
                 'reason' => $data['reason'],
@@ -91,7 +92,7 @@ class StockReceivingService
             }
 
             $movementType = $this->movementType($locked->reason);
-            $location = $this->inventory->defaultLocation();
+            $location = $this->inventory->locationFor($locked->location_id);
 
             foreach ($items as $item) {
                 if ($item->product->trashed()) {
@@ -106,18 +107,17 @@ class StockReceivingService
                     ]);
                 }
 
-                $balance = InventoryBalance::query()->firstOrCreate(
-                    ['product_id' => $item->product_id, 'inventory_location_id' => $location->id],
-                    ['quantity' => 0, 'average_cost' => 0, 'stock_value' => 0],
-                );
-                $oldStock = (float) $balance->quantity;
                 $unitCost = $item->unit_cost !== null
                     ? (float) $item->unit_cost
-                    : $this->suggestedUnitCost($item->product, $unit, (float) $balance->average_cost);
+                    : $this->suggestedUnitCost($item->product, $unit, (float) InventoryBalance::withoutGlobalScope(LocationScope::class)
+                        ->where('product_id', $item->product_id)
+                        ->where('inventory_location_id', $location->id)
+                        ->value('average_cost'));
 
                 $transaction = $this->inventory->receive(
                     $user,
                     $item->product,
+                    $location,
                     $unit,
                     (float) $item->quantity,
                     $unitCost,
@@ -126,13 +126,13 @@ class StockReceivingService
                     $locked,
                 );
 
-                $line = $transaction->lines->first();
-                $baseQuantity = (float) ($line?->base_quantity ?? 0);
-                $newStock = (float) ($line?->balance_quantity_after ?? round($oldStock + $baseQuantity, 4));
+                $line = $transaction->lines->firstOrFail();
+                $baseQuantity = (float) $line->base_quantity;
+                $newStock = (float) $line->balance_quantity_after;
 
                 $item->update([
                     'base_quantity' => $baseQuantity,
-                    'old_stock' => $oldStock,
+                    'old_stock' => round($newStock - $baseQuantity, 4),
                     'new_stock' => $newStock,
                     'unit_cost' => $unitCost,
                 ]);

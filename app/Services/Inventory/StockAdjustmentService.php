@@ -81,15 +81,15 @@ class StockAdjustmentService
                 'quantity' => $row->quantity,
             ])->all(), allowZero: false);
             $notes = StockAdjustment::reasonLabel($locked->reason).($locked->notes ? ': '.$locked->notes : '');
+            $location = $this->inventory->locationFor($locked->location_id);
 
             foreach ($items as $index => $item) {
                 $unit = $item['unit'];
-                $before = (float) $unit->product->stock_on_hand;
-                $transaction = $this->inventory->adjustByDelta($user, $unit->product, $unit, $item['quantity'], $notes, $locked);
+                $transaction = $this->inventory->adjustByDelta($user, $unit->product, $location, $unit, $item['quantity'], $notes, $locked);
                 $line = $transaction->lines->firstOrFail();
                 $rows[$index]->update([
                     'base_quantity' => $line->base_quantity,
-                    'old_stock' => $before,
+                    'old_stock' => round((float) $line->balance_quantity_after - (float) $line->base_quantity, 4),
                     'new_stock' => $line->balance_quantity_after,
                 ]);
             }
@@ -125,7 +125,7 @@ class StockAdjustmentService
         $normalized = [];
         $seen = [];
         foreach ($items as $index => $item) {
-            $unit = ProductUnit::query()->with(['product.inventoryBalance'])->available()->find($item['product_unit_id']);
+            $unit = ProductUnit::query()->with('product')->available()->find($item['product_unit_id']);
             $quantity = round((float) $item['quantity'], 4);
             if (! $unit || $unit->product_id !== (int) $item['product_id']) {
                 throw ValidationException::withMessages(["items.$index.product_unit_id" => 'Satuan produk tidak tersedia.']);

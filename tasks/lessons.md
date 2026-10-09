@@ -211,3 +211,14 @@
 ## 2026-10-03 — No sentinel integer constants in sorts
 
 - Do not use `PHP_INT_MIN` / `PHP_INT_MAX` as sort fallbacks. For nullable datetime casts, use the nullsafe operator with a plain fallback (for example `$model->starts_at?->getTimestamp() ?? 0`) and skip redundant `instanceof Carbon` checks when the cast already guarantees Carbon-or-null.
+- Every Mesin POS has a 6-digit Supervisor PIN, required on create and on the first save of a machine that lacks one; a blank PIN on edit keeps the current one. Store only an HMAC-SHA256 with a fresh salt per change, send only that verifier in `/api/bootstrap` for offline checks, and keep the hash and salt out of the activity log (log `supervisor_pin_changed_at` instead).
+
+## 2026-10-09 — Stock Opname: admin owns campaigns, "draft" belongs to cashier submissions
+
+- In the admin portal a Stock Opname is a **Campaign**: Buat/Edit Campaign Stock Opname, Simpan Campaign, Edit Campaign, Publikasikan. Never show "draft" on admin campaign pages; that word belongs to the cashier's count submission flow. The `StockOpname::STATUS_DRAFT` value is internal — render `status_label` (an unpublished campaign is "Belum Dipublikasikan"), never the raw status.
+- When copy comes from an earlier flow, check which actor owns the concept now before reusing its wording.
+
+## 2026-10-09 — LAN access must not break localhost
+
+- When exposing the dev server on the LAN, keep `localhost` working on the host machine. Vite's `server.cors.origin` in `vite.config.ts` allows `APP_URL` plus `localhost` and `127.0.0.1` on the same port; never narrow it to a single origin, and never tell the user to "just use the IP" instead of fixing the config.
+- Verify CORS with `curl -H "Origin: …"` against `@vite/client` for every origin the user will actually open, not only the new one.

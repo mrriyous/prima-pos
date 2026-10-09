@@ -45,7 +45,7 @@ class StockOpnameController extends Controller
             $items = $campaign->locations->flatMap->items;
 
             return [
-                'id' => $campaign->id, 'name' => $campaign->name, 'status' => $campaign->status,
+                'id' => $campaign->id, 'name' => $campaign->name, 'status' => $campaign->status, 'status_label' => $campaign->status_label,
                 'scheduled_at' => $campaign->scheduled_at?->toIso8601String(), 'creator' => $campaign->creator->name,
                 'locations' => $campaign->locations->isEmpty() ? $draftLocations : $campaign->locations->pluck('storeLocation.name')->values(),
                 'product_count' => $items->count(),
@@ -65,7 +65,7 @@ class StockOpnameController extends Controller
     {
         $opname = $service->saveDraft($request->user(), $this->input($request));
 
-        return to_route('inventory.opnames.show', $opname)->with('toast', ['type' => 'success', 'message' => 'Draft Stock Opname disimpan.']);
+        return to_route('inventory.opnames.show', $opname)->with('toast', ['type' => 'success', 'message' => 'Campaign Stock Opname disimpan.']);
     }
 
     public function edit(Request $request, StockOpname $stockOpname): Response
@@ -81,7 +81,7 @@ class StockOpnameController extends Controller
         $this->assertCampaign($request, $stockOpname);
         $service->saveDraft($request->user(), $this->input($request), $stockOpname);
 
-        return to_route('inventory.opnames.show', $stockOpname)->with('toast', ['type' => 'success', 'message' => 'Draft Stock Opname diperbarui.']);
+        return to_route('inventory.opnames.show', $stockOpname)->with('toast', ['type' => 'success', 'message' => 'Campaign Stock Opname diperbarui.']);
     }
 
     public function show(Request $request, StockOpname $stockOpname): Response
@@ -151,7 +151,8 @@ class StockOpnameController extends Controller
         }
         $campaignData = [
             'id' => $stockOpname->id, 'name' => $stockOpname->name, 'notes' => $stockOpname->notes,
-            'status' => $stockOpname->status, 'scheduled_at' => $stockOpname->scheduled_at?->toIso8601String(),
+            'status' => $stockOpname->status, 'status_label' => $stockOpname->status_label,
+            'scheduled_at' => $stockOpname->scheduled_at?->toIso8601String(),
             'creator' => ['name' => $stockOpname->creator->name],
             'audit_logs' => $auditLogs->map(fn ($log): array => [
                 'id' => $log->id, 'action' => $log->action,

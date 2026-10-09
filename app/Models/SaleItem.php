@@ -28,6 +28,8 @@ use Illuminate\Support\Carbon;
  * @property string|null $barcode
  * @property string $unit_name
  * @property string $unit_price
+ * @property string|null $real_price
+ * @property bool $is_price_override
  * @property string $price_type
  * @property-read string $price_type_label
  * @property string $subtotal
@@ -40,7 +42,7 @@ use Illuminate\Support\Carbon;
  * @property-read float $returnable_quantity
  * @property-read float $line_total
  */
-#[Fillable(['sale_id', 'product_id', 'product_unit_id', 'product_price_id', 'price_type', 'product_name', 'product_sku', 'barcode', 'unit_name', 'unit_conversion', 'unit_price', 'quantity', 'quantity_in_base_unit', 'subtotal', 'gross_subtotal', 'discount_percentage', 'discount_amount', 'manual_discount_amount', 'discount_reason', 'receipt_discount_amount', 'total_discount_amount', 'net_subtotal', 'unit_cost', 'cost_total', 'gross_profit', 'stock_processed', 'stock_processed_at'])]
+#[Fillable(['sale_id', 'product_id', 'product_unit_id', 'product_price_id', 'price_type', 'product_name', 'product_sku', 'barcode', 'unit_name', 'unit_conversion', 'unit_price', 'real_price', 'is_price_override', 'quantity', 'quantity_in_base_unit', 'subtotal', 'gross_subtotal', 'discount_percentage', 'discount_amount', 'manual_discount_amount', 'discount_reason', 'receipt_discount_amount', 'total_discount_amount', 'net_subtotal', 'unit_cost', 'cost_total', 'gross_profit', 'stock_processed', 'stock_processed_at'])]
 class SaleItem extends Model
 {
     use AppActivityLog, SoftDeletes;
@@ -51,9 +53,17 @@ class SaleItem extends Model
 
     public const PRICE_TYPES = [self::PRICE_RETAIL, self::PRICE_WHOLESALE];
 
+    /** @return array{unit_cost: float, cost_total: float, gross_profit: float} */
+    public static function costSnapshot(float $baseQuantity, float $baseUnitCost, float $netSubtotal): array
+    {
+        $costTotal = round($baseQuantity * $baseUnitCost, 2);
+
+        return ['unit_cost' => $baseUnitCost, 'cost_total' => $costTotal, 'gross_profit' => round($netSubtotal - $costTotal, 2)];
+    }
+
     protected function casts(): array
     {
-        return ['unit_price' => 'decimal:2', 'quantity' => 'decimal:4', 'unit_conversion' => 'decimal:4', 'quantity_in_base_unit' => 'decimal:4', 'subtotal' => 'decimal:2', 'gross_subtotal' => 'decimal:2', 'discount_percentage' => 'decimal:4', 'discount_amount' => 'decimal:2', 'manual_discount_amount' => 'decimal:2', 'receipt_discount_amount' => 'decimal:2', 'total_discount_amount' => 'decimal:2', 'net_subtotal' => 'decimal:2', 'unit_cost' => 'decimal:4', 'cost_total' => 'decimal:2', 'gross_profit' => 'decimal:2', 'stock_processed' => 'boolean', 'stock_processed_at' => 'datetime'];
+        return ['unit_price' => 'decimal:2', 'real_price' => 'decimal:2', 'is_price_override' => 'boolean', 'quantity' => 'decimal:4', 'unit_conversion' => 'decimal:4', 'quantity_in_base_unit' => 'decimal:4', 'subtotal' => 'decimal:2', 'gross_subtotal' => 'decimal:2', 'discount_percentage' => 'decimal:4', 'discount_amount' => 'decimal:2', 'manual_discount_amount' => 'decimal:2', 'receipt_discount_amount' => 'decimal:2', 'total_discount_amount' => 'decimal:2', 'net_subtotal' => 'decimal:2', 'unit_cost' => 'decimal:4', 'cost_total' => 'decimal:2', 'gross_profit' => 'decimal:2', 'stock_processed' => 'boolean', 'stock_processed_at' => 'datetime'];
     }
 
     /** @return BelongsTo<Sale, $this> */

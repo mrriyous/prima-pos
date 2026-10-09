@@ -28,6 +28,7 @@ class InventoryTransaction extends Model
         'sale' => ['label' => 'Penjualan', 'types' => ['sale']],
         'sale_return' => ['label' => 'Retur penjualan', 'types' => ['sale_return', 'sale_void']],
         'opening' => ['label' => 'Saldo awal', 'types' => ['opening_balance']],
+        'cost_correction' => ['label' => 'Selisih HPP', 'types' => ['cost_correction']],
     ];
 
     protected function casts(): array

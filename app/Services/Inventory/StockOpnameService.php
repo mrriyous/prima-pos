@@ -27,7 +27,7 @@ class StockOpnameService
     {
         return DB::transaction(function () use ($actor, $data, $opname): StockOpname {
             if ($opname !== null && $opname->status !== StockOpname::STATUS_DRAFT) {
-                throw ValidationException::withMessages(['stock_opname' => 'Hanya draft Stock Opname yang dapat diubah.']);
+                throw ValidationException::withMessages(['stock_opname' => 'Campaign yang sudah dipublikasikan tidak dapat diubah.']);
             }
 
             $before = $opname?->getAttributes();

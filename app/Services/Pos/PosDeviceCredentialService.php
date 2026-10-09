@@ -9,7 +9,6 @@ use App\Services\Auth\AuthenticationRevocationService;
 use App\Services\Subscription\SubscriptionService;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
 
 class PosDeviceCredentialService
 {
@@ -19,7 +18,7 @@ class PosDeviceCredentialService
      */
     public function assign(string $plainToken, string $installationId): PosMachine
     {
-        $tokenHash = hash('sha256', $plainToken);
+        $tokenHash = PosMachine::hashDeviceToken($plainToken);
         $installationHash = hash('sha256', $installationId);
 
         return DB::transaction(function () use ($tokenHash, $installationHash): PosMachine {
@@ -73,11 +72,11 @@ class PosDeviceCredentialService
                     'Akses perangkat Mesin POS diganti oleh admin.',
                 );
             }
-            $plainToken = 'ppd_'.Str::random(48);
+            $plainToken = $this->uniqueToken();
 
             $locked->update([
-                'device_token_hash' => hash('sha256', $plainToken),
-                'device_token_hint' => substr($plainToken, -8),
+                'device_token_hash' => PosMachine::hashDeviceToken($plainToken),
+                'device_token_hint' => substr($plainToken, -PosMachine::DEVICE_TOKEN_HINT_LENGTH),
                 'device_installation_hash' => null,
                 'device_token_rotated_at' => now(),
                 'device_token_expires_at' => null,
@@ -110,5 +109,23 @@ class PosDeviceCredentialService
                 'device_last_used_at' => null,
             ]);
         });
+    }
+
+    /** Device tokens are looked up across every business, so a new one must not match any active machine. */
+    private function uniqueToken(): string
+    {
+        $alphabet = PosMachine::DEVICE_TOKEN_ALPHABET;
+
+        do {
+            $token = '';
+            for ($i = 0; $i < PosMachine::DEVICE_TOKEN_LENGTH; $i++) {
+                $token .= $alphabet[random_int(0, strlen($alphabet) - 1)];
+            }
+        } while (PosMachine::withoutGlobalScopes()
+            ->whereNull('deleted_at')
+            ->where('device_token_hash', PosMachine::hashDeviceToken($token))
+            ->exists());
+
+        return $token;
     }
 }

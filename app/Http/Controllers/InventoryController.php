@@ -57,7 +57,7 @@ class InventoryController extends Controller
     {
         $filters = $request->validate([
             'search' => ['nullable', 'string', 'max:100'],
-            'type' => ['nullable', 'in:all,receipt,issue,count,adjustment,sale,sale_return,opening'],
+            'type' => ['nullable', 'in:all,'.implode(',', array_keys(InventoryTransaction::FILTERS))],
             'from' => ['nullable', 'date_format:Y-m-d'],
             'to' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:from'],
         ]);

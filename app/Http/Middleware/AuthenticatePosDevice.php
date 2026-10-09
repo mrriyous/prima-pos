@@ -8,10 +8,14 @@ use App\Support\TenantContext;
 use Closure;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\RateLimiter;
 use Symfony\Component\HttpFoundation\Response;
 
 class AuthenticatePosDevice
 {
+    /** Short device tokens can be guessed, and health answers for unassigned tokens, so failures are capped per IP. */
+    private const MAX_FAILED_ATTEMPTS_PER_MINUTE = 30;
+
     /** @param Closure(Request): Response $next */
     public function handle(Request $request, Closure $next): Response
     {
@@ -20,9 +24,18 @@ class AuthenticatePosDevice
         $installationId = trim((string) $request->header('X-Device-ID'));
         $isHealthCheck = $request->is('api/health');
         $missingCredentials = $plainToken === '' || $installationId === '' || (! $isHealthCheck && $machineCode === '');
+        $throttleKey = 'pos-device-auth:'.$request->ip();
+
+        if (RateLimiter::tooManyAttempts($throttleKey, self::MAX_FAILED_ATTEMPTS_PER_MINUTE)) {
+            return new JsonResponse([
+                'code' => 'too_many_attempts',
+                'message' => 'Terlalu banyak percobaan kode perangkat. Coba lagi dalam '.RateLimiter::availableIn($throttleKey).' detik.',
+            ], 429);
+        }
+
         $query = PosMachine::withoutGlobalScopes()
             ->whereNull('deleted_at')
-            ->where('device_token_hash', hash('sha256', $plainToken))
+            ->where('device_token_hash', PosMachine::hashDeviceToken($plainToken))
             ->where('is_active', true)
             ->with(['business', 'location']);
 
@@ -40,6 +53,8 @@ class AuthenticatePosDevice
 
         if (! $machine || ! $machine->device_token_hash
             || (! $acceptsUnassignedHealthCheck && ! $installationMatches)) {
+            RateLimiter::hit($throttleKey, 60);
+
             return new JsonResponse([
                 'code' => 'device_assignment_invalid',
                 'message' => 'Akses perangkat tidak valid. Masukkan kembali kode perangkat.',

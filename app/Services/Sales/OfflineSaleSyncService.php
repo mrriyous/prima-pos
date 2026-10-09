@@ -9,6 +9,7 @@ use App\Models\ProductUnit;
 use App\Models\Sale;
 use App\Models\SaleItem;
 use App\Models\User;
+use App\Services\Inventory\InventoryService;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -21,6 +22,8 @@ use Illuminate\Validation\ValidationException;
  */
 class OfflineSaleSyncService
 {
+    public function __construct(private readonly InventoryService $inventory) {}
+
     /** @param array<string, mixed> $data */
     public function sync(User $user, CashierShift $shift, string $idempotencyKey, array $data): Sale
     {
@@ -48,7 +51,7 @@ class OfflineSaleSyncService
                 }
 
                 $items = $this->verifiedItems((array) $data['items']);
-                $snapshot = (array) $data['snapshot'];
+                $snapshot = $this->snapshotAmounts((array) $data['snapshot']);
                 $this->validateTotals($items, $snapshot);
                 $paymentRows = $this->verifiedPayments((array) $data['payments'], (float) $snapshot['total']);
                 $discount = (array) $data['discount'];
@@ -70,6 +73,7 @@ class OfflineSaleSyncService
                     'user_id' => $user->id,
                     'cashier_username' => $user->username,
                     'status' => Sale::STATUS_COMPLETED,
+                    'gross_subtotal' => $snapshot['gross_subtotal'],
                     'subtotal' => $snapshot['subtotal'],
                     'discount' => (float) $snapshot['item_discount'] + (float) $snapshot['receipt_discount'],
                     'item_discount_amount' => $snapshot['item_discount'],
@@ -84,6 +88,10 @@ class OfflineSaleSyncService
                     'local_time' => $localClock['time'],
                 ]);
                 $sale->payments()->createMany($paymentRows);
+                $costs = Product::withTrashed()
+                    ->whereIn('id', collect($items)->pluck('product_id'))
+                    ->get()
+                    ->mapWithKeys(fn (Product $product): array => [$product->id => $this->inventory->saleCost($product, $shift->location_id, $completedAt)]);
                 $sale->items()->createMany(array_map(fn (array $item): array => [
                     'product_id' => $item['product_id'],
                     'product_unit_id' => $item['product_unit_id'],
@@ -93,6 +101,8 @@ class OfflineSaleSyncService
                     'unit_name' => $item['unit'],
                     'unit_conversion' => $item['unit_conversion'],
                     'unit_price' => $item['unit_price'],
+                    'real_price' => array_key_exists('real_price', $item) ? $item['real_price'] : $item['unit_price'],
+                    'is_price_override' => array_key_exists('is_price_override', $item) && (bool) $item['is_price_override'],
                     'price_type' => $item['price_type'] ?? SaleItem::PRICE_RETAIL,
                     'quantity' => $item['quantity'],
                     'quantity_in_base_unit' => $item['quantity_in_base_unit'],
@@ -107,6 +117,7 @@ class OfflineSaleSyncService
                     'receipt_discount_amount' => $item['receipt_discount_amount'],
                     'total_discount_amount' => $item['total_discount_amount'],
                     'net_subtotal' => $item['net_subtotal'],
+                    ...SaleItem::costSnapshot((float) $item['quantity_in_base_unit'], $costs->get((int) $item['product_id']), (float) $item['net_subtotal']),
                     'stock_processed' => false,
                 ], $items));
 
@@ -157,6 +168,17 @@ class OfflineSaleSyncService
             }
 
             $gross = $this->money((float) $item['gross_subtotal']);
+            $unitPrice = $this->money((float) $item['unit_price']);
+            $realPrice = $this->money((float) (array_key_exists('real_price', $item) ? $item['real_price'] : $item['unit_price']));
+            $isPriceOverride = array_key_exists('is_price_override', $item) && (bool) $item['is_price_override'];
+            if (($isPriceOverride && $unitPrice <= 0) || $realPrice < 0) {
+                throw ValidationException::withMessages([
+                    "items.$index.unit_price" => 'Harga pada struk tidak valid.',
+                ]);
+            }
+            if (! $isPriceOverride) {
+                $this->assertAmount("items.$index.real_price", $realPrice, $unitPrice);
+            }
             $itemDiscount = $this->money((float) $item['discount_amount']);
             $receiptDiscount = $this->money((float) $item['receipt_discount_amount']);
             $totalDiscount = $this->money((float) $item['total_discount_amount']);
@@ -164,7 +186,7 @@ class OfflineSaleSyncService
                 ? $this->money($gross * min(100, (float) $item['discount_value']) / 100)
                 : $this->money(min($gross, (float) $item['discount_value']));
 
-            $this->assertAmount("items.$index.gross_subtotal", $gross, (float) $item['unit_price'] * (int) $item['quantity']);
+            $this->assertAmount("items.$index.gross_subtotal", $gross, $unitPrice * (int) $item['quantity']);
             $this->assertQuantity("items.$index.quantity_in_base_unit", (float) $item['quantity_in_base_unit'], (int) $item['quantity'] * (float) $item['unit_conversion']);
             $this->assertAmount("items.$index.discount_amount", $itemDiscount, $expectedItemDiscount);
             $this->assertAmount("items.$index.total_discount_amount", $totalDiscount, $itemDiscount + $receiptDiscount);
@@ -174,20 +196,47 @@ class OfflineSaleSyncService
         })->all();
     }
 
-    /** @param list<array<string, mixed>> $items @param array<string, mixed> $snapshot */
+    /**
+     * Version 1 snapshots send `subtotal` before item discounts; version 2
+     * sends `gross_subtotal` before and `subtotal` after them.
+     *
+     * @param  array<string, mixed>  $snapshot
+     * @return array{gross_subtotal: float, subtotal: float, item_discount: float, receipt_discount: float, total: float}
+     */
+    private function snapshotAmounts(array $snapshot): array
+    {
+        $itemDiscount = (float) $snapshot['item_discount'];
+        if (array_key_exists('gross_subtotal', $snapshot)) {
+            $gross = (float) $snapshot['gross_subtotal'];
+            $subtotal = (float) $snapshot['subtotal'];
+        } else {
+            $gross = (float) $snapshot['subtotal'];
+            $subtotal = $this->money($gross - $itemDiscount);
+        }
+
+        return [
+            'gross_subtotal' => $gross,
+            'subtotal' => $subtotal,
+            'item_discount' => $itemDiscount,
+            'receipt_discount' => (float) $snapshot['receipt_discount'],
+            'total' => (float) $snapshot['total'],
+        ];
+    }
+
+    /**
+     * @param  list<array<string, mixed>>  $items
+     * @param  array{gross_subtotal: float, subtotal: float, item_discount: float, receipt_discount: float, total: float}  $snapshot
+     */
     private function validateTotals(array $items, array $snapshot): void
     {
-        $subtotal = collect($items)->sum(fn (array $item): float => (float) $item['gross_subtotal']);
+        $gross = collect($items)->sum(fn (array $item): float => (float) $item['gross_subtotal']);
         $itemDiscount = collect($items)->sum(fn (array $item): float => (float) $item['discount_amount']);
         $receiptDiscount = collect($items)->sum(fn (array $item): float => (float) $item['receipt_discount_amount']);
-        $this->assertAmount('subtotal', (float) $snapshot['subtotal'], $subtotal);
-        $this->assertAmount('item_discount', (float) $snapshot['item_discount'], $itemDiscount);
-        $this->assertAmount('discount.amount', (float) $snapshot['receipt_discount'], $receiptDiscount);
-        $this->assertAmount(
-            'total',
-            (float) $snapshot['total'],
-            (float) $snapshot['subtotal'] - (float) $snapshot['item_discount'] - (float) $snapshot['receipt_discount'],
-        );
+        $this->assertAmount('gross_subtotal', $snapshot['gross_subtotal'], $gross);
+        $this->assertAmount('item_discount', $snapshot['item_discount'], $itemDiscount);
+        $this->assertAmount('subtotal', $snapshot['subtotal'], $snapshot['gross_subtotal'] - $snapshot['item_discount']);
+        $this->assertAmount('discount.amount', $snapshot['receipt_discount'], $receiptDiscount);
+        $this->assertAmount('total', $snapshot['total'], $snapshot['subtotal'] - $snapshot['receipt_discount']);
     }
 
     /** @param list<array<string, mixed>> $payments @return list<array<string, mixed>> */

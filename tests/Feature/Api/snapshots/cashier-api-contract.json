@@ -29,7 +29,7 @@
     "health": {
         "status": 200,
         "body": {
-            "status": "ok",
+            "error": false,
             "pos_machine": {
                 "id": 1,
                 "name": "Kasir depan",
@@ -388,6 +388,7 @@
                     "payment_label": "Tunai",
                     "payment_reference": null,
                     "payment_fields": [],
+                    "gross_subtotal": 25000,
                     "subtotal": 25000,
                     "item_discount": 0,
                     "receipt_discount": 0,
@@ -411,6 +412,8 @@
                             "discount": 0,
                             "discount_percentage": null,
                             "unit_price": 12500,
+                            "real_price": 12500,
+                            "is_price_override": false,
                             "net_subtotal": 25000
                         }
                     ]
@@ -434,6 +437,7 @@
                     "payment_label": "Tunai",
                     "payment_reference": null,
                     "payment_fields": [],
+                    "gross_subtotal": 25000,
                     "subtotal": 25000,
                     "item_discount": 0,
                     "receipt_discount": 0,
@@ -457,6 +461,8 @@
                             "discount": 0,
                             "discount_percentage": null,
                             "unit_price": 12500,
+                            "real_price": 12500,
+                            "is_price_override": false,
                             "net_subtotal": 25000
                         }
                     ]
@@ -552,6 +558,7 @@
                             },
                             "quantity": 1,
                             "price_type": "retail",
+                            "price_override": null,
                             "discount_mode": "amount",
                             "discount_value": 0,
                             "discount_reason": ""
@@ -591,6 +598,7 @@
                 "payment_label": "Tunai",
                 "payment_reference": null,
                 "payment_fields": [],
+                "gross_subtotal": 25000,
                 "subtotal": 25000,
                 "item_discount": 0,
                 "receipt_discount": 0,
@@ -614,6 +622,8 @@
                         "discount": 0,
                         "discount_percentage": null,
                         "unit_price": 12500,
+                        "real_price": 12500,
+                        "is_price_override": false,
                         "net_subtotal": 25000
                     }
                 ]

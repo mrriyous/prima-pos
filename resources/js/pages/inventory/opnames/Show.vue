@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button';
 
 type Item = { id: number; product: string; sku: string; snapshot: number; expected: number; intervening: number; count_status: string; counted: number | null; adjustment: number | null; reason: string | null; counter: string | null };
 type Run = { id: number; location_id: number; name: string; status: string; snapshot_at: string | null; posted_at: string | null; assignments: Array<{ id: number; cashier: string; round: number; status: string; item_count: number; counted_count: number }> };
-type Campaign = { id: number; name: string; notes: string | null; status: string; scheduled_at: string | null; creator: { name: string }; audit_logs: Array<{ id: number; action: string; created_at: string; actor: { name: string } }> };
+type Campaign = { id: number; name: string; notes: string | null; status: string; status_label: string; scheduled_at: string | null; creator: { name: string }; audit_logs: Array<{ id: number; action: string; created_at: string; actor: { name: string } }> };
 type Cashier = { id: number; name: string; location_ids: number[] };
 type ReviewPage = { data: Item[]; links: Array<{ url: string | null; label: string; active: boolean }>; from: number | null; to: number | null; total: number };
 const props = defineProps<{ campaign: Campaign; locationRuns: Run[]; activeLocationRunId: number | null; reviewItems: ReviewPage | null; cashiers: Cashier[] }>();
@@ -29,7 +29,7 @@ defineOptions({ layout: { breadcrumbs: [{ title: 'Inventory', href: '/inventory'
 <template>
     <Head :title="campaign.name" />
     <main class="app-page">
-        <header class="app-page-header flex flex-wrap items-start justify-between gap-4"><div><h1 class="app-page-title">{{ campaign.name }}</h1><p class="text-muted-foreground mt-2">{{ campaign.notes || 'Tanpa instruksi tambahan' }} · {{ campaign.status }}</p></div><div class="flex gap-2"><Button v-if="campaign.status === 'draft'" variant="outline" as-child><Link :href="`/inventory/stock-opnames/${campaign.id}/edit`">Edit Draft</Link></Button><Button v-if="campaign.status === 'draft'" @click="publish">Publikasikan</Button><Button v-if="!['completed','cancelled'].includes(campaign.status)" variant="destructive" @click="cancel">Batalkan</Button></div></header>
+        <header class="app-page-header flex flex-wrap items-start justify-between gap-4"><div><h1 class="app-page-title">{{ campaign.name }}</h1><p class="text-muted-foreground mt-2">{{ campaign.notes || 'Tanpa instruksi tambahan' }} · {{ campaign.status_label }}</p></div><div class="flex gap-2"><Button v-if="campaign.status === 'draft'" variant="outline" as-child><Link :href="`/inventory/stock-opnames/${campaign.id}/edit`">Edit Campaign</Link></Button><Button v-if="campaign.status === 'draft'" @click="publish">Publikasikan</Button><Button v-if="!['completed','cancelled'].includes(campaign.status)" variant="destructive" @click="cancel">Batalkan</Button></div></header>
         <section v-if="locationRuns.length" class="space-y-4">
             <div class="flex flex-wrap gap-2"><Button v-for="location in locationRuns" :key="location.id" :variant="location.id === activeRun ? 'default' : 'outline'" @click="openRun(location.id)">{{ location.name }} · {{ location.status }}</Button></div>
             <template v-if="run">
@@ -40,7 +40,7 @@ defineOptions({ layout: { breadcrumbs: [{ title: 'Inventory', href: '/inventory'
                 <div v-if="!['completed','cancelled'].includes(run.status)" class="mt-2 flex justify-end"><Button variant="destructive" @click="cancelLocation">Batalkan Lokasi</Button></div>
             </template>
         </section>
-        <section v-else class="app-card p-8 text-center"><p class="text-muted-foreground">Draft belum dipublikasikan. Produk dan penugasan akan dibekukan saat publish.</p></section>
+        <section v-else class="app-card p-8 text-center"><p class="text-muted-foreground">Campaign belum dipublikasikan. Produk dan penugasan akan dibekukan saat dipublikasikan.</p></section>
         <section class="app-card mt-5 p-5"><h2 class="font-semibold">Riwayat & Audit</h2><div class="mt-3 space-y-2"><div v-for="log in campaign.audit_logs" :key="log.id" class="flex justify-between border-b py-2 text-sm"><span>{{ log.action }} · {{ log.actor.name }}</span><span class="text-muted-foreground">{{ log.created_at }}</span></div><p v-if="!campaign.audit_logs.length" class="text-muted-foreground text-sm">Belum ada aktivitas.</p></div></section>
     </main>
 </template>

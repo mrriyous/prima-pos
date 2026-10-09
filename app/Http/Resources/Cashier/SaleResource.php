@@ -29,6 +29,7 @@ class SaleResource extends JsonResource
             'payment_label' => $this->payment_label,
             'payment_reference' => $this->paymentReference(),
             'payment_fields' => $this->paymentFieldEntries(),
+            'gross_subtotal' => (float) $this->gross_subtotal,
             'subtotal' => (float) $this->subtotal,
             'item_discount' => (float) $this->item_discount_amount,
             'receipt_discount' => (float) $this->receipt_discount_amount,

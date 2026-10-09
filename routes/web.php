@@ -24,8 +24,8 @@ use App\Support\Access;
 use Illuminate\Support\Facades\Route;
 
 Route::inertia('/', 'Welcome')->name('home');
-Route::get('terms', [LegalController::class, 'terms'])->name('terms');
-Route::get('privacy-policy', [LegalController::class, 'privacy'])->name('privacy');
+Route::get('terms-conditions', [LegalController::class, 'termsConditions'])->name('terms-and-conditions');
+Route::get('privacy-policy', [LegalController::class, 'privacyPolicy'])->name('privacy-policy');
 
 Route::middleware('guest')->group(function () {
     Route::get('register', [RegisterController::class, 'create'])->name('register');

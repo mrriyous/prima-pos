@@ -138,6 +138,7 @@ class SaleReturnService
             'receipt_number' => $this->returnReceiptNumber($sale, $saleReturn),
         ]);
 
+        $location = $this->inventory->locationFor($sale->location_id);
         foreach ($lines as $line) {
             /** @var SaleItem $item */
             $item = $line['item'];
@@ -157,6 +158,7 @@ class SaleReturnService
                 $this->inventory->restoreSoldStock(
                     $user,
                     $product,
+                    $location,
                     $item->product_unit_id,
                     $line['quantity'],
                     $line['base_quantity'],

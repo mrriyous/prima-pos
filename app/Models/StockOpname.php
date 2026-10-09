@@ -36,6 +36,18 @@ class StockOpname extends Model
         ];
     }
 
+    public function getStatusLabelAttribute(): string
+    {
+        return match ($this->status) {
+            self::STATUS_DRAFT => 'Belum Dipublikasikan',
+            self::STATUS_PUBLISHED => 'Dipublikasikan',
+            self::STATUS_IN_PROGRESS => 'Berlangsung',
+            self::STATUS_COMPLETED => 'Selesai',
+            self::STATUS_CANCELLED => 'Dibatalkan',
+            default => $this->status,
+        };
+    }
+
     public function creator(): BelongsTo
     {
         return $this->belongsTo(User::class, 'created_by')->withTrashed();

@@ -160,7 +160,7 @@ class StockOpnameTest extends TestCase
         $this->assertSame(StockOpnameLocation::STATUS_PENDING_REVIEW, $run->refresh()->status);
 
         try {
-            app(InventoryService::class)->adjustByDelta($admin, $first, $unit, 1, 'Koreksi');
+            app(InventoryService::class)->adjustByDelta($admin, $first, app(InventoryService::class)->defaultLocation(), $unit, 1, 'Koreksi');
             $this->fail('Stock-changing operations must be blocked during an active opname.');
         } catch (ValidationException $exception) {
             $this->assertStringContainsString('dikunci', $exception->getMessage());

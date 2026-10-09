@@ -97,12 +97,9 @@ export function saleReceiptLines(
 
     separator();
     columns('Subtotal', sale.subtotal_formatted);
-    if (sale.item_discount > 0) {
-        columns('Diskon item', `-${sale.item_discount_formatted}`);
-    }
     if (sale.receipt_discount > 0) {
         columns(
-            discountLabel('Diskon struk', sale.receipt_discount_percentage_label),
+            discountLabel('Diskon', sale.receipt_discount_percentage_label),
             `-${sale.receipt_discount_formatted}`,
         );
     }

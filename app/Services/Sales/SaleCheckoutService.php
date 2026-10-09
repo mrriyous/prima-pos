@@ -12,6 +12,7 @@ use App\Models\Sale;
 use App\Models\SaleItem;
 use App\Models\User;
 use App\Services\Business\PaymentMethodService;
+use App\Services\Inventory\InventoryService;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -23,10 +24,13 @@ use Illuminate\Validation\ValidationException;
  */
 class SaleCheckoutService
 {
-    public function __construct(private readonly PaymentMethodService $paymentMethods) {}
+    public function __construct(
+        private readonly PaymentMethodService $paymentMethods,
+        private readonly InventoryService $inventory,
+    ) {}
 
     /**
-     * @param  array<int, array{product_id: int, product_unit_id?: int|null, barcode?: string|null, expected_unit_price?: float|int|null, quantity: int, discount?: float|int|null, discount_percentage?: float|int|null, discount_reason?: string|null, price_type?: string}>  $items
+     * @param  array<int, array{product_id: int, product_unit_id?: int|null, barcode?: string|null, expected_unit_price?: float|int|null, is_price_override?: bool, override_unit_price?: float|int|null, quantity: int, discount?: float|int|null, discount_percentage?: float|int|null, discount_reason?: string|null, price_type?: string}>  $items
      * @param  list<array{method: string, reference: string|null, fields: array<string, string>, amount_received: float}>  $payments  as submitted by the device
      */
     public function checkout(User $user, CashierShift $shift, string $idempotencyKey, array $items, float $discount, ?float $discountPercentage, ?string $discountReason, array $payments, Carbon $completedAt, ?string $invoiceNumber = null, ?string $localDate = null, ?string $localTime = null): Sale
@@ -99,10 +103,19 @@ class SaleCheckoutService
                             "items.$index.unit_price" => "Harga {$product->name} berubah dari ".CashierShift::formatRupiah($expectedPrice).' menjadi '.CashierShift::formatRupiah($price).'. Perbarui keranjang sebelum melanjutkan pembayaran.',
                         ]);
                     }
+                    $isPriceOverride = array_key_exists('is_price_override', $item) && (bool) $item['is_price_override'];
+                    $chargedPrice = $isPriceOverride && array_key_exists('override_unit_price', $item)
+                        ? (float) $item['override_unit_price']
+                        : $price;
+                    if ($isPriceOverride && $chargedPrice <= 0) {
+                        throw ValidationException::withMessages([
+                            "items.$index.unit_price" => 'Harga khusus harus lebih dari Rp0.',
+                        ]);
+                    }
                     $barcode = isset($item['barcode']) ? trim((string) $item['barcode']) : '';
                     $discountReason = isset($item['discount_reason']) ? trim((string) $item['discount_reason']) : '';
                     $discountPercentage = isset($item['discount_percentage']) ? (float) $item['discount_percentage'] : null;
-                    $subtotal = $price * $item['quantity'];
+                    $subtotal = $chargedPrice * $item['quantity'];
                     $discountAmount = $discountPercentage === null
                         ? (float) $item['discount']
                         : round($subtotal * $discountPercentage / 100);
@@ -111,7 +124,9 @@ class SaleCheckoutService
                         'product' => $product,
                         'unit' => $unit,
                         'quantity' => $item['quantity'],
-                        'unit_price' => $price,
+                        'unit_price' => $chargedPrice,
+                        'real_price' => $price,
+                        'is_price_override' => $isPriceOverride,
                         'product_price_id' => $activePrice->id,
                         'price_type' => $priceType,
                         'subtotal' => $subtotal,
@@ -136,7 +151,7 @@ class SaleCheckoutService
                     $discount = round($receiptDiscountBase * $discountPercentage / 100);
                 }
                 if ($discount > $receiptDiscountBase) {
-                    throw ValidationException::withMessages(['discount' => 'Diskon struk tidak boleh melebihi total setelah diskon item.']);
+                    throw ValidationException::withMessages(['discount' => 'Diskon tidak boleh melebihi total belanja.']);
                 }
 
                 $totalDiscount = $itemDiscount + $discount;
@@ -155,7 +170,8 @@ class SaleCheckoutService
                     'user_id' => $user->id,
                     'cashier_username' => $user->username,
                     'status' => Sale::STATUS_COMPLETED,
-                    'subtotal' => $subtotal,
+                    'gross_subtotal' => $subtotal,
+                    'subtotal' => $receiptDiscountBase,
                     'discount' => $totalDiscount,
                     'item_discount_amount' => $itemDiscount,
                     'receipt_discount_amount' => $discount,
@@ -170,10 +186,12 @@ class SaleCheckoutService
 
                 $remainingReceiptDiscount = $discount;
                 $remainingReceiptBase = $receiptDiscountBase;
+                $costs = $products->map(fn (Product $product): float => $this->inventory->saleCost($product, $shift->location_id, $completedAt));
                 $itemRows = [];
                 foreach ($lines as $line) {
                     $product = $line['product'];
                     $unit = $line['unit'];
+                    $baseQuantity = round($line['quantity'] * (float) $unit->conversion_quantity, 4);
                     $lineAfterManualDiscount = $line['subtotal'] - $line['manual_discount'];
                     $isLastDiscountableLine = $lineAfterManualDiscount >= $remainingReceiptBase;
                     $receiptDiscountShare = $isLastDiscountableLine
@@ -194,8 +212,10 @@ class SaleCheckoutService
                         'unit_name' => $unit->name,
                         'unit_conversion' => $unit->conversion_quantity,
                         'unit_price' => $line['unit_price'],
+                        'real_price' => $line['real_price'],
+                        'is_price_override' => $line['is_price_override'],
                         'quantity' => $line['quantity'],
-                        'quantity_in_base_unit' => round($line['quantity'] * (float) $unit->conversion_quantity, 4),
+                        'quantity_in_base_unit' => $baseQuantity,
                         'subtotal' => $line['subtotal'],
                         'gross_subtotal' => $line['subtotal'],
                         'discount_percentage' => $line['discount_percentage'],
@@ -205,6 +225,7 @@ class SaleCheckoutService
                         'receipt_discount_amount' => $receiptDiscountShare,
                         'total_discount_amount' => $lineDiscount,
                         'net_subtotal' => $netSubtotal,
+                        ...SaleItem::costSnapshot($baseQuantity, $costs->get($product->id), $netSubtotal),
                         'stock_processed' => false,
                     ];
                 }

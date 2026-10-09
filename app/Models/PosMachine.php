@@ -56,6 +56,13 @@ class PosMachine extends Model
 
     public const SUPERVISOR_PIN_ALGORITHM = 'hmac-sha256';
 
+    public const DEVICE_TOKEN_LENGTH = 8;
+
+    /** Uppercase letters and digits without look-alikes (0/O, 1/I/L) so staff can type the token reliably. */
+    public const DEVICE_TOKEN_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+
+    public const DEVICE_TOKEN_HINT_LENGTH = 4;
+
     protected function casts(): array
     {
         return [
@@ -73,7 +80,7 @@ class PosMachine extends Model
     {
         return LogOptions::defaults()
             ->logAll()
-            ->logExcept(['supervisor_pin_hash', 'supervisor_pin_salt'])
+            ->logExcept(['supervisor_pin_hash', 'supervisor_pin_salt', 'device_token_hash'])
             ->logOnlyDirty()
             ->dontSubmitEmptyLogs();
     }
@@ -161,6 +168,20 @@ class PosMachine extends Model
             'salt' => (string) $this->supervisor_pin_salt,
             'hash' => (string) $this->supervisor_pin_hash,
         ];
+    }
+
+    /**
+     * Short tokens are typed by staff, so their case is ignored. Legacy `ppd_` tokens
+     * are longer and stay case-sensitive so already paired devices keep working.
+     */
+    public static function hashDeviceToken(string $token): string
+    {
+        $token = trim($token);
+        if (strlen($token) === self::DEVICE_TOKEN_LENGTH) {
+            $token = strtoupper($token);
+        }
+
+        return hash('sha256', $token);
     }
 
     public function getHasDeviceTokenAttribute(): bool

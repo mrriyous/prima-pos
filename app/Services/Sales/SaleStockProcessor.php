@@ -74,22 +74,27 @@ class SaleStockProcessor
 
             $cashier = User::withoutGlobalScopes()->findOrFail($sale->user_id);
             $deduct = function () use ($items, $sale, $cashier): void {
+                $location = $this->inventory->locationFor($sale->location_id);
                 foreach ($items as $item) {
                     $product = Product::withoutGlobalScopes()->findOrFail($item->product_id);
+                    // Sales recorded before checkout captured the cost still carry zero.
+                    $unitCost = (float) $item->unit_cost > 0
+                        ? (float) $item->unit_cost
+                        : $this->inventory->saleCost($product, $sale->location_id, $sale->completed_at);
                     $issued = $this->inventory->issueSold(
                         $cashier,
                         $product,
+                        $location,
                         $item->product_unit_id,
                         (float) $item->quantity,
                         (float) $item->quantity_in_base_unit,
+                        $unitCost,
                         'Penjualan '.$sale->invoice_number,
                         $sale,
                         $sale->completed_at,
                     );
                     $item->update([
-                        'unit_cost' => $issued['unit_cost'],
-                        'cost_total' => $issued['total_cost'],
-                        'gross_profit' => round((float) $item->net_subtotal - $issued['total_cost'], 2),
+                        ...SaleItem::costSnapshot((float) $item->quantity_in_base_unit, $issued['unit_cost'], (float) $item->net_subtotal),
                         'stock_processed' => true,
                         'stock_processed_at' => now(),
                     ]);
