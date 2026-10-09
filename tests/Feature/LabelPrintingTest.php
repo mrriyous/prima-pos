@@ -44,7 +44,7 @@ class LabelPrintingTest extends TestCase
             'cost_price' => 2000,
             'minimum_stock' => 0,
             'is_active' => true,
-            'unit_name' => 'Pcs', 'unit_abbreviation' => 'pcs', 'price' => 3000, 'barcode' => '8990000000029',
+            'unit_name' => 'Pcs', 'unit_abbreviation' => 'pcs', 'price' => 3000, 'price_wholesale' => 3000, 'barcode' => '8990000000029',
         ])->assertSessionHasNoErrors();
 
         $this->actingAs($manager)->get(route('label-printing.index', ['products' => [$product->id]]))
@@ -219,12 +219,12 @@ class LabelPrintingTest extends TestCase
             'cost_price' => 3500,
             'minimum_stock' => 5,
             'is_active' => true,
-            'unit_name' => 'Pcs', 'unit_abbreviation' => 'pcs', 'price' => 5000, 'barcode' => '8990000000005',
+            'unit_name' => 'Pcs', 'unit_abbreviation' => 'pcs', 'price' => 5000, 'price_wholesale' => 5000, 'barcode' => '8990000000005',
         ])->assertSessionHasNoErrors();
         $product = Product::query()->where('sku', 'KOPI-001')->firstOrFail();
 
         $this->actingAs($manager)->post(route('products.units.store', $product), [
-            'name' => 'Dus', 'abbreviation' => 'dus', 'conversion_quantity' => 12, 'price' => 54000, 'is_default_purchase_unit' => true,
+            'name' => 'Dus', 'abbreviation' => 'dus', 'conversion_quantity' => 12, 'price' => 54000, 'price_wholesale' => 54000, 'is_default_purchase_unit' => true,
         ])->assertSessionHasNoErrors();
         $this->actingAs($manager)->post(route('products.barcodes.store', $product), [
             'barcode' => '8990000000012', 'product_unit_id' => $product->units()->where('abbreviation', 'dus')->value('id'),

@@ -16,6 +16,7 @@ class StoreProductRequest extends SaveProductRequest
             'unit_name' => ['required', 'string', 'max:100'],
             'unit_abbreviation' => ['required', 'string', 'max:20'],
             'price' => ['required', 'numeric', 'min:0'],
+            'price_wholesale' => ['required', 'numeric', 'min:0'],
             'barcode' => ['nullable', 'string', 'max:100', new AvailableBarcode],
         ];
     }
@@ -36,11 +37,11 @@ class StoreProductRequest extends SaveProductRequest
         return [
             ...parent::attributes(),
             'unit_name' => 'nama satuan', 'unit_abbreviation' => 'singkatan satuan',
-            'price' => 'harga jual', 'barcode' => 'barcode',
+            'price' => 'harga jual', 'price_wholesale' => 'harga grosir', 'barcode' => 'barcode',
         ];
     }
 
-    /** @return array{name: string, sku: string, cost_price: float, product_category_id: int|null, minimum_stock: float, is_active: bool, image: UploadedFile|null, image_crop: array{left: float, top: float, width: float, height: float}|null, remove_image: bool, unit_name: string, unit_abbreviation: string, price: float, barcode: string|null} */
+    /** @return array{name: string, sku: string, cost_price: float, product_category_id: int|null, minimum_stock: float, is_active: bool, image: UploadedFile|null, image_crop: array{left: float, top: float, width: float, height: float}|null, remove_image: bool, unit_name: string, unit_abbreviation: string, price: float, price_wholesale: float, barcode: string|null} */
     public function productData(): array
     {
         $validated = $this->validated();
@@ -50,6 +51,7 @@ class StoreProductRequest extends SaveProductRequest
             'unit_name' => (string) $validated['unit_name'],
             'unit_abbreviation' => (string) $validated['unit_abbreviation'],
             'price' => (float) $validated['price'],
+            'price_wholesale' => (float) $validated['price_wholesale'],
             'barcode' => isset($validated['barcode']) ? (string) $validated['barcode'] : null,
         ];
     }

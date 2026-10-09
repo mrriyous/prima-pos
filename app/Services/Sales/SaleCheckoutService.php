@@ -9,6 +9,7 @@ use App\Models\PaymentMethod;
 use App\Models\Product;
 use App\Models\ProductUnit;
 use App\Models\Sale;
+use App\Models\SaleItem;
 use App\Models\User;
 use App\Services\Business\PaymentMethodService;
 use Illuminate\Database\QueryException;
@@ -25,7 +26,7 @@ class SaleCheckoutService
     public function __construct(private readonly PaymentMethodService $paymentMethods) {}
 
     /**
-     * @param  array<int, array{product_id: int, product_unit_id?: int|null, barcode?: string|null, expected_unit_price?: float|int|null, quantity: int, discount?: float|int|null, discount_percentage?: float|int|null, discount_reason?: string|null}>  $items
+     * @param  array<int, array{product_id: int, product_unit_id?: int|null, barcode?: string|null, expected_unit_price?: float|int|null, quantity: int, discount?: float|int|null, discount_percentage?: float|int|null, discount_reason?: string|null, price_type?: string}>  $items
      * @param  list<array{method: string, reference: string|null, fields: array<string, string>, amount_received: float}>  $payments  as submitted by the device
      */
     public function checkout(User $user, CashierShift $shift, string $idempotencyKey, array $items, float $discount, ?float $discountPercentage, ?string $discountReason, array $payments, Carbon $completedAt, ?string $invoiceNumber = null, ?string $localDate = null, ?string $localTime = null): Sale
@@ -68,7 +69,7 @@ class SaleCheckoutService
 
                 $productIds = collect($items)->pluck('product_id');
                 $products = Product::query()
-                    ->with(['units.prices', 'units.barcodes'])
+                    ->with(['units.resolvablePrices', 'units.barcodes'])
                     ->whereIn('id', $productIds)
                     ->where('is_active', true)
                     ->get()
@@ -90,7 +91,8 @@ class SaleCheckoutService
                     if ($activePrice === null) {
                         throw ValidationException::withMessages(['items' => 'Harga jual satuan tidak tersedia.']);
                     }
-                    $price = (float) $activePrice->amount;
+                    $priceType = $item['price_type'] ?? SaleItem::PRICE_RETAIL;
+                    $price = $activePrice->amountFor($priceType);
                     $expectedPrice = isset($item['expected_unit_price']) ? (float) $item['expected_unit_price'] : null;
                     if ($expectedPrice !== null && round($expectedPrice, 2) !== round($price, 2)) {
                         throw ValidationException::withMessages([
@@ -111,6 +113,7 @@ class SaleCheckoutService
                         'quantity' => $item['quantity'],
                         'unit_price' => $price,
                         'product_price_id' => $activePrice->id,
+                        'price_type' => $priceType,
                         'subtotal' => $subtotal,
                         'discount_percentage' => $discountPercentage,
                         'manual_discount' => $discountAmount,
@@ -184,6 +187,7 @@ class SaleCheckoutService
                         'product_id' => $product->id,
                         'product_unit_id' => $unit->id,
                         'product_price_id' => $line['product_price_id'],
+                        'price_type' => $line['price_type'],
                         'product_name' => $product->name,
                         'product_sku' => $product->sku,
                         'barcode' => $line['barcode'] ?: $unit->activeBarcode()?->barcode,
@@ -205,20 +209,6 @@ class SaleCheckoutService
                     ];
                 }
                 $sale->items()->createMany($itemRows);
-
-                activity()->performedOn($sale)->causedBy($user)->withProperties([
-                    'invoice_number' => $sale->invoice_number,
-                    'payments' => array_map(fn (array $row): array => [
-                        'method' => $row['method_code'],
-                        'amount' => $row['amount'],
-                        'reference' => $row['reference'],
-                    ], $paymentRows),
-                    'discount' => $totalDiscount,
-                    'item_discount' => $itemDiscount,
-                    'receipt_discount' => $discount,
-                    'discount_reason' => $discount > 0 && filled($discountReason) ? trim($discountReason) : null,
-                    'total' => $total,
-                ])->log('Penjualan diselesaikan');
 
                 return $this->loadReceiptRelations($sale);
             });

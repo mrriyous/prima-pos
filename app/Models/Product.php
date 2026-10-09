@@ -56,7 +56,7 @@ class Product extends Model
             'cost_price' => 'decimal:2',
             'average_cost_price' => 'decimal:4',
             'stock_quantity' => 'integer',
-            'minimum_stock' => 'integer',
+            'minimum_stock' => 'decimal:4',
             'is_active' => 'boolean',
         ];
     }
@@ -168,6 +168,14 @@ class Product extends Model
         $price = $unit?->activeRetailPrice();
 
         return $unit && $price ? CashierShift::formatRupiah($price->amount).' / '.$unit->name : '—';
+    }
+
+    public function getWholesalePriceLabelAttribute(): string
+    {
+        $unit = $this->defaultSaleUnit;
+        $price = $unit?->activeRetailPrice();
+
+        return $unit && $price ? CashierShift::formatRupiah($price->amount_wholesale).' / '.$unit->name : '—';
     }
 
     public function getCategoryLabelAttribute(): string

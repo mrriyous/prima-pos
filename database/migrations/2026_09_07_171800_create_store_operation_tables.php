@@ -9,7 +9,7 @@ return new class extends Migration
     public function up(): void
     {
         Schema::table('users', function (Blueprint $table): void {
-            $table->softDeletes();
+            $table->softDeletes()->index();
         });
 
         Schema::create('cash_registers', function (Blueprint $table): void {
@@ -18,7 +18,7 @@ return new class extends Migration
             $table->string('code');
             $table->boolean('is_active')->default(true);
             $table->timestamps();
-            $table->softDeletes();
+            $table->softDeletes()->index();
         });
 
         Schema::create('cashier_shifts', function (Blueprint $table): void {
@@ -34,7 +34,7 @@ return new class extends Migration
             $table->text('closing_notes')->nullable();
             $table->timestamp('closed_at')->nullable()->index();
             $table->timestamps();
-            $table->softDeletes();
+            $table->softDeletes()->index();
         });
 
         Schema::create('cash_movements', function (Blueprint $table): void {
@@ -46,7 +46,7 @@ return new class extends Migration
             $table->string('reason');
             $table->timestamp('occurred_at')->index();
             $table->timestamps();
-            $table->softDeletes();
+            $table->softDeletes()->index();
         });
     }
 

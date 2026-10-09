@@ -13,6 +13,7 @@ use App\Models\ProductPrice;
 use App\Models\ProductUnit;
 use App\Models\StockReceiving;
 use App\Models\User;
+use App\Services\Catalog\ProductPriceResolver;
 use App\Support\TenantContext;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -36,35 +37,61 @@ class SeedProductsCommandTest extends TestCase
             ->firstOrFail();
         $units = $product->units()->with(['barcodes', 'prices'])->get();
         $piece = $units->firstWhere('is_base_unit', true);
+        $pack = $units->firstWhere('abbreviation', 'PACK');
         $carton = $units->firstWhere('abbreviation', 'DUS');
         $singleUnitProduct = Product::withoutGlobalScopes()
             ->where('business_id', $business->id)
-            ->where('sku', 'MKN-002')
+            ->where('sku', 'BMD-005')
             ->firstOrFail();
-        $singleUnit = $singleUnitProduct->units()->firstOrFail();
+        $singleUnit = $singleUnitProduct->units()->with('prices')->firstOrFail();
+        $resolver = app(ProductPriceResolver::class);
 
         $this->assertSame(50, Product::withoutGlobalScopes()->where('business_id', $business->id)->count());
         $this->assertSame(0, Product::withoutGlobalScopes()->where('business_id', $otherBusiness->id)->count());
         $this->assertSame(7, ProductCategory::withoutGlobalScopes()->where('business_id', $business->id)->count());
-        $this->assertCount(2, $units);
+        $this->assertCount(3, $units);
         $this->assertNotNull($piece);
         $this->assertSame('Piece', $piece->name);
         $this->assertSame('PC', $piece->abbreviation);
         $this->assertTrue($piece->is_default_sale_unit);
         $this->assertFalse($piece->is_default_purchase_unit);
         $this->assertSame('8996001301055', $piece->barcodes->sole()->barcode);
-        $this->assertSame(3500.0, (float) $piece->prices->sole()->amount);
+        $this->assertSame(3500.0, (float) $piece->mainRetailPrice()->amount);
+        $promo = $piece->prices->firstWhere('change_reason', 'Promo mingguan');
+        $scheduled = $piece->prices->firstWhere('change_reason', 'Penyesuaian harga');
+        $this->assertNotNull($promo);
+        $this->assertFalse($promo->is_main_price);
+        $this->assertNull($promo->location_id);
+        $this->assertSame(3000.0, (float) $promo->amount);
+        $this->assertTrue($promo->ends_at?->isFuture());
+        $this->assertNotNull($scheduled);
+        $this->assertTrue($scheduled->is_main_price);
+        $this->assertSame(3700.0, (float) $scheduled->amount);
+        $this->assertTrue($scheduled->starts_at?->isFuture());
+        $this->assertSame(3000.0, (float) $resolver->resolve($piece, $location->id)->amount);
+        $this->assertNotNull($pack);
+        $this->assertSame(5.0, (float) $pack->conversion_quantity);
+        $this->assertFalse($pack->is_default_sale_unit);
+        $this->assertFalse($pack->is_default_purchase_unit);
+        $this->assertSame(16500.0, (float) $pack->mainRetailPrice()->amount);
+        $this->assertSame(15000.0, (float) $pack->prices->firstWhere('change_reason', 'Promo mingguan')?->amount);
         $this->assertNotNull($carton);
         $this->assertSame(40.0, (float) $carton->conversion_quantity);
         $this->assertTrue($carton->is_default_purchase_unit);
         $this->assertSame('8996001391056', $carton->barcodes->sole()->barcode);
-        $this->assertSame(132000.0, (float) $carton->prices->sole()->amount);
+        $this->assertSame(132000.0, (float) $carton->mainRetailPrice()->amount);
+        $locationPrice = $carton->prices->firstWhere('change_reason', 'Harga lokasi');
+        $this->assertNotNull($locationPrice);
+        $this->assertSame(128000.0, (float) $locationPrice->amount);
+        $this->assertSame($location->id, $locationPrice->location_id);
+        $this->assertSame(128000.0, (float) $resolver->resolve($carton, $location->id)->amount);
         $this->assertSame('Piece', $singleUnit->name);
         $this->assertSame('PC', $singleUnit->abbreviation);
         $this->assertTrue($singleUnit->is_default_purchase_unit);
-        $this->assertSame(53, ProductUnit::query()->count());
-        $this->assertSame(53, ProductBarcode::query()->count());
-        $this->assertSame(53, ProductPrice::query()->count());
+        $this->assertCount(1, $singleUnit->prices);
+        $this->assertSame(78, ProductUnit::query()->count());
+        $this->assertSame(78, ProductBarcode::query()->count());
+        $this->assertSame(135, ProductPrice::query()->count());
         $this->assertDatabaseHas('inventory_balances', [
             'business_id' => $business->id,
             'location_id' => $location->id,
@@ -93,9 +120,9 @@ class SeedProductsCommandTest extends TestCase
         $this->assertSame(50, Product::withoutGlobalScopes()->where('business_id', $business->id)->count());
         $this->assertSame(50, InventoryTransaction::withoutGlobalScopes()->where('business_id', $business->id)->count());
         $this->assertSame(1, StockReceiving::withoutGlobalScopes()->where('business_id', $business->id)->count());
-        $this->assertSame(53, ProductUnit::query()->count());
-        $this->assertSame(53, ProductBarcode::query()->count());
-        $this->assertSame(53, ProductPrice::query()->count());
+        $this->assertSame(78, ProductUnit::query()->count());
+        $this->assertSame(78, ProductBarcode::query()->count());
+        $this->assertSame(135, ProductPrice::query()->count());
         $this->assertDatabaseHas('product_units', [
             'id' => $singleUnit->id,
             'name' => 'Piece',

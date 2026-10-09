@@ -6,6 +6,7 @@ use App\Models\CashierShift;
 use App\Models\Location;
 use App\Models\ProductPrice;
 use App\Models\ProductUnit;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -16,11 +17,24 @@ use Illuminate\Http\Resources\Json\JsonResource;
  */
 class ProductUnitResource extends JsonResource
 {
+    /** @var Collection<int, Location>|null */
+    private ?Collection $locations = null;
+
+    /** @param Collection<int, Location> $locations */
+    public function usingLocations(Collection $locations): self
+    {
+        $this->locations = $locations;
+
+        return $this;
+    }
+
     /** @return array<string, mixed> */
     public function toArray(Request $request): array
     {
         $main = $this->mainRetailPrice();
-        $locations = $request->user()?->accessibleLocations() ?? Location::query()->active()->orderBy('name')->get();
+        $locations = $this->locations
+            ?? $request->user()?->accessibleLocations()
+            ?? Location::query()->active()->orderBy('name')->get();
         $locationIds = $locations->modelKeys();
 
         return [
@@ -34,6 +48,10 @@ class ProductUnitResource extends JsonResource
             'main_price_id' => $main?->id,
             'price' => (float) $main?->amount,
             'price_label' => $main->amount_label ?? '—',
+            'price_wholesale' => (float) $main?->amount_wholesale,
+            'price_wholesale_label' => $main->amount_wholesale_label ?? '—',
+            'price_updated_date' => $main?->updated_date,
+            'price_updated_time' => $main?->updated_time,
             'location_prices' => $locations->map(function (Location $location): array {
                 $price = $this->retailPriceForLocation($location->id);
                 $override = $price?->location_id === $location->id;
@@ -49,7 +67,7 @@ class ProductUnitResource extends JsonResource
                 ];
             })->values(),
             'price_history' => ProductPriceResource::collection(
-                $this->prices
+                $this->resolvablePrices
                     ->filter(fn (ProductPrice $price): bool => $price->location_id === null || in_array($price->location_id, $locationIds, true))
                     ->sortByDesc(fn (ProductPrice $price): int => $price->starts_at?->getTimestamp() ?? 0)
                     ->values(),

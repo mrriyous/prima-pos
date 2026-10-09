@@ -140,7 +140,7 @@ class PaymentMethodService
      */
     public function create(User $actor, array $data): PaymentMethod
     {
-        return DB::transaction(function () use ($actor, $data): PaymentMethod {
+        return DB::transaction(function () use ($data): PaymentMethod {
             $name = trim($data['name']);
             $code = $this->uniqueCode($data['code'] ?? null, $name);
             $fields = $this->normalizeFields($data['fields'] ?? []);
@@ -154,11 +154,6 @@ class PaymentMethodService
                 'sort_order' => (int) ($data['sort_order'] ?? $this->nextSortOrder()),
                 'fields' => $fields,
             ]);
-
-            activity()->performedOn($method)->causedBy($actor)->withProperties([
-                'code' => $method->code,
-                'name' => $method->name,
-            ])->log('Metode pembayaran ditambahkan');
 
             return $method->fresh() ?? $method;
         });
@@ -180,7 +175,7 @@ class PaymentMethodService
             ]);
         }
 
-        return DB::transaction(function () use ($actor, $method, $data): PaymentMethod {
+        return DB::transaction(function () use ($method, $data): PaymentMethod {
             $locked = PaymentMethod::query()->whereKey($method->id)->lockForUpdate()->firstOrFail();
             if ($locked->isImmutable()) {
                 throw ValidationException::withMessages([
@@ -206,11 +201,6 @@ class PaymentMethodService
                 $locked->update($payload);
             }
 
-            activity()->performedOn($locked)->causedBy($actor)->withProperties([
-                'code' => $locked->code,
-                'name' => $locked->name,
-            ])->log('Metode pembayaran diperbarui');
-
             return $locked->fresh() ?? $locked;
         });
     }
@@ -223,7 +213,7 @@ class PaymentMethodService
             ]);
         }
 
-        DB::transaction(function () use ($actor, $method): void {
+        DB::transaction(function () use ($method): void {
             $locked = PaymentMethod::query()->whereKey($method->id)->lockForUpdate()->firstOrFail();
             if ($locked->isImmutable()) {
                 throw ValidationException::withMessages([
@@ -232,11 +222,6 @@ class PaymentMethodService
             }
 
             $locked->delete();
-
-            activity()->performedOn($locked)->causedBy($actor)->withProperties([
-                'code' => $locked->code,
-                'name' => $locked->name,
-            ])->log('Metode pembayaran dihapus');
         });
     }
 

@@ -1,28 +1,24 @@
 <script setup lang="ts">
-import { Head, Link, router, usePage } from '@inertiajs/vue3';
+import { Head, Link, router } from '@inertiajs/vue3';
 import {
     AlertTriangle,
     ArrowDown,
     ArrowUp,
     ArrowUpDown,
+    BanknoteX,
     Boxes,
     ChevronLeft,
     ChevronRight,
-    ClipboardCheck,
     Download,
     EllipsisVertical,
     History,
     Hourglass,
-    PackageMinus,
-    PackagePlus,
     PackageX,
     Search,
     Wallet,
 } from '@lucide/vue';
-import { computed, reactive, ref, watch } from 'vue';
+import { computed, reactive } from 'vue';
 import CustomSelect from '@/components/form/CustomSelect.vue';
-import AdjustStockModal from '@/components/modal/Inventory/AdjustStockModal.vue';
-import IssueStockModal from '@/components/modal/Inventory/IssueStockModal.vue';
 import { Button } from '@/components/ui/button';
 import {
     DropdownMenu,
@@ -81,7 +77,6 @@ const props = defineProps<{
     categories: Array<{ id: number; option_label: string }>;
     perPageOptions: number[];
     idleDays: number;
-    can: { create_receiving: boolean };
 }>();
 
 defineOptions({
@@ -146,24 +141,6 @@ const rowClass: Record<StockStatus, string> = {
     inactive: 'hover:bg-muted/30',
 };
 
-const page = usePage();
-const issueOpen = ref(false);
-const adjustOpen = ref(false);
-const issueProduct = ref<InventoryProductOption | null>(null);
-const adjustProduct = ref<InventoryProductOption | null>(null);
-
-watch(issueOpen, (open) => {
-    if (!open) clearPanel('issue');
-});
-watch(adjustOpen, (open) => {
-    if (!open) clearPanel('opname');
-});
-watch(
-    () => page.url,
-    () => syncPanel(),
-    { immediate: true },
-);
-
 function listQuery(
     overrides: Partial<Record<keyof Filters, string>>,
 ): Record<string, string | undefined> {
@@ -190,22 +167,16 @@ function listQuery(
     };
 }
 
-function visit(
-    overrides: Partial<Record<keyof Filters, string>>,
-    panel?: string,
-): void {
-    router.get(
-        '/inventory',
-        { ...listQuery(overrides), panel },
-        { preserveState: true, preserveScroll: true, replace: true },
-    );
+function visit(overrides: Partial<Record<keyof Filters, string>>): void {
+    router.get('/inventory', listQuery(overrides), {
+        preserveState: true,
+        preserveScroll: true,
+        replace: true,
+    });
 }
 
 function applyFilters(): void {
-    visit(
-        { search: filters.search, category: filters.category },
-        currentPanel(),
-    );
+    visit({ search: filters.search, category: filters.category });
 }
 function resetFilters(): void {
     filters.search = '';
@@ -246,36 +217,6 @@ function urlWith(
     return search ? `${path}?${search}` : path;
 }
 
-function currentPanel(): string | undefined {
-    return (
-        new URL(page.url, 'http://localhost').searchParams.get('panel') ??
-        undefined
-    );
-}
-function clearPanel(panel: string): void {
-    if (currentPanel() === panel) visit({});
-}
-function rememberPanel(panel: 'issue' | 'opname'): void {
-    if (currentPanel() !== panel) visit({}, panel);
-}
-function syncPanel(): void {
-    const panel = currentPanel();
-    if (panel === 'issue' && !issueOpen.value) issueProduct.value = null;
-    if (panel === 'opname' && !adjustOpen.value) adjustProduct.value = null;
-    issueOpen.value = panel === 'issue';
-    adjustOpen.value = panel === 'opname';
-}
-function openIssue(product?: InventoryProductOption): void {
-    issueProduct.value = product ?? null;
-    issueOpen.value = true;
-    rememberPanel('issue');
-}
-function openAdjust(product?: InventoryProductOption): void {
-    adjustProduct.value = product ?? null;
-    adjustOpen.value = true;
-    rememberPanel('opname');
-}
-
 function isPrevLink(label: string): boolean {
     return /previous|sebelumnya|«/i.test(label);
 }
@@ -296,32 +237,6 @@ function isNextLink(label: string): boolean {
                     Pantau saldo, nilai persediaan, dan produk yang perlu
                     tindakan di lokasi ini.
                 </p>
-            </div>
-            <div class="flex shrink-0 flex-wrap items-center gap-2">
-                <Button
-                    type="button"
-                    variant="outline"
-                    size="field"
-                    @click="openIssue()"
-                >
-                    <PackageMinus class="size-4" />
-                    Stok keluar
-                </Button>
-                <Button
-                    type="button"
-                    variant="outline"
-                    size="field"
-                    @click="openAdjust()"
-                >
-                    <ClipboardCheck class="size-4" />
-                    Stok opname
-                </Button>
-                <Button v-if="can.create_receiving" as-child size="field">
-                    <Link href="/stock-receivings/create">
-                        <PackagePlus class="size-4" />
-                        Penerimaan stok
-                    </Link>
-                </Button>
             </div>
         </header>
 
@@ -477,9 +392,7 @@ function isNextLink(label: string): boolean {
                     />
                 </div>
                 <div>
-                    <Label for="category-filter" class="sr-only"
-                        >Kategori</Label
-                    >
+                    <Label for="category-filter" class="sr-only">Kategori</Label>
                     <CustomSelect
                         id="category-filter"
                         v-model="filters.category"
@@ -493,8 +406,7 @@ function isNextLink(label: string): boolean {
                         size="field"
                         variant="outline"
                         @click="resetFilters"
-                        >Reset</Button
-                    >
+                    >Reset</Button>
                 </div>
             </form>
 
@@ -502,11 +414,9 @@ function isNextLink(label: string): boolean {
                 v-if="props.filters.status === 'idle'"
                 class="bg-muted/40 text-muted-foreground flex items-start gap-2 border-b px-5 py-3 text-sm"
             >
-                <Hourglass class="mt-0.5 size-4 shrink-0" />
-                <p>
-                    Produk yang masih punya stok tetapi tidak terjual dalam
-                    {{ idleDays }} hari terakhir. Modal tertahan di sini;
-                    pertimbangkan promo, bundling, atau retur ke pemasok.
+                <BanknoteX class="mt-0.5 size-4 shrink-0" />
+                <p class="text-muted-foreground">
+                    Produk yang tidak terjual dalam {{ idleDays }} hari terakhir.
                 </p>
             </div>
 
@@ -700,28 +610,6 @@ function isNextLink(label: string): boolean {
                                                     Riwayat mutasi
                                                 </Link>
                                             </DropdownMenuItem>
-                                            <DropdownMenuItem
-                                                class="cursor-pointer"
-                                                @select="
-                                                    openAdjust(
-                                                        row.product_option,
-                                                    )
-                                                "
-                                            >
-                                                <ClipboardCheck />
-                                                Stok opname
-                                            </DropdownMenuItem>
-                                            <DropdownMenuItem
-                                                class="cursor-pointer"
-                                                @select="
-                                                    openIssue(
-                                                        row.product_option,
-                                                    )
-                                                "
-                                            >
-                                                <PackageMinus />
-                                                Stok keluar
-                                            </DropdownMenuItem>
                                         </DropdownMenuContent>
                                     </DropdownMenu>
                                 </div>
@@ -800,14 +688,5 @@ function isNextLink(label: string): boolean {
                 </div>
             </div>
         </section>
-
-        <IssueStockModal
-            v-model:open="issueOpen"
-            :initial-product="issueProduct"
-        />
-        <AdjustStockModal
-            v-model:open="adjustOpen"
-            :initial-product="adjustProduct"
-        />
     </main>
 </template>

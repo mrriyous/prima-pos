@@ -12,9 +12,9 @@ use Illuminate\Support\Str;
 
 class AuthenticationRevocationService
 {
-    public function revokeMachine(PosMachine $machine, string $reason, ?User $actor = null): void
+    public function revokeMachine(PosMachine $machine, string $reason): void
     {
-        DB::transaction(function () use ($machine, $reason, $actor): void {
+        DB::transaction(function () use ($machine, $reason): void {
             $lockedMachine = PosMachine::withTrashed()->lockForUpdate()->findOrFail($machine->id);
             $shifts = CashierShift::query()
                 ->where('pos_machine_id', $lockedMachine->id)
@@ -23,7 +23,7 @@ class AuthenticationRevocationService
                 ->get();
 
             foreach ($shifts as $shift) {
-                $this->closeShift($shift, $reason, $actor);
+                $this->closeShift($shift, $reason);
             }
 
             CashierApiSession::query()
@@ -41,9 +41,9 @@ class AuthenticationRevocationService
         });
     }
 
-    public function revokeCashier(User $cashier, string $reason, ?User $actor = null): void
+    public function revokeCashier(User $cashier, string $reason): void
     {
-        DB::transaction(function () use ($cashier, $reason, $actor): void {
+        DB::transaction(function () use ($cashier, $reason): void {
             $lockedCashier = User::withTrashed()->lockForUpdate()->findOrFail($cashier->id);
             $shifts = CashierShift::query()
                 ->where('user_id', $lockedCashier->id)
@@ -52,7 +52,7 @@ class AuthenticationRevocationService
                 ->get();
 
             foreach ($shifts as $shift) {
-                $this->closeShift($shift, $reason, $actor);
+                $this->closeShift($shift, $reason);
             }
 
             CashierApiSession::query()
@@ -88,7 +88,7 @@ class AuthenticationRevocationService
         });
     }
 
-    private function closeShift(CashierShift $shift, string $reason, ?User $actor): void
+    private function closeShift(CashierShift $shift, string $reason): void
     {
         $expected = $shift->expected_balance;
         $shift->update([
@@ -100,16 +100,6 @@ class AuthenticationRevocationService
             'closing_notes' => $reason,
             'closed_at' => now(),
         ]);
-
-        $activity = activity()->performedOn($shift)->withProperties([
-            'expected_balance' => $expected,
-            'authentication_revoked' => true,
-            'reason' => $reason,
-        ]);
-        if ($actor instanceof User) {
-            $activity->causedBy($actor);
-        }
-        $activity->log('Shift ditutup otomatis');
     }
 
     /** @param list<int> $userIds */

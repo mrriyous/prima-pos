@@ -6,6 +6,7 @@ use App\Models\CashierShift;
 use App\Models\HeldTransaction;
 use App\Models\PosMachine;
 use App\Models\ProductUnit;
+use App\Models\SaleItem;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
@@ -57,11 +58,6 @@ class CashierHeldTransactionService
                 'held_at' => now(),
             ]);
 
-            activity()->performedOn($heldTransaction)->causedBy($user)->withProperties([
-                'item_count' => $heldTransaction->item_count,
-                'total' => $heldTransaction->total,
-            ])->log('Transaksi di-Hold');
-
             return $heldTransaction->load('heldBy');
         });
     }
@@ -99,7 +95,6 @@ class CashierHeldTransactionService
                 'recalled_by_user_id' => $user->id,
                 'recalled_at' => now(),
             ]);
-            activity()->performedOn($locked)->causedBy($user)->log('Transaksi di-Recall');
 
             return $locked->load('heldBy');
         });
@@ -151,11 +146,13 @@ class CashierHeldTransactionService
                     'unit_abbreviation' => $abbreviation,
                     'barcode' => filled($product['barcode'] ?? null) ? trim((string) $product['barcode']) : null,
                     'price' => (float) $product['price'],
+                    'wholesale_price' => (float) ($product['wholesale_price'] ?? $product['price']),
                     'stock' => (float) $product['stock'],
                     'updated_at' => filled($product['updated_at'] ?? null) ? trim((string) $product['updated_at']) : '',
                     'unit_conversion' => $conversion,
                 ],
                 'quantity' => (int) $item['quantity'],
+                'price_type' => $item['price_type'] ?? SaleItem::PRICE_RETAIL,
                 'discount_mode' => $item['discount_mode'],
                 'discount_value' => (float) $item['discount_value'],
                 'discount_reason' => filled($item['discount_reason'] ?? null) ? trim((string) $item['discount_reason']) : '',
@@ -212,7 +209,10 @@ class CashierHeldTransactionService
         $subtotal = 0.0;
         $itemDiscount = 0.0;
         foreach ($items as $item) {
-            $gross = (float) $item['product']['price'] * (int) $item['quantity'];
+            $unitPrice = $item['price_type'] === SaleItem::PRICE_WHOLESALE
+                ? $item['product']['wholesale_price']
+                : $item['product']['price'];
+            $gross = (float) $unitPrice * (int) $item['quantity'];
             $value = (float) $item['discount_value'];
             $discount = $item['discount_mode'] === 'percent'
                 ? $gross * min(100, max(0, $value)) / 100

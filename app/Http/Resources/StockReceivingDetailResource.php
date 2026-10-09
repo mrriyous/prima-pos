@@ -26,6 +26,7 @@ class StockReceivingDetailResource extends JsonResource
             'branch' => $this->location->name,
             'reason' => $this->reason,
             'reason_label' => $this->reason_label,
+            'supplier_name' => $this->supplier_name,
             'notes' => $this->notes,
             'status' => $this->status,
             'status_label' => $this->status_label,

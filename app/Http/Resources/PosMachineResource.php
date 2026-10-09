@@ -23,6 +23,8 @@ class PosMachineResource extends JsonResource
             'access_summary' => $this->access_summary,
             'has_open_shift' => $this->openShift !== null,
             'open_shift_operator' => $this->openShift?->cashier?->name,
+            'has_supervisor_pin' => $this->has_supervisor_pin,
+            'supervisor_pin_changed_label' => $this->formatLocalTime('supervisor_pin_changed_at', 'd M Y, H:i'),
             'has_device_token' => $this->has_device_token,
             'device_token_label' => $this->device_token_label,
             'device_connection_label' => $this->device_connection_label,

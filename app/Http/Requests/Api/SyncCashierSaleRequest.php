@@ -4,6 +4,7 @@ namespace App\Http\Requests\Api;
 
 use App\Models\CashierShift;
 use App\Models\PosMachine;
+use App\Models\SaleItem;
 use App\Models\User;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -92,6 +93,7 @@ class SyncCashierSaleRequest extends FormRequest
             'items.*.unit' => ['required_with:snapshot_version', 'string', 'max:50'],
             'items.*.barcode' => ['nullable', 'string', 'max:100'],
             'items.*.unit_price' => ['required_with:snapshot_version', 'numeric', 'min:0'],
+            'items.*.price_type' => ['nullable', Rule::in(SaleItem::PRICE_TYPES)],
             'items.*.quantity' => ['required', 'integer', 'min:1', 'max:999'],
             'items.*.unit_conversion' => ['required_with:snapshot_version', 'nullable', 'numeric', 'gt:0'],
             'items.*.quantity_in_base_unit' => ['required_with:snapshot_version', 'nullable', 'numeric', 'gt:0'],
@@ -178,7 +180,7 @@ class SyncCashierSaleRequest extends FormRequest
      * Cart lines in the shape SaleCheckoutService expects, for receipts queued
      * by app versions predating the immutable offline snapshot contract.
      *
-     * @return array<int, array{product_id: int, product_unit_id: int, barcode: string|null, expected_unit_price: float|null, quantity: int, discount: float|int, discount_percentage: float|null, discount_reason: string|null}>
+     * @return array<int, array{product_id: int, product_unit_id: int, barcode: string|null, expected_unit_price: float|null, quantity: int, discount: float|int, discount_percentage: float|null, discount_reason: string|null, price_type?: string}>
      */
     public function checkoutItems(): array
     {
@@ -194,6 +196,7 @@ class SyncCashierSaleRequest extends FormRequest
                 'discount' => $isPercent ? 0 : $item['discount_value'],
                 'discount_percentage' => $isPercent ? $item['discount_value'] : null,
                 'discount_reason' => $item['discount_reason'],
+                ...(isset($item['price_type']) ? ['price_type' => $item['price_type']] : []),
             ];
         })->all();
     }
@@ -208,7 +211,7 @@ class SyncCashierSaleRequest extends FormRequest
      *   receipt_text: string|null,
      *   local_date: string|null,
      *   local_time: string|null,
-     *   items: list<array{product_id: int, product_unit_id: int, product_name: string|null, sku: string|null, unit: string|null, barcode: string|null, unit_price: float|null, quantity: int, unit_conversion: float|null, quantity_in_base_unit: float|null, gross_subtotal: float|null, discount_mode: string, discount_value: float, discount_amount: float|null, discount_reason: string|null, receipt_discount_amount: float|null, total_discount_amount: float|null, net_subtotal: float|null}>,
+     *   items: list<array{product_id: int, product_unit_id: int, product_name: string|null, sku: string|null, unit: string|null, barcode: string|null, unit_price: float|null, quantity: int, unit_conversion: float|null, quantity_in_base_unit: float|null, gross_subtotal: float|null, discount_mode: string, discount_value: float, discount_amount: float|null, discount_reason: string|null, receipt_discount_amount: float|null, total_discount_amount: float|null, net_subtotal: float|null, price_type?: string}>,
      *   discount: array{mode: string, value: float, reason: string|null},
      *   payments: list<array{method: string, name: string|null, affects_cash_drawer: bool|null, reference: string|null, fields: array<string, string>, field_snapshot: array<int, mixed>|null, amount: float|null, amount_received: float, change: float|null}>,
      *   snapshot: array{subtotal: float, item_discount: float, receipt_discount: float, total: float}|null
@@ -238,6 +241,8 @@ class SyncCashierSaleRequest extends FormRequest
                 'receipt_discount_amount' => isset($item['receipt_discount_amount']) ? (float) $item['receipt_discount_amount'] : null,
                 'total_discount_amount' => isset($item['total_discount_amount']) ? (float) $item['total_discount_amount'] : null,
                 'net_subtotal' => isset($item['net_subtotal']) ? (float) $item['net_subtotal'] : null,
+                // Only when sent, so receipts queued before price types keep their sync fingerprint.
+                ...(isset($item['price_type']) ? ['price_type' => (string) $item['price_type']] : []),
             ];
         }
         $discount = (array) $validated['discount'];

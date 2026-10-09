@@ -54,7 +54,7 @@ class ReceiptTemplateTest extends TestCase
             ->assertSessionHasNoErrors();
 
         $this->assertSame($template, BusinessSetting::current()->receipt_template);
-        $this->assertDatabaseHas('activity_log', ['description' => 'Pengaturan struk diperbarui']);
+        $this->assertDatabaseHas('activity_log', ['subject_type' => BusinessSetting::class, 'event' => 'updated', 'causer_id' => $admin->id]);
     }
 
     public function test_unknown_variables_and_too_many_lines_are_rejected(): void

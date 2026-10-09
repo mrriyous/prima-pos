@@ -27,6 +27,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
  * @property bool $is_active
  * @property Collection<int, ProductBarcode> $barcodes
  * @property Collection<int, ProductPrice> $prices
+ * @property Collection<int, ProductPrice> $resolvablePrices
  * @property-read string $conversion_label
  * @property-read string $option_label
  * @property-read string $price_label
@@ -57,7 +58,23 @@ class ProductUnit extends Model
     /** @return HasMany<ProductPrice, $this> */
     public function prices(): HasMany
     {
-        return $this->hasMany(ProductPrice::class)->withTrashed();
+        return $this->hasMany(ProductPrice::class);
+    }
+
+    /**
+     * Active prices that can resolve now or become effective later.
+     * Ended, inactive, and soft-deleted rows remain stored as history but are
+     * not loaded by normal catalog and cashier flows.
+     *
+     * @return HasMany<ProductPrice, $this>
+     */
+    public function resolvablePrices(): HasMany
+    {
+        return $this->hasMany(ProductPrice::class)
+            ->where('is_active', true)
+            ->where(fn (Builder $period) => $period
+                ->whereNull('ends_at')
+                ->orWhere('ends_at', '>', now()));
     }
 
     /** @param  Builder<static>  $query */
@@ -83,7 +100,7 @@ class ProductUnit extends Model
     }
 
     /**
-     * Active units of active products that have an active retail price.
+     * Active units of active products that have an active price.
      *
      * @param  Builder<static>  $query
      */
@@ -95,7 +112,6 @@ class ProductUnit extends Model
         $query->available()
             ->whereHas('prices', fn (Builder $prices) => $prices
                 ->whereNull('product_prices.deleted_at')
-                ->where('price_type', 'retail')
                 ->where('is_active', true)
                 ->where(fn (Builder $period) => $period->whereNull('starts_at')->orWhere('starts_at', '<=', $now))
                 ->where(fn (Builder $period) => $period->whereNull('ends_at')->orWhere('ends_at', '>', $now))
@@ -115,7 +131,7 @@ class ProductUnit extends Model
             ->with([
                 'product.inventoryBalances' => fn ($balances) => $balances->where('inventory_location_id', $inventoryLocationId),
                 'barcodes',
-                'prices',
+                'resolvablePrices',
             ]);
     }
 
@@ -195,8 +211,8 @@ class ProductUnit extends Model
     {
         $query->ordered()->with([
             'product',
-            'prices.location',
-            'prices.creator',
+            'resolvablePrices.location',
+            'resolvablePrices.creator',
             'barcodes' => fn ($barcodes) => $barcodes->ordered()->with('unit'),
         ]);
     }

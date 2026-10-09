@@ -30,7 +30,6 @@ class LocationService
                 'is_default' => false,
                 'is_active' => true,
             ]);
-            activity()->performedOn($location)->causedBy($actor)->log('Lokasi dibuat');
 
             return $location;
         });
@@ -39,7 +38,7 @@ class LocationService
     /** @param array{name: string, code: string, address?: string|null, phone?: string|null, timezone?: string|null} $data */
     public function update(User $actor, Location $location, array $data): Location
     {
-        return DB::transaction(function () use ($actor, $location, $data): Location {
+        return DB::transaction(function () use ($location, $data): Location {
             $locked = Location::query()->lockForUpdate()->findOrFail($location->id);
             if (array_key_exists('is_active', $data) && ! filter_var($data['is_active'], FILTER_VALIDATE_BOOLEAN)) {
                 $hasAnotherActiveLocation = Location::query()
@@ -62,7 +61,6 @@ class LocationService
                 'name' => $locked->name,
                 'code' => $locked->code,
             ]);
-            activity()->performedOn($locked)->causedBy($actor)->log('Lokasi diperbarui');
 
             return $locked;
         });
@@ -70,7 +68,7 @@ class LocationService
 
     public function delete(User $actor, Location $location): void
     {
-        DB::transaction(function () use ($actor, $location): void {
+        DB::transaction(function () use ($location): void {
             $locked = Location::query()->lockForUpdate()->findOrFail($location->id);
             if ($locked->posMachines()->exists() || $locked->users()->where('is_active', true)->exists()) {
                 throw ValidationException::withMessages([
@@ -78,7 +76,6 @@ class LocationService
                 ]);
             }
             InventoryLocation::query()->where('location_id', $locked->id)->update(['is_active' => false]);
-            activity()->performedOn($locked)->causedBy($actor)->log('Lokasi dihapus');
             $locked->delete();
         });
     }

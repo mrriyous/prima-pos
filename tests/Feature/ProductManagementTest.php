@@ -193,7 +193,7 @@ class ProductManagementTest extends TestCase
             ...$this->payload(),
             'name' => 'Air Mineral',
             'sku' => 'AIR-001',
-            'price' => 3000,
+            'price' => 3000, 'price_wholesale' => 3000,
             'barcode' => '8991001001',
         ])->assertSessionHasNoErrors();
 
@@ -272,13 +272,41 @@ class ProductManagementTest extends TestCase
         $this->assertSame($rows, $this->catalogRowCounts());
     }
 
+    public function test_product_sku_is_normalized_to_uppercase_on_the_server(): void
+    {
+        $user = User::factory()->manager()->create();
+
+        $this->actingAs($user)->post(route('products.store'), [
+            ...$this->payload(),
+            'sku' => ' kopi-001 ',
+        ])->assertSessionHasNoErrors();
+
+        $this->assertDatabaseHas('products', ['sku' => 'KOPI-001']);
+    }
+
+    public function test_product_minimum_stock_preserves_four_decimal_places(): void
+    {
+        $user = User::factory()->manager()->create();
+
+        $this->actingAs($user)->post(route('products.store'), [
+            ...$this->payload(),
+            'minimum_stock' => 1.2345,
+        ])->assertSessionHasNoErrors();
+
+        $product = Product::query()->where('sku', 'KOPI-001')->firstOrFail();
+        $this->assertSame(1.2345, (float) $product->minimum_stock);
+
+        $this->actingAs($user)->get(route('products.edit', $product))
+            ->assertInertia(fn (Assert $page) => $page->where('product.minimum_stock', 1.2345));
+    }
+
     public function test_unit_can_be_added_and_take_over_a_default_role(): void
     {
         $user = User::factory()->manager()->create();
         $product = $this->createKopi($user);
 
         $this->actingAs($user)->post(route('products.units.store', $product), [
-            'name' => 'Renceng', 'abbreviation' => 'rcg', 'conversion_quantity' => 6, 'price' => 28000,
+            'name' => 'Renceng', 'abbreviation' => 'rcg', 'conversion_quantity' => 6, 'price' => 28000, 'price_wholesale' => 28000,
             'is_default_sale_unit' => true,
         ])->assertSessionHasNoErrors()->assertRedirect(route('products.edit', [$product, 'tab' => 'units']));
 
@@ -301,7 +329,7 @@ class ProductManagementTest extends TestCase
         $product = $this->createKopi($user);
 
         $this->actingAs($user)->post(route('products.units.store', $product), [
-            'name' => 'dus', 'abbreviation' => 'DUS', 'conversion_quantity' => 24, 'price' => 100000,
+            'name' => 'dus', 'abbreviation' => 'DUS', 'conversion_quantity' => 24, 'price' => 100000, 'price_wholesale' => 100000,
         ])->assertSessionHasErrors(['name', 'abbreviation']);
 
         $this->assertSame(2, $product->units()->count());
@@ -313,7 +341,7 @@ class ProductManagementTest extends TestCase
         $product = $this->createKopi($user);
 
         $this->actingAs($user)->post(route('products.units.store', $product), [
-            'name' => 'Renceng', 'abbreviation' => 'rcg', 'conversion_quantity' => 6, 'price' => 28000,
+            'name' => 'Renceng', 'abbreviation' => 'rcg', 'conversion_quantity' => 6, 'price' => 28000, 'price_wholesale' => 28000,
             'barcode' => ' 8990000000029 ',
         ])->assertSessionHasNoErrors();
 
@@ -324,13 +352,13 @@ class ProductManagementTest extends TestCase
         $this->assertSame($product->business_id, $barcode->business_id);
 
         $this->actingAs($user)->post(route('products.units.store', $product), [
-            'name' => 'Pak', 'abbreviation' => 'pak', 'conversion_quantity' => 12, 'price' => 55000,
+            'name' => 'Pak', 'abbreviation' => 'pak', 'conversion_quantity' => 12, 'price' => 55000, 'price_wholesale' => 55000,
             'barcode' => '8990000000005',
         ])->assertSessionHasErrors('barcode');
         $this->assertSame(3, $product->units()->count());
 
         $this->actingAs($user)->put(route('products.units.update', [$product, $renceng]), [
-            'name' => 'Renceng', 'abbreviation' => 'rcg', 'conversion_quantity' => 6, 'price' => 28000,
+            'name' => 'Renceng', 'abbreviation' => 'rcg', 'conversion_quantity' => 6, 'price' => 28000, 'price_wholesale' => 28000,
             'barcode' => '8990000000036',
         ])->assertSessionHasErrors('barcode');
         $this->assertSame(1, $renceng->barcodes()->count());
@@ -343,9 +371,9 @@ class ProductManagementTest extends TestCase
         $base = $product->units()->where('is_base_unit', true)->firstOrFail();
         $unit = ['name' => 'Pcs', 'abbreviation' => 'pcs'];
 
-        $this->actingAs($user)->put(route('products.units.update', [$product, $base]), [...$unit, 'price' => 6000])
+        $this->actingAs($user)->put(route('products.units.update', [$product, $base]), [...$unit, 'price' => 6000, 'price_wholesale' => 6000])
             ->assertSessionHasNoErrors();
-        $this->actingAs($user)->put(route('products.units.update', [$product, $base]), [...$unit, 'price' => 6000])
+        $this->actingAs($user)->put(route('products.units.update', [$product, $base]), [...$unit, 'price' => 6000, 'price_wholesale' => 6000])
             ->assertSessionHasNoErrors();
 
         $prices = ProductPrice::query()->where('product_unit_id', $base->id)->orderBy('id')->get();
@@ -363,7 +391,7 @@ class ProductManagementTest extends TestCase
         $base = $product->units()->where('is_base_unit', true)->firstOrFail();
 
         $this->actingAs($user)->put(route('products.units.update', [$product, $base]), [
-            'name' => 'Piece', 'abbreviation' => 'PC', 'conversion_quantity' => 5, 'price' => 5000,
+            'name' => 'Piece', 'abbreviation' => 'PC', 'conversion_quantity' => 5, 'price' => 5000, 'price_wholesale' => 5000,
         ])->assertSessionHasNoErrors();
 
         $this->assertSame('PC', $product->fresh()->unit);
@@ -382,12 +410,12 @@ class ProductManagementTest extends TestCase
         ]);
 
         $this->actingAs($user)->put(route('products.units.update', [$product, $carton]), [
-            'name' => 'Dus', 'abbreviation' => 'dus', 'conversion_quantity' => 24, 'price' => 54000,
+            'name' => 'Dus', 'abbreviation' => 'dus', 'conversion_quantity' => 24, 'price' => 54000, 'price_wholesale' => 54000,
         ])->assertSessionHasErrors('conversion_quantity');
         $this->assertSame(12.0, (float) $carton->fresh()->conversion_quantity);
 
         $this->actingAs($user)->put(route('products.units.update', [$product, $carton]), [
-            'name' => 'Karton', 'abbreviation' => 'ktn', 'conversion_quantity' => 12, 'price' => 55000,
+            'name' => 'Karton', 'abbreviation' => 'ktn', 'conversion_quantity' => 12, 'price' => 55000, 'price_wholesale' => 55000,
         ])->assertSessionHasNoErrors();
         $this->assertSame('Karton', $carton->fresh()->name);
 
@@ -408,7 +436,7 @@ class ProductManagementTest extends TestCase
         $this->actingAs($user)->delete(route('products.units.destroy', [$product, $carton]))->assertSessionHasErrors('unit');
 
         $this->actingAs($user)->put(route('products.units.update', [$product, $base]), [
-            'name' => 'Pcs', 'abbreviation' => 'pcs', 'price' => 5000, 'is_default_purchase_unit' => true,
+            'name' => 'Pcs', 'abbreviation' => 'pcs', 'price' => 5000, 'price_wholesale' => 5000, 'is_default_purchase_unit' => true,
         ])->assertSessionHasNoErrors();
         $this->actingAs($user)->delete(route('products.units.destroy', [$product, $carton]))->assertSessionHasNoErrors();
 
@@ -572,7 +600,7 @@ class ProductManagementTest extends TestCase
         $cashier = User::factory()->create();
 
         $this->actingAs($cashier)->post(route('products.units.store', $product), [
-            'name' => 'Pak', 'abbreviation' => 'pak', 'conversion_quantity' => 5, 'price' => 1,
+            'name' => 'Pak', 'abbreviation' => 'pak', 'conversion_quantity' => 5, 'price' => 1, 'price_wholesale' => 1,
         ])->assertForbidden();
         $this->actingAs($cashier)->post(route('products.barcodes.store', $product), [
             'barcode' => '123', 'product_unit_id' => $product->units()->value('id'),
@@ -582,13 +610,14 @@ class ProductManagementTest extends TestCase
     public function test_product_index_shows_catalog_fields_without_stock_or_cost(): void
     {
         $user = User::factory()->manager()->create();
-        $this->actingAs($user)->post(route('products.store'), [...$this->payload(), 'unit_name' => 'Pcs']);
+        $this->actingAs($user)->post(route('products.store'), [...$this->payload(), 'unit_name' => 'Pcs', 'price_wholesale' => 4500]);
 
         $this->actingAs($user)->get(route('products.index'))
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->where('products.data.0.sku', 'KOPI-001')
                 ->where('products.data.0.sale_price_label', 'Rp 5.000 / Pcs')
+                ->where('products.data.0.wholesale_price_label', 'Rp 4.500 / Pcs')
                 ->where('products.data.0.category_display', 'Tanpa kategori')
                 ->missing('products.data.0.stock_label')
                 ->missing('products.data.0.average_cost_formatted')
@@ -692,7 +721,7 @@ class ProductManagementTest extends TestCase
                 ...$this->payload(),
                 'name' => "Produk {$code}",
                 'sku' => "PRD-{$code}",
-                'price' => 1000,
+                'price' => 1000, 'price_wholesale' => 1000,
                 'barcode' => "8997000000{$code}",
             ])->assertSessionHasNoErrors();
         }
@@ -706,7 +735,7 @@ class ProductManagementTest extends TestCase
         $this->actingAs($user)->post(route('products.store'), $this->payload())->assertSessionHasNoErrors();
         $product = Product::query()->where('sku', 'KOPI-001')->firstOrFail();
         $this->actingAs($user)->post(route('products.units.store', $product), [
-            'name' => 'Dus', 'abbreviation' => 'dus', 'conversion_quantity' => 12, 'price' => 54000,
+            'name' => 'Dus', 'abbreviation' => 'dus', 'conversion_quantity' => 12, 'price' => 54000, 'price_wholesale' => 54000,
             'is_default_purchase_unit' => true,
         ])->assertSessionHasNoErrors();
         $this->actingAs($user)->post(route('products.barcodes.store', $product), [
@@ -727,7 +756,7 @@ class ProductManagementTest extends TestCase
     {
         return [
             ...$this->productInfo(),
-            'unit_name' => 'Pcs', 'unit_abbreviation' => 'pcs', 'price' => 5000, 'barcode' => '8990000000005',
+            'unit_name' => 'Pcs', 'unit_abbreviation' => 'pcs', 'price' => 5000, 'price_wholesale' => 5000, 'barcode' => '8990000000005',
         ];
     }
 

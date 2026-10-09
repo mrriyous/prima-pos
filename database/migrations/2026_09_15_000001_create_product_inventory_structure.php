@@ -20,7 +20,7 @@ return new class extends Migration
             $table->boolean('is_default_purchase_unit')->default(false);
             $table->boolean('is_active')->default(true);
             $table->timestamps();
-            $table->softDeletes();
+            $table->softDeletes()->index();
         });
         Schema::create('product_barcodes', function (Blueprint $table): void {
             $table->id();
@@ -32,7 +32,7 @@ return new class extends Migration
             $table->boolean('is_primary')->default(false);
             $table->boolean('is_active')->default(true);
             $table->timestamps();
-            $table->softDeletes();
+            $table->softDeletes()->index();
         });
         Schema::create('product_prices', function (Blueprint $table): void {
             $table->id();
@@ -43,7 +43,7 @@ return new class extends Migration
             $table->timestamp('ends_at')->nullable();
             $table->boolean('is_active')->default(true);
             $table->timestamps();
-            $table->softDeletes();
+            $table->softDeletes()->index();
         });
         Schema::create('inventory_locations', function (Blueprint $table): void {
             $table->id();
@@ -54,7 +54,7 @@ return new class extends Migration
             $table->boolean('is_default')->default(false);
             $table->boolean('is_active')->default(true);
             $table->timestamps();
-            $table->softDeletes();
+            $table->softDeletes()->index();
         });
         Schema::create('inventory_balances', function (Blueprint $table): void {
             $table->id();
@@ -77,7 +77,7 @@ return new class extends Migration
             $table->timestamp('occurred_at')->index();
             $table->text('notes')->nullable();
             $table->timestamps();
-            $table->softDeletes();
+            $table->softDeletes()->index();
         });
         Schema::create('inventory_transaction_lines', function (Blueprint $table): void {
             $table->id();

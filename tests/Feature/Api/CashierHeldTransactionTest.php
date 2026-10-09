@@ -64,6 +64,30 @@ class CashierHeldTransactionTest extends TestCase
         ]);
     }
 
+    public function test_grosir_line_is_held_at_its_wholesale_price_and_recalled_as_grosir(): void
+    {
+        [$machine, $token] = $this->configuredMachine();
+        $this->cashier($machine, 'Kasir01');
+        $headers = $this->cashierHeaders($machine, $token);
+        $this->withHeaders($headers)->postJson('/api/cashier/shifts/open', ['opening_balance' => 100000])->assertOk();
+        $product = $this->product();
+        $payload = $this->payload($product, $product->units()->firstOrFail()->id);
+        $payload['items'][0]['product']['wholesale_price'] = 9000;
+        $payload['items'][0]['price_type'] = 'wholesale';
+
+        $this->withHeaders($headers)
+            ->postJson('/api/cashier/held-transactions', $payload)
+            ->assertCreated()
+            ->assertJsonPath('held_transaction.total', 15300);
+
+        $held = HeldTransaction::query()->firstOrFail();
+        $this->withHeaders($headers)
+            ->postJson('/api/cashier/held-transactions/'.$held->id.'/recall')
+            ->assertOk()
+            ->assertJsonPath('held_transaction.cart_state.items.0.price_type', 'wholesale')
+            ->assertJsonPath('held_transaction.cart_state.items.0.product.wholesale_price', 9000);
+    }
+
     public function test_repeating_the_same_client_hold_id_does_not_create_another_row(): void
     {
         [$machine, $token] = $this->configuredMachine();

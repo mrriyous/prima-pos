@@ -7,6 +7,7 @@ use App\Models\PaymentMethod;
 use App\Models\Product;
 use App\Models\ProductUnit;
 use App\Models\Sale;
+use App\Models\SaleItem;
 use App\Models\User;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Carbon;
@@ -92,6 +93,7 @@ class OfflineSaleSyncService
                     'unit_name' => $item['unit'],
                     'unit_conversion' => $item['unit_conversion'],
                     'unit_price' => $item['unit_price'],
+                    'price_type' => $item['price_type'] ?? SaleItem::PRICE_RETAIL,
                     'quantity' => $item['quantity'],
                     'quantity_in_base_unit' => $item['quantity_in_base_unit'],
                     'subtotal' => $item['gross_subtotal'],
@@ -121,21 +123,6 @@ class OfflineSaleSyncService
                         'difference' => (float) $shift->closing_counted_balance - $expected,
                     ]);
                 }
-
-                activity()->performedOn($sale)->causedBy($user)->withProperties([
-                    'invoice_number' => $sale->invoice_number,
-                    'payments' => array_map(fn (array $row): array => [
-                        'method' => $row['method_code'],
-                        'amount' => $row['amount'],
-                        'reference' => $row['reference'],
-                    ], $paymentRows),
-                    'discount' => $sale->discount,
-                    'item_discount' => $sale->item_discount_amount,
-                    'receipt_discount' => $sale->receipt_discount_amount,
-                    'discount_reason' => $sale->discount_reason,
-                    'total' => $sale->total,
-                    'source' => 'offline_pos_snapshot',
-                ])->log('Penjualan disinkronkan');
 
                 return $this->loadReceiptRelations($sale);
             });

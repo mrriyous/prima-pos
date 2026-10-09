@@ -85,7 +85,7 @@ class StoreOperationTest extends TestCase
             'closing_counted_balance' => 570000,
             'difference' => -5000,
         ]);
-        $this->assertDatabaseHas('activity_log', ['description' => 'Shift ditutup']);
+        $this->assertDatabaseHas('activity_log', ['subject_type' => CashierShift::class, 'event' => 'updated']);
     }
 
     public function test_closing_a_shift_with_a_difference_requires_a_reason(): void

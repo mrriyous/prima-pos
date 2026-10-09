@@ -14,7 +14,7 @@ use Illuminate\Validation\ValidationException;
 
 /**
  * @phpstan-type MachineData array{
- *     name: string, code: string, location_id: int|null, assigned_users_only: bool, user_ids: list<int>
+ *     name: string, code: string, supervisor_pin: string|null, location_id: int|null, assigned_users_only: bool, user_ids: list<int>
  * }
  */
 class PosMachineService
@@ -37,14 +37,9 @@ class PosMachineService
                 'code' => $data['code'],
                 'is_active' => true,
                 'assigned_users_only' => $data['assigned_users_only'],
+                ...$this->supervisorPinAttributes($data['supervisor_pin']),
             ]);
             $machine->users()->sync($userIds);
-
-            activity()->performedOn($machine)->causedBy($actor)->withProperties([
-                'code' => $machine->code,
-                'assigned_users_only' => $machine->assigned_users_only,
-                'user_ids' => $userIds,
-            ])->log('Mesin POS dibuat');
 
             return $machine;
         });
@@ -53,7 +48,7 @@ class PosMachineService
     /** @param MachineData $data */
     public function update(User $actor, PosMachine $machine, array $data): PosMachine
     {
-        return DB::transaction(function () use ($actor, $machine, $data): PosMachine {
+        return DB::transaction(function () use ($machine, $data): PosMachine {
             $lockedMachine = PosMachine::query()->lockForUpdate()->findOrFail($machine->id);
 
             $locationId = $data['location_id'] ?? $lockedMachine->location_id;
@@ -66,16 +61,10 @@ class PosMachineService
                 'location_id' => $locationId,
                 'is_active' => true,
                 'assigned_users_only' => $data['assigned_users_only'],
+                ...$this->supervisorPinAttributes($data['supervisor_pin']),
             ]);
             $lockedMachine->users()->sync($userIds);
             app(AuthenticationRevocationService::class)->revokeMachineAccess($lockedMachine, $revokedUserIds);
-
-            activity()->performedOn($lockedMachine)->causedBy($actor)->withProperties([
-                'code' => $lockedMachine->code,
-                'assigned_users_only' => $lockedMachine->assigned_users_only,
-                'user_ids' => $userIds,
-                'revoked_user_ids' => $revokedUserIds,
-            ])->log('Mesin POS diperbarui');
 
             return $lockedMachine;
         });
@@ -83,15 +72,13 @@ class PosMachineService
 
     public function delete(User $actor, PosMachine $machine): void
     {
-        DB::transaction(function () use ($actor, $machine): void {
+        DB::transaction(function () use ($machine): void {
             $lockedMachine = PosMachine::query()->lockForUpdate()->findOrFail($machine->id);
             app(AuthenticationRevocationService::class)->revokeMachine(
                 $lockedMachine,
                 'Mesin POS dihapus oleh admin.',
-                $actor,
             );
 
-            activity()->performedOn($lockedMachine)->causedBy($actor)->log('Mesin POS dihapus');
             $lockedMachine->delete();
         });
     }
@@ -126,6 +113,27 @@ class PosMachineService
     public function hasAvailableSeat(): bool
     {
         return $this->activeCount() < $this->maxActiveMachines();
+    }
+
+    /**
+     * A blank PIN keeps the current one. A fresh salt per change means an old
+     * verifier cached on a tablet can never match the new PIN by accident.
+     *
+     * @return array<string, mixed>
+     */
+    private function supervisorPinAttributes(?string $pin): array
+    {
+        if ($pin === null) {
+            return [];
+        }
+
+        $salt = bin2hex(random_bytes(16));
+
+        return [
+            'supervisor_pin_hash' => hash_hmac('sha256', $pin, $salt),
+            'supervisor_pin_salt' => $salt,
+            'supervisor_pin_changed_at' => now(),
+        ];
     }
 
     /**

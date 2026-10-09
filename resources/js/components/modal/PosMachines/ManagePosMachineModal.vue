@@ -7,10 +7,12 @@ import {
     MapPin,
     Monitor,
     Settings,
+    ShieldCheck,
     Trash2,
     Unplug,
     Users,
 } from '@lucide/vue';
+import { REGEXP_ONLY_DIGITS } from 'vue-input-otp';
 import { computed, ref, watch } from 'vue';
 import { toast } from 'vue-sonner';
 import CustomSelect from '@/components/form/CustomSelect.vue';
@@ -26,6 +28,11 @@ import {
     DialogTitle,
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
+import {
+    InputOTP,
+    InputOTPGroup,
+    InputOTPSlot,
+} from '@/components/ui/input-otp';
 import { Label } from '@/components/ui/label';
 import { confirmDialog } from '@/composables/useConfirmDialog';
 import { errorMessage, http } from '@/services/api';
@@ -38,6 +45,8 @@ export type PosMachineFormValue = {
     assigned_users_only: boolean;
     user_ids: number[];
     has_open_shift: boolean;
+    has_supervisor_pin: boolean;
+    supervisor_pin_changed_label: string | null;
     has_device_token: boolean;
     device_token_label: string;
     device_connection_label: string | null;
@@ -85,7 +94,7 @@ const allTabs = [
 type TabId = PosMachineModalTab;
 
 const tabFields: Partial<Record<TabId, string[]>> = {
-    details: ['name', 'code'],
+    details: ['name', 'code', 'supervisor_pin'],
     access: ['location_id', 'assigned_users_only', 'user_ids'],
 };
 
@@ -114,6 +123,7 @@ const form = useForm({
     location_id: '',
     name: '',
     code: '',
+    supervisor_pin: '',
     assigned_users_only: false,
     user_ids: [] as number[],
 });
@@ -123,6 +133,20 @@ const dialogOpen = computed({
     set: (value: boolean) => emit('update:open', value),
 });
 const isEditing = computed(() => props.machine !== null);
+const pinRequired = computed(() => !props.machine?.has_supervisor_pin);
+const pinHint = computed(() => {
+    const machine = props.machine;
+    if (!machine) {
+        return 'Dipakai untuk membuka Menu Inventory di aplikasi kasir.';
+    }
+    if (!machine.has_supervisor_pin) {
+        return 'Mesin ini belum punya PIN. Menu Inventory di aplikasi kasir terkunci sampai PIN diatur.';
+    }
+    const changed = machine.supervisor_pin_changed_label;
+    return changed
+        ? `Kosongkan jika tidak diganti. Terakhir diubah ${changed}.`
+        : 'Kosongkan jika tidak diganti.';
+});
 const tabs = computed(() =>
     allTabs.filter((tab) => tab.id !== 'settings' || isEditing.value),
 );
@@ -435,6 +459,58 @@ function submit(): void {
                                             :message="form.errors.code"
                                         />
                                     </div>
+                                </div>
+                            </section>
+
+                            <section class="space-y-5">
+                                <h2
+                                    class="flex items-center gap-2 text-xl font-semibold"
+                                >
+                                    <span
+                                        class="bg-primary/10 text-primary flex size-8 items-center justify-center rounded-lg"
+                                    >
+                                        <ShieldCheck class="size-4" />
+                                    </span>
+                                    PIN Supervisor
+                                </h2>
+                                <div class="app-form-field">
+                                    <Label
+                                        for="machine-supervisor-pin"
+                                        :required="pinRequired"
+                                        >{{
+                                            pinRequired
+                                                ? 'PIN Supervisor'
+                                                : 'PIN Supervisor baru'
+                                        }}</Label
+                                    >
+                                    <InputOTP
+                                        id="machine-supervisor-pin"
+                                        v-model="form.supervisor_pin"
+                                        :maxlength="6"
+                                        :pattern="REGEXP_ONLY_DIGITS"
+                                        inputmode="numeric"
+                                        autocomplete="off"
+                                    >
+                                        <InputOTPGroup>
+                                            <InputOTPSlot
+                                                v-for="index in 6"
+                                                :key="index"
+                                                :index="index - 1"
+                                                class="size-11 text-base"
+                                                :aria-invalid="
+                                                    !!form.errors.supervisor_pin
+                                                "
+                                            />
+                                        </InputOTPGroup>
+                                    </InputOTP>
+                                    <p
+                                        class="text-muted-foreground text-xs leading-5"
+                                    >
+                                        {{ pinHint }}
+                                    </p>
+                                    <InputError
+                                        :message="form.errors.supervisor_pin"
+                                    />
                                 </div>
                             </section>
                         </div>

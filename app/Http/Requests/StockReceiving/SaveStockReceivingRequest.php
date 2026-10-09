@@ -21,6 +21,7 @@ class SaveStockReceivingRequest extends FormRequest
         return [
             'received_at' => ['required', 'date_format:Y-m-d'],
             'reason' => ['required', 'string', Rule::in(StockReceiving::reasons())],
+            'supplier_name' => ['nullable', 'string', 'max:150'],
             'notes' => ['nullable', 'string', 'max:2000'],
             'items' => ['required', 'array', 'min:1'],
             'items.*.product_id' => ['required', 'integer'],
@@ -68,6 +69,7 @@ class SaveStockReceivingRequest extends FormRequest
         return [
             'received_at' => Timezone::localDayToUtcRange((string) $this->validated('received_at'))[0]->toDateTimeString(),
             'reason' => (string) $this->validated('reason'),
+            'supplier_name' => $this->validated('supplier_name'),
             'notes' => $this->validated('notes'),
             'items' => $items,
         ];

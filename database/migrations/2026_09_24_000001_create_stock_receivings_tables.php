@@ -20,7 +20,7 @@ return new class extends Migration
             $table->unsignedBigInteger('completed_by')->nullable();
             $table->unsignedBigInteger('created_by');
             $table->timestamps();
-            $table->softDeletes();
+            $table->softDeletes()->index();
         });
 
         Schema::create('stock_receiving_items', function (Blueprint $table) {
@@ -35,7 +35,7 @@ return new class extends Migration
             $table->decimal('unit_cost', 16, 4)->nullable();
             $table->text('notes')->nullable();
             $table->timestamps();
-            $table->softDeletes();
+            $table->softDeletes()->index();
         });
     }
 

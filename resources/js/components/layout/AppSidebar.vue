@@ -1,33 +1,44 @@
 <script setup lang="ts">
-import { Link, usePage } from "@inertiajs/vue3";
+import { Link, usePage } from '@inertiajs/vue3';
 import {
     ArrowLeftRight,
     Banknote,
     BarChart3,
     CalendarClock,
+    ChartColumn,
     ClipboardCheck,
     FolderTree,
+    Grid2x2,
+    Grid2x2Check,
     LayoutDashboard,
+    LayoutList,
+    ListClock,
     MonitorSmartphone,
     Package,
     PackageMinus,
+    PackageOpen,
     PackagePlus,
     ReceiptText,
     RotateCcw,
     Settings,
+    SlidersHorizontal,
     Tags,
     UserRound,
     Users,
     UsersRound,
     Warehouse,
-} from "@lucide/vue";
-import AppLogo from "@/components/layout/AppLogo.vue";
-import LocationSwitcher from "@/components/layout/LocationSwitcher.vue";
-import NavMain from "@/components/layout/NavMain.vue";
-import { Sidebar, SidebarContent, SidebarHeader } from "@/components/ui/sidebar";
-import { dashboard } from "@/routes";
-import type { NavItem } from "@/types";
-import { computed } from "vue";
+} from '@lucide/vue';
+import AppLogo from '@/components/layout/AppLogo.vue';
+import LocationSwitcher from '@/components/layout/LocationSwitcher.vue';
+import NavMain from '@/components/layout/NavMain.vue';
+import {
+    Sidebar,
+    SidebarContent,
+    SidebarHeader,
+} from '@/components/ui/sidebar';
+import { dashboard } from '@/routes';
+import type { NavItem } from '@/types';
+import { computed } from 'vue';
 
 type GuardedNavItem = NavItem & {
     ability?: string;
@@ -73,140 +84,140 @@ function visible(items: GuardedNavItem[]): NavItem[] {
 
 const mainNavigation = computed(() =>
     visible([
-        { title: "Dashboard", href: dashboard(), icon: LayoutDashboard },
+        { title: 'Dashboard', href: dashboard(), icon: LayoutDashboard },
         {
-            title: "Transaksi",
-            href: "/sales",
+            title: 'Transaksi',
+            href: '/sales',
             icon: ReceiptText,
             children: [
                 {
-                    title: "Riwayat Transaksi",
-                    href: "/sales",
+                    title: 'Riwayat Transaksi',
+                    href: '/sales',
                     icon: ReceiptText,
-                    ability: "sales.view",
+                    ability: 'sales.view',
                 },
                 {
-                    title: "Retur & Refund",
-                    href: "/returns",
+                    title: 'Retur & Refund',
+                    href: '/returns',
                     icon: RotateCcw,
-                    ability: "returns.manage",
-                    badge: "Segera",
+                    ability: 'returns.manage',
+                    badge: 'Segera',
                 },
             ],
         },
         {
-            title: "Katalog",
-            icon: Package,
+            title: 'Katalog',
+            icon: LayoutList,
             children: [
                 {
-                    title: "Produk",
-                    href: "/products",
+                    title: 'Produk',
+                    href: '/products',
                     icon: Package,
-                    ability: "catalog.manage",
+                    ability: 'catalog.manage',
                 },
                 {
-                    title: "Kategori",
-                    href: "/product-categories",
+                    title: 'Kategori',
+                    href: '/product-categories',
                     icon: FolderTree,
-                    ability: "catalog.manage",
+                    ability: 'catalog.manage',
                 },
                 {
-                    title: "Cetak Label",
-                    href: "/label-printing",
+                    title: 'Cetak Label',
+                    href: '/label-printing',
                     icon: Tags,
-                    ability: "labels.print",
+                    ability: 'labels.print',
                 },
             ],
         },
         {
-            title: "Inventory",
+            title: 'Inventory',
             icon: Warehouse,
             children: [
                 {
-                    title: "Stok Produk",
-                    href: "/inventory",
-                    icon: Warehouse,
-                    ability: "inventory.manage",
+                    title: 'Dashboard',
+                    href: '/inventory',
+                    icon: ChartColumn,
+                    ability: 'inventory.manage',
                 },
                 {
-                    title: "Penerimaan Stok",
-                    href: "/stock-receivings",
-                    icon: PackagePlus,
-                    ability: "stock-receiving.view",
+                    title: 'Penerimaan Stok',
+                    href: '/stock-receivings',
+                    icon: PackageOpen,
+                    ability: 'stock-receiving.view',
                 },
                 {
-                    title: "Penyesuaian Stok",
-                    href: "/inventory?panel=issue",
-                    icon: PackageMinus,
-                    ability: "inventory.manage",
+                    title: 'Penyesuaian Stok',
+                    href: '/inventory/adjustments',
+                    icon: SlidersHorizontal,
+                    ability: 'inventory.manage',
                 },
                 {
-                    title: "Stok Opname",
-                    href: "/inventory?panel=opname",
-                    icon: ClipboardCheck,
-                    ability: "inventory.manage",
+                    title: 'Stok Opname',
+                    href: '/inventory/stock-opnames',
+                    icon: Grid2x2Check,
+                    ability: 'inventory.manage',
                 },
                 {
-                    title: "Riwayat Mutasi Stok",
-                    href: "/inventory/movements",
-                    icon: ArrowLeftRight,
-                    ability: "inventory.manage",
+                    title: 'Riwayat Mutasi Stok',
+                    href: '/inventory/movements',
+                    icon: ListClock,
+                    ability: 'inventory.manage',
                 },
             ],
         },
         {
-            title: "Shift & Kas",
-            href: "/shifts",
+            title: 'Shift & Kas',
+            href: '/shifts',
             icon: CalendarClock,
             children: [
                 {
-                    title: "Riwayat Shift",
-                    href: "/shifts",
+                    title: 'Riwayat Shift',
+                    href: '/shifts',
                     icon: CalendarClock,
-                    ability: "shifts.supervise",
+                    ability: 'shifts.supervise',
                 },
                 {
-                    title: "Kas Masuk & Keluar",
-                    href: "/cash-movements",
+                    title: 'Kas Masuk & Keluar',
+                    href: '/cash-movements',
                     icon: Banknote,
-                    ability: "shifts.supervise",
-                    badge: "Segera",
+                    ability: 'shifts.supervise',
+                    badge: 'Segera',
                 },
             ],
         },
         {
-            title: "Laporan",
-            href: "/reports",
+            title: 'Laporan',
+            href: '/reports',
             icon: BarChart3,
-            ability: "reports.view",
+            ability: 'reports.view',
         },
         {
-            title: "Pelanggan",
-            href: "/customers",
+            title: 'Pelanggan',
+            href: '/customers',
             icon: Users,
-            ability: "customers.manage",
-            badge: "Segera",
+            ability: 'customers.manage',
+            badge: 'Segera',
         },
         {
-            title: "Tim & Perangkat",
-            href: "/team",
+            title: 'Tim & Perangkat',
+            href: '/team',
             icon: UsersRound,
             children: [
                 {
-                    title: "Pengguna",
-                    href: "/team",
+                    title: 'Pengguna',
+                    href: '/team',
                     icon: UserRound,
-                    ability: "team.manage",
+                    ability: 'team.manage',
                 },
                 {
-                    title: "Mesin POS",
-                    href: "/pos-machines",
+                    title: 'Mesin POS',
+                    href: '/pos-machines',
                     icon: MonitorSmartphone,
-                    ability: "pos_machines.manage",
+                    ability: 'pos_machines.manage',
                 },
             ],
         },
-        { title: "Pengaturan", href: "/settings", icon: Settings },
+        { title: 'Pengaturan', href: '/settings', icon: Settings },
     ]),
 );
 </script>

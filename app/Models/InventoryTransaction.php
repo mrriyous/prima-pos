@@ -14,7 +14,7 @@ use Illuminate\Database\Eloquent\Relations\MorphTo;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
 /** @property int $id @property string $transaction_number @property string $type @property \Illuminate\Support\Carbon $occurred_at @property string|null $notes @property User|null $user @property \Illuminate\Database\Eloquent\Collection<int, InventoryTransactionLine> $lines @property-read string $type_label @property-read string $occurred_at_label @property-read float|null $balance_after */
-#[Fillable(['business_id', 'transaction_number', 'type', 'source_location_id', 'destination_location_id', 'reference_type', 'reference_id', 'user_id', 'occurred_at', 'notes'])]
+#[Fillable(['business_id', 'transaction_number', 'type', 'source_location_id', 'destination_location_id', 'reference_type', 'reference_id', 'idempotency_key', 'user_id', 'occurred_at', 'notes'])]
 class InventoryTransaction extends Model
 {
     use AppActivityLog, BelongsToBusiness, HasTimezoneConversion, SoftDeletes;
@@ -23,7 +23,8 @@ class InventoryTransaction extends Model
     public const FILTERS = [
         'receipt' => ['label' => 'Penerimaan', 'types' => ['stock_receipt', 'purchase_receipt']],
         'issue' => ['label' => 'Stok keluar', 'types' => ['stock_issue']],
-        'count' => ['label' => 'Stok opname', 'types' => ['stock_count']],
+        'count' => ['label' => 'Stok opname', 'types' => ['stock_opname']],
+        'adjustment' => ['label' => 'Penyesuaian stok', 'types' => ['stock_adjustment']],
         'sale' => ['label' => 'Penjualan', 'types' => ['sale']],
         'sale_return' => ['label' => 'Retur penjualan', 'types' => ['sale_return', 'sale_void']],
         'opening' => ['label' => 'Saldo awal', 'types' => ['opening_balance']],

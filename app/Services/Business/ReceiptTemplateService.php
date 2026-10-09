@@ -78,7 +78,7 @@ class ReceiptTemplateService
      */
     public function update(User $actor, array $template): BusinessSetting
     {
-        return DB::transaction(function () use ($actor, $template): BusinessSetting {
+        return DB::transaction(function () use ($template): BusinessSetting {
             $setting = BusinessSetting::current();
             $normalized = [];
             foreach (self::SECTIONS as $section) {
@@ -86,11 +86,6 @@ class ReceiptTemplateService
             }
 
             $setting->update(['receipt_template' => $normalized]);
-
-            activity()->performedOn($setting)->causedBy($actor)->withProperties([
-                'header_lines' => count($normalized['header']),
-                'footer_lines' => count($normalized['footer']),
-            ])->log('Pengaturan struk diperbarui');
 
             return $setting;
         });

@@ -2,7 +2,10 @@
 
 namespace App\Http\Resources\Cashier;
 
+use App\Models\ProductPrice;
 use App\Models\ProductUnit;
+use App\Services\Catalog\ProductPriceResolver;
+use App\Support\TenantContext;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 use Illuminate\Validation\ValidationException;
@@ -35,6 +38,15 @@ class ProductResource extends JsonResource
             'is_default_sale_unit' => $this->is_default_sale_unit,
             'barcode' => $this->barcodeMatching(trim((string) $request->query('query'))) ?? $this->activeBarcode()?->barcode,
             'price' => (float) $price->amount,
+            'wholesale_price' => (float) $price->amount_wholesale,
+            'prices' => app(ProductPriceResolver::class)
+                ->schedule($this->resource, app(TenantContext::class)->locationId())
+                ->map(fn (ProductPrice $period): array => [
+                    'price' => (float) $period->amount,
+                    'wholesale_price' => (float) $period->amount_wholesale,
+                    'starts_at' => $period->starts_at?->toIso8601String(),
+                    'ends_at' => $period->ends_at?->toIso8601String(),
+                ])->all(),
             'stock' => floor($baseStock / (float) $this->conversion_quantity),
             'image_key' => $product->image_key,
             'image_url' => $thumbnailUrl,

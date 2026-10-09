@@ -14,6 +14,7 @@ use App\Http\Resources\ProductResource;
 use App\Http\Resources\ProductUnitResource;
 use App\Models\Product;
 use App\Models\ProductCategory;
+use App\Models\ProductUnit;
 use App\Services\Catalog\ProductCatalogService;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\RedirectResponse;
@@ -34,7 +35,7 @@ class ProductController extends Controller
         ]);
 
         $paginator = Product::query()
-            ->with(['category', 'defaultSaleUnit.barcodes', 'defaultSaleUnit.prices'])
+            ->with(['category', 'defaultSaleUnit.barcodes', 'defaultSaleUnit.resolvablePrices'])
             ->search($filters['search'] ?? null)
             ->inCategory($filters['category'] ?? null)
             ->withStatus($filters['status'] ?? null)
@@ -67,17 +68,26 @@ class ProductController extends Controller
         return to_route('products.edit', [$product, 'tab' => 'units']);
     }
 
-    public function edit(Product $product): Response
+    public function edit(Request $request, Product $product): Response
     {
         $units = null;
+        $locations = null;
         $loadUnits = function () use ($product, &$units): Collection {
             return $units ??= $product->units()->forProductForm()->get();
+        };
+        $loadLocations = function () use ($request, &$locations): Collection {
+            return $locations ??= $request->user()->accessibleLocations();
         };
 
         return Inertia::render('products/Form', [
             'categories' => fn () => $this->categories(),
             'product' => fn () => ProductFormResource::make($product)->resolve(),
-            'units' => fn () => ProductUnitResource::collection($loadUnits())->resolve(),
+            'units' => fn () => $loadUnits()
+                ->map(fn (ProductUnit $unit): array => (new ProductUnitResource($unit))
+                    ->usingLocations($loadLocations())
+                    ->resolve($request))
+                ->values()
+                ->all(),
             'barcodes' => fn () => ProductBarcodeResource::collection($loadUnits()->flatMap->barcodes)->resolve(),
         ]);
     }

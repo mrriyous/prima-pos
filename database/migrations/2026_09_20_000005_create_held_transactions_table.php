@@ -21,7 +21,7 @@ return new class extends Migration
             $table->timestamp('held_at')->index();
             $table->timestamp('recalled_at')->nullable();
             $table->timestamps();
-            $table->softDeletes();
+            $table->softDeletes()->index();
         });
     }
 

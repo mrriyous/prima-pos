@@ -34,7 +34,7 @@ class LabelPrintingController extends Controller
             'products.*' => ['integer'],
         ]);
         $productIds = array_values(array_map('intval', $filters['products'] ?? []));
-        $labelRelations = ['product.category', 'barcodes', 'prices'];
+        $labelRelations = ['product.category', 'barcodes', 'resolvablePrices'];
 
         $units = ProductUnit::query()
             ->with($labelRelations)

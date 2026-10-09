@@ -293,6 +293,12 @@ async function revokeDeviceToken(machine: PosMachineFormValue): Promise<void> {
                                         >
                                             Shift sedang berjalan
                                         </p>
+                                        <p
+                                            v-if="!machine.has_supervisor_pin"
+                                            class="mt-0.5 text-xs font-medium text-amber-700"
+                                        >
+                                            PIN Supervisor belum diatur
+                                        </p>
                                     </div>
                                 </div>
                             </td>

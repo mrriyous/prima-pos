@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Api;
 
+use App\Models\SaleItem;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -27,10 +28,12 @@ class HoldCashierTransactionRequest extends FormRequest
             'items.*.product.unit_abbreviation' => ['nullable', 'string', 'max:100'],
             'items.*.product.barcode' => ['nullable', 'string', 'max:100'],
             'items.*.product.price' => ['required', 'numeric', 'min:0'],
+            'items.*.product.wholesale_price' => ['nullable', 'numeric', 'min:0'],
             'items.*.product.stock' => ['required', 'numeric'],
             'items.*.product.updated_at' => ['nullable', 'string', 'max:40'],
             'items.*.product.unit_conversion' => ['nullable', 'numeric', 'gt:0'],
             'items.*.quantity' => ['required', 'integer', 'min:1', 'max:999'],
+            'items.*.price_type' => ['nullable', Rule::in(SaleItem::PRICE_TYPES)],
             'items.*.discount_mode' => ['required', Rule::in(['amount', 'percent'])],
             'items.*.discount_value' => ['required', 'numeric', 'min:0'],
             'items.*.discount_reason' => ['nullable', 'string', 'max:255'],

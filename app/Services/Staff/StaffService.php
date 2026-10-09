@@ -41,11 +41,6 @@ class StaffService
             $user->forceFill(['email_verified_at' => now()])->save();
             $user->locations()->sync($assignment['location_ids']);
 
-            activity()->performedOn($user)->causedBy($actor)->withProperties([
-                'role' => $user->role,
-                'location_ids' => $assignment['location_ids'],
-            ])->log('Akun staf dibuat');
-
             return $user;
         });
     }
@@ -66,7 +61,7 @@ class StaffService
 
             $assignment = $this->locationAssignment($actor, $lockedUser, $data['role'], $data['location_ids']);
             $passwordChanged = filled($data['password']);
-            $this->revokeCashierIfNeeded($actor, $lockedUser, $data, $assignment['location_id'], $passwordChanged);
+            $this->revokeCashierIfNeeded($lockedUser, $data, $assignment['location_id'], $passwordChanged);
 
             $attributes = [
                 ...$this->profileAttributes($data),
@@ -85,13 +80,6 @@ class StaffService
             $lockedUser->update($attributes);
             $lockedUser->locations()->sync($assignment['location_ids']);
             $this->pruneMachineAssignments($lockedUser);
-
-            activity()->performedOn($lockedUser)->causedBy($actor)->withProperties([
-                'role' => $lockedUser->role,
-                'is_active' => $lockedUser->is_active,
-                'location_ids' => $assignment['location_ids'],
-                'password_changed' => $passwordChanged,
-            ])->log('Akses staf diperbarui');
 
             return $lockedUser;
         });
@@ -115,11 +103,9 @@ class StaffService
                 app(AuthenticationRevocationService::class)->revokeCashier(
                     $lockedUser,
                     'Akun kasir dihapus oleh admin.',
-                    $actor,
                 );
             }
 
-            activity()->performedOn($lockedUser)->causedBy($actor)->log('Akun staf dihapus');
             $lockedUser->delete();
         });
     }
@@ -133,9 +119,6 @@ class StaffService
 
         if ($user->location_id !== $location->id) {
             $user->forceFill(['location_id' => $location->id])->save();
-            activity()->performedOn($user)->causedBy($user)->withProperties([
-                'location_id' => $location->id,
-            ])->log('Lokasi aktif diganti');
         }
 
         return $location;
@@ -185,7 +168,7 @@ class StaffService
     }
 
     /** @param StaffData $data */
-    private function revokeCashierIfNeeded(User $actor, User $cashier, array $data, ?int $newLocationId, bool $passwordChanged): void
+    private function revokeCashierIfNeeded(User $cashier, array $data, ?int $newLocationId, bool $passwordChanged): void
     {
         if ($cashier->role !== User::ROLE_CASHIER) {
             return;
@@ -201,7 +184,6 @@ class StaffService
         app(AuthenticationRevocationService::class)->revokeCashier(
             $cashier,
             $accessChanged ? 'Akses kasir diubah oleh admin.' : 'Kata sandi kasir diubah oleh admin.',
-            $actor,
         );
     }
 

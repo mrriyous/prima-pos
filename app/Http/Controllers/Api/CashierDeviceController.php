@@ -90,6 +90,7 @@ class CashierDeviceController extends Controller
                 'name' => $machine->name,
                 'code' => $machine->code,
                 'assigned_at' => $machine->device_assigned_at?->toIso8601String(),
+                'supervisor_pin' => $machine->supervisorPinVerifier(),
             ],
             'subscription' => $subscriptions->summary($machine->business),
             'payment_methods' => $methods,
@@ -118,7 +119,6 @@ class CashierDeviceController extends Controller
         app(AuthenticationRevocationService::class)->revokeCashier(
             $request->user(),
             'Koneksi perangkat diubah dari aplikasi kasir.',
-            $request->user(),
         );
 
         return response()->json(['message' => 'Sesi kasir ditutup.']);

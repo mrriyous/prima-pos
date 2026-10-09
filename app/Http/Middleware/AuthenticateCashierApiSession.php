@@ -9,6 +9,7 @@ use App\Services\Auth\AuthenticationRevocationService;
 use Closure;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Symfony\Component\HttpFoundation\Response;
 
 class AuthenticateCashierApiSession
@@ -43,6 +44,8 @@ class AuthenticateCashierApiSession
             ], 401);
         }
 
+        // Activity logs resolve their causer from the auth guard, not the request.
+        Auth::setUser($user);
         $request->setUserResolver(fn (): User => $user);
         $request->attributes->set('cashier_api_session', $session);
 

@@ -166,6 +166,7 @@ class CashierApiContractTest extends TestCase
             'business_id' => $business->id, 'location_id' => $location->id, 'name' => 'Kasir depan', 'code' => 'POS-01', 'is_active' => true,
             'device_token_hash' => hash('sha256', $token), 'device_token_hint' => substr($token, -8),
             'device_token_rotated_at' => now(), 'device_token_expires_at' => now()->addDays(90),
+            'supervisor_pin_salt' => 'contract-salt', 'supervisor_pin_hash' => hash_hmac('sha256', '246810', 'contract-salt'),
         ]);
 
         return [$machine, $token];
@@ -183,7 +184,7 @@ class CashierApiContractTest extends TestCase
 
         return $this->seedProduct([
             'product_category_id' => $category->id, 'name' => 'Biskuit Kelapa', 'sku' => 'BSK-001', 'barcode' => '8991001001',
-            'unit' => 'pcs', 'cost_price' => 9000, 'selling_price' => 12500, 'stock_quantity' => 10, 'minimum_stock' => 2, 'is_active' => true,
+            'unit' => 'pcs', 'cost_price' => 9000, 'selling_price' => 12500, 'wholesale_price' => 12000, 'stock_quantity' => 10, 'minimum_stock' => 2, 'is_active' => true,
         ]);
     }
 
@@ -195,7 +196,7 @@ class CashierApiContractTest extends TestCase
             'items' => [[
                 'product' => [
                     'product_id' => $product->id, 'product_unit_id' => $unitId, 'name' => $product->name, 'sku' => $product->sku,
-                    'unit_name' => 'Pcs', 'unit_abbreviation' => 'pcs', 'barcode' => '8991001001', 'price' => 12500, 'stock' => 10,
+                    'unit_name' => 'Pcs', 'unit_abbreviation' => 'pcs', 'barcode' => '8991001001', 'price' => 12500, 'wholesale_price' => 12000, 'stock' => 10,
                     'updated_at' => '2026-09-22T00:00:00Z', 'unit_conversion' => 1,
                 ],
                 'quantity' => 1, 'discount_mode' => 'amount', 'discount_value' => 0, 'discount_reason' => null,

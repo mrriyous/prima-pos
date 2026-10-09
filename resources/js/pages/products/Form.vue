@@ -52,6 +52,7 @@ const form = useForm({
     unit_name: 'Piece',
     unit_abbreviation: 'PC',
     price: null as number | null,
+    price_wholesale: null as number | null,
     barcode: '',
 });
 const imageInput = ref<HTMLInputElement | null>(null);
@@ -319,6 +320,19 @@ defineOptions({
                                 <InputError :message="form.errors.price" />
                             </div>
                             <div class="app-form-field">
+                                <Label for="price-wholesale" required
+                                    >Harga grosir</Label
+                                >
+                                <CurrencyInput
+                                    id="price-wholesale"
+                                    v-model="form.price_wholesale"
+                                    required
+                                />
+                                <InputError
+                                    :message="form.errors.price_wholesale"
+                                />
+                            </div>
+                            <div class="app-form-field sm:col-span-2">
                                 <Label for="barcode">Barcode</Label>
                                 <Input
                                     id="barcode"

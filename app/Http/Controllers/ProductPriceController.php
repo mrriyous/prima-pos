@@ -30,7 +30,7 @@ class ProductPriceController extends Controller
             foreach ($locationIds as $locationId) {
                 [$startsAt, $endsAt, $locationScheduled] = $this->period($data, $locationId);
                 $scheduled = $scheduled && $locationScheduled;
-                $this->pricing->change($unit, $data['amount'], $locationId, $startsAt, $endsAt, $data['reason'], $request->user());
+                $this->pricing->change($unit, $data['amount'], $data['amount_wholesale'], $locationId, $startsAt, $endsAt, $data['reason'], $request->user());
             }
         });
 
@@ -46,23 +46,12 @@ class ProductPriceController extends Controller
     {
         abort_unless($price->product_unit_id === $unit->id, 404);
         $data = $request->priceData();
-        $locationId = $price->location_id;
-        [$startsAt, $endsAt, $scheduled] = $this->period($data, $locationId);
+        $locationId = $data['scope'] === 'standard' ? null : $data['location_ids'][0];
+        [$startsAt, $endsAt] = $this->period($data, $locationId, keepPastStart: true);
 
-        $this->pricing->replace(
-            $unit,
-            $price,
-            $data['amount'],
-            $startsAt,
-            $endsAt,
-            $data['reason'],
-            $request->user(),
-        );
+        $this->pricing->update($unit, $price, $data['amount'], $data['amount_wholesale'], $locationId, $startsAt, $endsAt, $data['reason']);
 
-        Inertia::flash('toast', [
-            'type' => 'success',
-            'message' => $scheduled ? 'Perubahan harga dijadwalkan.' : 'Harga berhasil diubah.',
-        ]);
+        Inertia::flash('toast', ['type' => 'success', 'message' => 'Harga berhasil diubah.']);
 
         return to_route('products.edit', [$product, 'tab' => 'units']);
     }
@@ -70,7 +59,7 @@ class ProductPriceController extends Controller
     public function destroy(Product $product, ProductUnit $unit, ProductPrice $price): RedirectResponse
     {
         abort_unless($price->product_unit_id === $unit->id, 404);
-        $this->pricing->delete($price, request()->user());
+        $this->pricing->delete($price);
         Inertia::flash('toast', ['type' => 'success', 'message' => 'Harga dihapus.']);
 
         return to_route('products.edit', [$product, 'tab' => 'units']);
@@ -80,14 +69,14 @@ class ProductPriceController extends Controller
      * @param  array{starts_date: string|null, starts_time: string|null, ends_date: string|null, ends_time: string|null}  $data
      * @return array{Carbon, Carbon|null, bool}
      */
-    private function period(array $data, ?int $locationId): array
+    private function period(array $data, ?int $locationId, bool $keepPastStart = false): array
     {
         $offset = $this->timezones->getLocationTimeoffset($locationId);
         $requestedStartsAt = $data['starts_date'] === null
             ? null
             : Carbon::createFromFormat('Y-m-d H:i', $data['starts_date'].' '.$data['starts_time'], 'UTC')->subMinutes($offset);
         $scheduled = $requestedStartsAt?->isFuture() === true;
-        $startsAt = $scheduled ? $requestedStartsAt : now();
+        $startsAt = $scheduled || ($keepPastStart && $requestedStartsAt !== null) ? $requestedStartsAt : now();
         $endsAt = $data['ends_date'] === null
             ? null
             : Carbon::createFromFormat('Y-m-d H:i', $data['ends_date'].' '.$data['ends_time'], 'UTC')->subMinutes($offset);

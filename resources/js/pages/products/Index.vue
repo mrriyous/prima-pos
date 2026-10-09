@@ -13,6 +13,7 @@ import {
     Search,
     Trash2,
     X,
+    ImageOff,
 } from '@lucide/vue';
 import { computed, reactive, ref, watch } from 'vue';
 import { toast } from 'vue-sonner';
@@ -38,6 +39,7 @@ type Product = {
     category_display: string;
     category_code: string | null;
     sale_price_label: string;
+    wholesale_price_label: string;
     is_active: boolean;
     status_label: string;
     image_url: string | null;
@@ -291,11 +293,13 @@ function printLabels(productIds: number[]): void {
                                     @update:model-value="togglePage"
                                 />
                             </th>
+                            <th class="w-16 px-3 py-2.5 text-left">Foto</th>
                             <th class="px-3 py-2.5 text-left">SKU</th>
-                            <th class="px-5 py-2.5 text-left">Produk</th>
+                            <th class="px-5 py-2.5 text-left">Nama</th>
                             <th class="px-5 py-2.5 text-left">Kategori</th>
                             <th class="px-5 py-2.5 text-left">Barcode</th>
-                            <th class="px-5 py-2.5 text-right">Harga jual</th>
+                            <th class="px-5 py-2.5 text-right">Harga Ecer</th>
+                            <th class="px-5 py-2.5 text-right">Harga Grosir</th>
                             <th class="w-16 px-5 py-2.5 text-right">Aksi</th>
                         </tr>
                     </thead>
@@ -319,25 +323,27 @@ function printLabels(productIds: number[]): void {
                                     "
                                 />
                             </td>
+                            <td class="px-3 py-2">
+                                <span
+                                    class="bg-muted grid size-10 shrink-0 place-items-center overflow-hidden rounded-lg border"
+                                >
+                                    <img
+                                        v-if="product.image_url"
+                                        :src="product.image_url"
+                                        :alt="product.name"
+                                        class="size-full object-cover"
+                                    />
+                                    <ImageOff
+                                        v-else
+                                        class="text-muted-foreground size-4"
+                                    />
+                                </span>
+                            </td>
                             <td class="px-3 py-2 font-medium whitespace-nowrap">
                                 {{ product.sku }}
                             </td>
                             <td class="px-5 py-2">
                                 <div class="flex items-center gap-3">
-                                    <span
-                                        class="bg-muted grid size-10 shrink-0 place-items-center overflow-hidden rounded-lg border"
-                                    >
-                                        <img
-                                            v-if="product.image_url"
-                                            :src="product.image_url"
-                                            :alt="product.name"
-                                            class="size-full object-cover"
-                                        />
-                                        <Boxes
-                                            v-else
-                                            class="text-muted-foreground size-4"
-                                        />
-                                    </span>
                                     <span class="font-medium">{{
                                         product.name
                                     }}</span>
@@ -364,6 +370,11 @@ function printLabels(productIds: number[]): void {
                                 class="px-5 py-2 text-right font-semibold whitespace-nowrap"
                             >
                                 {{ product.sale_price_label }}
+                            </td>
+                            <td
+                                class="px-5 py-2 text-right font-semibold whitespace-nowrap"
+                            >
+                                {{ product.wholesale_price_label }}
                             </td>
                             <td class="px-5 py-1.5">
                                 <div class="flex justify-end">
@@ -427,7 +438,7 @@ function printLabels(productIds: number[]): void {
                         </tr>
                         <tr v-if="!products.data.length">
                             <td
-                                colspan="7"
+                                colspan="9"
                                 class="text-muted-foreground px-5 py-16 text-center"
                             >
                                 <Boxes class="mx-auto mb-3 size-8" />

@@ -116,6 +116,7 @@ function assignRole(
             abbreviation: unit.abbreviation,
             conversion_quantity: unit.conversion_quantity,
             price: unit.price,
+            price_wholesale: unit.price_wholesale,
             [role]: true,
         },
         requestOptions,
@@ -148,7 +149,8 @@ async function deleteUnit(unit: ProductUnitRow): Promise<void> {
             <div>
                 <h2 class="font-semibold">Satuan & Harga</h2>
                 <p class="text-muted-foreground mt-1 text-sm">
-                    Atur Satuan dan Harga Jual untuk semua lokasi atau lokasi tertentu.
+                    Atur Satuan dan Harga Jual untuk semua lokasi atau lokasi
+                    tertentu.
                 </p>
             </div>
             <Button
@@ -167,13 +169,17 @@ async function deleteUnit(unit: ProductUnitRow): Promise<void> {
                     class="bg-muted/50 text-muted-foreground whitespace-nowrap"
                 >
                     <tr>
-                        <th class="w-[15%] px-5 py-2.5 text-left">Satuan</th>
-                        <th class="w-[12%] px-5 py-2.5 text-left">Isi</th>
-                        <th class="w-[16%] px-5 py-2.5 text-right">
+                        <th class="w-[14%] px-5 py-2.5 text-left">Satuan</th>
+                        <th class="w-[8%] px-5 py-2.5 text-left">Isi</th>
+                        <th class="w-[12%] px-5 py-2.5 text-right">
                             Harga Jual
                         </th>
+                        <th class="w-[12%] px-5 py-2.5 text-right">
+                            Harga Grosir
+                        </th>
                         <th class="px-5 py-2.5 text-left">Tipe</th>
-                        <th class="w-64 px-5 py-2.5 text-right">Aksi</th>
+                        <th class="w-36 px-5 py-2.5 text-left">Diperbarui</th>
+                        <th class="w-60 px-5 py-2.5 text-right">Aksi</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -199,20 +205,27 @@ async function deleteUnit(unit: ProductUnitRow): Promise<void> {
                                 <div
                                     class="flex items-center justify-end gap-2"
                                 >
-                                    <span
-                                        v-if="
-                                            additionalPriceRows(unit).length > 0
-                                        "
-                                        class="bg-primary/10 text-primary rounded-md px-1.5 py-0.5 text-[11px] font-semibold"
-                                        >Utama</span
-                                    >
                                     <span class="font-semibold">{{
                                         unit.price_label
                                     }}</span>
                                 </div>
                             </td>
+                            <td
+                                class="px-5 py-4 text-right font-semibold whitespace-nowrap"
+                            >
+                                {{ unit.price_wholesale_label }}
+                            </td>
                             <td class="text-muted-foreground px-5 py-4">
                                 {{ unit.type_label }}
+                            </td>
+                            <td class="px-5 py-4 whitespace-nowrap">
+                                <p>{{ unit.price_updated_date ?? '—' }}</p>
+                                <p
+                                    v-if="unit.price_updated_time"
+                                    class="text-muted-foreground text-xs"
+                                >
+                                    {{ unit.price_updated_time }}
+                                </p>
                             </td>
                             <td class="px-5 py-2">
                                 <div
@@ -312,7 +325,12 @@ async function deleteUnit(unit: ProductUnitRow): Promise<void> {
                                 </div>
                             </td>
                         </tr>
-                        <template v-if="additionalPriceRows(unit).length > 0 && isPriceRowsExpanded(unit.id)">
+                        <template
+                            v-if="
+                                additionalPriceRows(unit).length > 0 &&
+                                isPriceRowsExpanded(unit.id)
+                            "
+                        >
                             <tr
                                 class="bg-primary/5 border-primary/10 text-muted-foreground border-t text-xs"
                             >
@@ -325,8 +343,14 @@ async function deleteUnit(unit: ProductUnitRow): Promise<void> {
                                 <th class="px-5 py-2 text-right font-medium">
                                     Harga Jual
                                 </th>
+                                <th class="px-5 py-2 text-right font-medium">
+                                    Harga Grosir
+                                </th>
                                 <th class="px-5 py-2 text-left font-medium">
                                     Periode
+                                </th>
+                                <th class="px-5 py-2 text-left font-medium">
+                                    Diperbarui
                                 </th>
                                 <th></th>
                             </tr>
@@ -354,9 +378,67 @@ async function deleteUnit(unit: ProductUnitRow): Promise<void> {
                                     {{ price.amount_label }}
                                 </td>
                                 <td
-                                    class="text-muted-foreground px-5 py-2.5 whitespace-nowrap"
+                                    class="px-5 py-2.5 text-right font-medium whitespace-nowrap"
                                 >
-                                    {{ price.active_period }}
+                                    {{ price.amount_wholesale_label }}
+                                </td>
+                                <td class="text-muted-foreground px-5 py-2.5">
+                                    <p>
+                                        <template
+                                            v-if="
+                                                price.starts_at_label &&
+                                                price.ends_at_label
+                                            "
+                                        >
+                                            <strong
+                                                class="text-foreground font-semibold whitespace-nowrap"
+                                                >{{
+                                                    price.starts_at_label
+                                                }}</strong
+                                            >
+                                            -
+                                            <strong
+                                                class="text-foreground font-semibold whitespace-nowrap"
+                                                >{{
+                                                    price.ends_at_label
+                                                }}</strong
+                                            >
+                                        </template>
+                                        <template
+                                            v-else-if="price.ends_at_label"
+                                        >
+                                            Sampai
+                                            <strong
+                                                class="text-foreground font-semibold whitespace-nowrap"
+                                                >{{
+                                                    price.ends_at_label
+                                                }}</strong
+                                            >
+                                        </template>
+                                        <template
+                                            v-else-if="price.starts_at_label"
+                                        >
+                                            Mulai dari
+                                            <strong
+                                                class="text-foreground font-semibold whitespace-nowrap"
+                                                >{{
+                                                    price.starts_at_label
+                                                }}</strong
+                                            >
+                                        </template>
+                                        <template v-else>{{
+                                            price.active_period
+                                        }}</template>
+                                    </p>
+                                </td>
+                                <td class="px-5 py-2.5 whitespace-nowrap">
+                                    <p>{{ price.updated_date ?? '—' }}</p>
+                                    <p
+                                        v-if="price.updated_time"
+                                        class="text-muted-foreground text-xs"
+                                    >
+                                        {{ price.updated_time }}
+                                    </p>
                                 </td>
                                 <td class="px-5 py-2 text-right">
                                     <DropdownMenu>
@@ -376,7 +458,9 @@ async function deleteUnit(unit: ProductUnitRow): Promise<void> {
                                         >
                                             <DropdownMenuItem
                                                 class="cursor-pointer"
-                                                @select="openPriceDialog(unit, price)"
+                                                @select="
+                                                    openPriceDialog(unit, price)
+                                                "
                                             >
                                                 <Pencil />Edit
                                             </DropdownMenuItem>
@@ -384,7 +468,9 @@ async function deleteUnit(unit: ProductUnitRow): Promise<void> {
                                             <DropdownMenuItem
                                                 variant="destructive"
                                                 class="cursor-pointer"
-                                                @select="deletePrice(unit, price)"
+                                                @select="
+                                                    deletePrice(unit, price)
+                                                "
                                             >
                                                 <Trash2 />Hapus
                                             </DropdownMenuItem>

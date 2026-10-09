@@ -42,7 +42,7 @@ return new class extends Migration
             $table->text('reason');
             $table->timestamp('processed_at')->index();
             $table->timestamps();
-            $table->softDeletes();
+            $table->softDeletes()->index();
         });
 
         Schema::create('sale_return_items', function (Blueprint $table): void {
@@ -57,7 +57,7 @@ return new class extends Migration
             $table->decimal('unit_cost', 15, 4);
             $table->decimal('cost_total', 18, 2);
             $table->timestamps();
-            $table->softDeletes();
+            $table->softDeletes()->index();
         });
     }
 

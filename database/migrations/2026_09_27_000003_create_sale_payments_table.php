@@ -11,7 +11,7 @@ return new class extends Migration
     {
         Schema::create('sale_payments', function (Blueprint $table): void {
             $table->id();
-            $table->foreignId('sale_id')->constrained()->cascadeOnDelete();
+            $table->unsignedBigInteger('sale_id')->index();
             $table->unsignedBigInteger('payment_method_id')->nullable()->index();
             $table->string('method_code', 40)->index();
             $table->string('method_name');
@@ -22,7 +22,7 @@ return new class extends Migration
             $table->string('reference', 150)->nullable();
             $table->json('fields')->nullable();
             $table->timestamps();
-            $table->softDeletes();
+            $table->softDeletes()->index();
         });
 
         $drawerMethods = DB::table('payment_methods')->pluck('affects_cash_drawer', 'id');

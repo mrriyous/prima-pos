@@ -14,7 +14,7 @@ return new class extends Migration
             $table->string('slug')->unique();
             $table->boolean('is_active')->default(true);
             $table->timestamps();
-            $table->softDeletes();
+            $table->softDeletes()->index();
         });
 
         Schema::create('products', function (Blueprint $table): void {
@@ -30,7 +30,7 @@ return new class extends Migration
             $table->integer('minimum_stock')->default(0);
             $table->boolean('is_active')->default(true);
             $table->timestamps();
-            $table->softDeletes();
+            $table->softDeletes()->index();
         });
 
         Schema::create('sales', function (Blueprint $table): void {
@@ -47,7 +47,7 @@ return new class extends Migration
             $table->decimal('change_amount', 15, 2)->default(0);
             $table->timestamp('completed_at')->index();
             $table->timestamps();
-            $table->softDeletes();
+            $table->softDeletes()->index();
         });
 
         Schema::create('sale_items', function (Blueprint $table): void {
@@ -60,7 +60,7 @@ return new class extends Migration
             $table->unsignedInteger('quantity');
             $table->decimal('subtotal', 15, 2);
             $table->timestamps();
-            $table->softDeletes();
+            $table->softDeletes()->index();
         });
     }
 

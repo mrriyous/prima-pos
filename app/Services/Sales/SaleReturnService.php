@@ -179,13 +179,6 @@ class SaleReturnService
                 : ($fullyRefunded ? Sale::STATUS_REFUNDED : Sale::STATUS_PARTIALLY_REFUNDED),
         ]);
 
-        activity()->performedOn($sale)->causedBy($user)->withProperties([
-            'return_id' => $saleReturn->id,
-            'type' => $type,
-            'amount' => (float) $saleReturn->total_amount,
-            'reason' => $reason,
-        ])->log($type === SaleReturn::TYPE_VOID ? 'Penjualan dibatalkan' : 'Pengembalian penjualan diproses');
-
         return $saleReturn->load(['items', 'processor']);
     }
 

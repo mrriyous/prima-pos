@@ -6,6 +6,7 @@ use App\Models\Product;
 use App\Rules\AvailableSku;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
 
@@ -48,7 +49,7 @@ class SaveProductRequest extends FormRequest
 
     protected function prepareForValidation(): void
     {
-        $this->merge(['sku' => trim((string) $this->input('sku'))]);
+        $this->merge(['sku' => Str::upper(trim((string) $this->input('sku')))]);
     }
 
     public function attributes(): array

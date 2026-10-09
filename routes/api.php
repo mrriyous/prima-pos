@@ -1,6 +1,8 @@
 <?php
 
 use App\Http\Controllers\Api\CashierDeviceController;
+use App\Http\Controllers\Api\CashierInventoryController;
+use App\Http\Controllers\Api\CashierStockOpnameController;
 use App\Http\Controllers\Webhooks\MayarWebhookController;
 use Illuminate\Support\Facades\Route;
 
@@ -32,6 +34,22 @@ Route::middleware(['pos.device'])->group(function () {
         Route::get('held-transactions', [CashierDeviceController::class, 'heldTransactions']);
         Route::post('held-transactions', [CashierDeviceController::class, 'storeHeldTransaction']);
         Route::post('held-transactions/{heldTransaction}/recall', [CashierDeviceController::class, 'recallHeldTransaction']);
+        Route::get('inventory/operations', [CashierInventoryController::class, 'index']);
+        Route::get('inventory/products', [CashierInventoryController::class, 'products']);
+        Route::post('inventory/receivings', [CashierInventoryController::class, 'receive']);
+        Route::get('inventory/receivings/{stockReceiving}', [CashierInventoryController::class, 'showReceiving']);
+        Route::put('inventory/receivings/{stockReceiving}', [CashierInventoryController::class, 'updateReceiving']);
+        Route::delete('inventory/receivings/{stockReceiving}', [CashierInventoryController::class, 'deleteReceiving']);
+        Route::post('inventory/adjustments', [CashierInventoryController::class, 'adjust']);
+        Route::get('inventory/adjustments/{stockAdjustment}', [CashierInventoryController::class, 'showAdjustment']);
+        Route::put('inventory/adjustments/{stockAdjustment}', [CashierInventoryController::class, 'updateAdjustment']);
+        Route::delete('inventory/adjustments/{stockAdjustment}', [CashierInventoryController::class, 'deleteAdjustment']);
+        Route::get('inventory/stock-opnames', [CashierStockOpnameController::class, 'index']);
+        Route::get('inventory/stock-opnames/{assignment}', [CashierStockOpnameController::class, 'show']);
+        Route::post('inventory/stock-opnames/{assignment}/scan', [CashierStockOpnameController::class, 'scan']);
+        Route::put('inventory/stock-opnames/{assignment}/items/{assignmentItem}', [CashierStockOpnameController::class, 'setQuantity']);
+        Route::post('inventory/stock-opnames/{assignment}/items/{assignmentItem}/exclude', [CashierStockOpnameController::class, 'exclude']);
+        Route::post('inventory/stock-opnames/{assignment}/submit', [CashierStockOpnameController::class, 'submit']);
         Route::post('session/end-for-device-change', [CashierDeviceController::class, 'endSessionForDeviceChange']);
     });
 });

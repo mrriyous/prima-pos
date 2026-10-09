@@ -33,7 +33,7 @@ class CashierSessionLockTest extends TestCase
             'difference' => 0,
             'closing_notes' => 'Kasir meninggalkan mesin.',
         ]);
-        $this->assertDatabaseHas('activity_log', ['description' => 'Shift dihentikan']);
+        $this->assertDatabaseHas('activity_log', ['subject_type' => CashierShift::class, 'subject_id' => $shift->id, 'event' => 'updated', 'causer_id' => $admin->id]);
 
     }
 

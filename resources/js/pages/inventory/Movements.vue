@@ -94,7 +94,7 @@ const typeIcons: Record<string, Component> = {
     stock_receipt: PackagePlus,
     purchase_receipt: PackagePlus,
     stock_issue: PackageMinus,
-    stock_count: ClipboardCheck,
+    stock_opname: ClipboardCheck,
     sale: ShoppingCart,
     sale_return: RotateCcw,
     sale_void: RotateCcw,
@@ -135,7 +135,7 @@ function typeClass(type: string): string {
     if (type === 'stock_issue' || type === 'sale') {
         return 'border-red-200 bg-red-50 text-red-700';
     }
-    if (type === 'stock_count') {
+    if (type === 'stock_opname') {
         return 'border-amber-200 bg-amber-50 text-amber-800';
     }
     if (type === 'sale_return' || type === 'sale_void') {

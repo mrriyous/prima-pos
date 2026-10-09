@@ -8,6 +8,7 @@ use App\Models\Location;
 use App\Models\PosMachine;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
 
@@ -31,6 +32,7 @@ class PosMachineManagementTest extends TestCase
         $this->actingAs($admin)->post(route('pos-machines.store'), [
             'name' => 'Kasir depan',
             'code' => 'pos-02',
+            'supervisor_pin' => '135790',
         ])->assertRedirect(route('pos-machines.index'));
 
         $this->assertDatabaseHas('pos_machines', [
@@ -39,7 +41,7 @@ class PosMachineManagementTest extends TestCase
             'is_active' => true,
             'deleted_at' => null,
         ]);
-        $this->assertDatabaseHas('activity_log', ['description' => 'Mesin POS dibuat']);
+        $this->assertDatabaseHas('activity_log', ['subject_type' => PosMachine::class, 'event' => 'created', 'causer_id' => $admin->id]);
     }
 
     public function test_admin_cannot_reuse_an_existing_machine_code(): void
@@ -50,6 +52,7 @@ class PosMachineManagementTest extends TestCase
         $this->actingAs($admin)->from(route('pos-machines.index'))->post(route('pos-machines.store'), [
             'name' => 'Mesin duplikat',
             'code' => 'POS-01',
+            'supervisor_pin' => '135790',
         ])->assertRedirect(route('pos-machines.index'))->assertSessionHasErrors('code');
     }
 
@@ -62,6 +65,7 @@ class PosMachineManagementTest extends TestCase
         $this->actingAs($admin)->post(route('pos-machines.store'), [
             'name' => 'Mesin baru',
             'code' => 'POS-01',
+            'supervisor_pin' => '135790',
         ])->assertRedirect(route('pos-machines.index'));
 
         $this->assertDatabaseHas('pos_machines', [
@@ -79,6 +83,7 @@ class PosMachineManagementTest extends TestCase
         $this->actingAs($admin)->put(route('pos-machines.update', $machine), [
             'name' => 'Kasir belakang',
             'code' => 'POS-BELAKANG',
+            'supervisor_pin' => '135790',
         ])->assertRedirect(route('pos-machines.index'));
 
         $this->assertDatabaseHas('pos_machines', [
@@ -159,7 +164,7 @@ class PosMachineManagementTest extends TestCase
 
         $this->assertSoftDeleted('pos_machines', ['id' => $machine->id]);
         $this->assertDatabaseHas('cashier_shifts', ['id' => $shift->id, 'pos_machine_id' => $machine->id]);
-        $this->assertDatabaseHas('activity_log', ['description' => 'Mesin POS dihapus']);
+        $this->assertDatabaseHas('activity_log', ['subject_type' => PosMachine::class, 'subject_id' => $machine->id, 'event' => 'deleted', 'causer_id' => $admin->id]);
     }
 
     public function test_admin_cannot_create_beyond_active_machine_limit(): void
@@ -172,6 +177,7 @@ class PosMachineManagementTest extends TestCase
         $this->actingAs($admin)->from(route('pos-machines.index'))->post(route('pos-machines.store'), [
             'name' => 'Mesin POS 03',
             'code' => 'POS-03',
+            'supervisor_pin' => '135790',
         ])->assertRedirect(route('pos-machines.index'))->assertSessionHasErrors('code');
 
         $this->assertDatabaseMissing('pos_machines', ['code' => 'POS-03', 'deleted_at' => null]);
@@ -189,6 +195,7 @@ class PosMachineManagementTest extends TestCase
         $this->actingAs($admin)->post(route('pos-machines.store'), [
             'name' => 'Mesin POS 03',
             'code' => 'POS-03',
+            'supervisor_pin' => '135790',
         ])->assertRedirect(route('pos-machines.index'));
 
         $this->assertDatabaseHas('pos_machines', ['code' => 'POS-03', 'is_active' => true, 'deleted_at' => null]);
@@ -292,6 +299,7 @@ class PosMachineManagementTest extends TestCase
         $this->actingAs($admin)->put(route('pos-machines.update', $machine), [
             'name' => 'Kasir depan',
             'code' => 'POS-01',
+            'supervisor_pin' => '135790',
             'location_id' => $front->id,
             'assigned_users_only' => false,
             'user_ids' => [$siti->id],
@@ -320,6 +328,81 @@ class PosMachineManagementTest extends TestCase
         $this->assertSame(0, $machine->users()->count());
     }
 
+    public function test_new_machine_requires_a_six_digit_supervisor_pin(): void
+    {
+        $admin = User::factory()->admin()->create();
+
+        foreach (['' => 'Masukkan PIN Supervisor 6 angka.', '12345' => 'PIN Supervisor harus 6 angka.', '12a456' => 'PIN Supervisor harus 6 angka.'] as $pin => $message) {
+            $this->actingAs($admin)->from(route('pos-machines.index'))->post(route('pos-machines.store'), [
+                ...$this->newMachinePayload(),
+                'supervisor_pin' => (string) $pin,
+            ])->assertSessionHasErrors(['supervisor_pin' => $message]);
+        }
+
+        $this->assertDatabaseMissing('pos_machines', ['code' => 'POS-02']);
+    }
+
+    public function test_supervisor_pin_is_stored_as_a_salted_hash_and_kept_out_of_the_activity_log(): void
+    {
+        $admin = User::factory()->admin()->create();
+
+        $this->actingAs($admin)->post(route('pos-machines.store'), $this->newMachinePayload())
+            ->assertSessionHasNoErrors();
+
+        $machine = PosMachine::query()->where('code', 'POS-02')->firstOrFail();
+        $this->assertSame(32, strlen((string) $machine->supervisor_pin_salt));
+        $this->assertSame(hash_hmac('sha256', '135790', (string) $machine->supervisor_pin_salt), $machine->supervisor_pin_hash);
+        $this->assertNotNull($machine->supervisor_pin_changed_at);
+        $this->assertArrayNotHasKey('supervisor_pin_hash', $machine->toArray());
+
+        $logged = (string) DB::table('activity_log')->where('subject_type', PosMachine::class)->where('subject_id', $machine->id)->value('properties');
+        $this->assertStringNotContainsString('supervisor_pin_hash', $logged);
+        $this->assertStringNotContainsString('supervisor_pin_salt', $logged);
+        $this->assertStringNotContainsString('135790', $logged);
+        $this->assertStringContainsString('supervisor_pin_changed_at', $logged);
+    }
+
+    public function test_blank_pin_keeps_the_current_one_and_a_new_pin_rotates_the_salt(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $this->actingAs($admin)->post(route('pos-machines.store'), $this->newMachinePayload());
+        $machine = PosMachine::query()->where('code', 'POS-02')->firstOrFail();
+        $originalSalt = $machine->supervisor_pin_salt;
+        $originalHash = $machine->supervisor_pin_hash;
+
+        $this->actingAs($admin)->put(route('pos-machines.update', $machine), [
+            'name' => 'Kasir depan',
+            'code' => 'POS-02',
+            'supervisor_pin' => '',
+        ])->assertSessionHasNoErrors();
+        $this->assertSame($originalHash, $machine->refresh()->supervisor_pin_hash);
+
+        $this->actingAs($admin)->put(route('pos-machines.update', $machine), [
+            'name' => 'Kasir depan',
+            'code' => 'POS-02',
+            'supervisor_pin' => '864201',
+        ])->assertSessionHasNoErrors();
+        $machine->refresh();
+        $this->assertNotSame($originalSalt, $machine->supervisor_pin_salt);
+        $this->assertSame(hash_hmac('sha256', '864201', (string) $machine->supervisor_pin_salt), $machine->supervisor_pin_hash);
+    }
+
+    public function test_machine_without_a_pin_must_get_one_on_its_next_save(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $machine = PosMachine::create(['name' => 'Mesin POS 01', 'code' => 'POS-01', 'is_active' => true]);
+
+        $this->actingAs($admin)->get(route('pos-machines.index'))
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('machines.data.0.has_supervisor_pin', false)
+                ->where('machines.data.0.supervisor_pin_changed_label', null));
+
+        $this->actingAs($admin)->from(route('pos-machines.index'))->put(route('pos-machines.update', $machine), [
+            'name' => 'Mesin POS 01',
+            'code' => 'POS-01',
+        ])->assertSessionHasErrors(['supervisor_pin' => 'Masukkan PIN Supervisor 6 angka.']);
+    }
+
     /** @return array{Location, Location} */
     private function twoLocations(): array
     {
@@ -337,6 +420,7 @@ class PosMachineManagementTest extends TestCase
         return [
             'name' => 'Kasir depan',
             'code' => 'POS-02',
+            'supervisor_pin' => '135790',
         ];
     }
 }

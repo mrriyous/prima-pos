@@ -31,6 +31,7 @@ type Receiving = {
     received_at_display: string;
     branch: string;
     reason_label: string;
+    supplier_name: string | null;
     notes: string | null;
     status: string;
     status_label: string;
@@ -150,6 +151,10 @@ defineOptions({
                     <div>
                         <p class="text-muted-foreground">Alasan Penerimaan</p>
                         <p class="font-medium">{{ receiving.reason_label }}</p>
+                    </div>
+                    <div v-if="receiving.supplier_name">
+                        <p class="text-muted-foreground">Supplier</p>
+                        <p class="font-medium">{{ receiving.supplier_name }}</p>
                     </div>
                     <div>
                         <p class="text-muted-foreground">Dibuat oleh</p>

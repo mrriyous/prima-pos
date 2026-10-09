@@ -15,7 +15,7 @@ class ProductUnitService
         private readonly ProductPricingService $pricing,
     ) {}
 
-    /** @param array{name: string, abbreviation: string, price: int|float|string} $data */
+    /** @param array{name: string, abbreviation: string, price: int|float|string, price_wholesale: int|float|string} $data */
     public function createBase(Product $product, array $data): ProductUnit
     {
         return DB::transaction(function () use ($product, $data): ProductUnit {
@@ -28,14 +28,14 @@ class ProductUnitService
                 'is_default_purchase_unit' => true,
                 'is_active' => true,
             ]);
-            $this->setPrice($unit, $data['price']);
+            $this->setPrice($unit, $data);
             $product->update(['unit' => $unit->abbreviation]);
 
             return $unit;
         });
     }
 
-    /** @param array{name: string, abbreviation: string, conversion_quantity: int|float|string, price: int|float|string, is_default_sale_unit?: bool, is_default_purchase_unit?: bool, barcode?: string|null} $data */
+    /** @param array{name: string, abbreviation: string, conversion_quantity: int|float|string, price: int|float|string, price_wholesale: int|float|string, is_default_sale_unit?: bool, is_default_purchase_unit?: bool, barcode?: string|null} $data */
     public function create(Product $product, array $data): ProductUnit
     {
         return DB::transaction(function () use ($product, $data): ProductUnit {
@@ -48,7 +48,7 @@ class ProductUnitService
                 'is_default_purchase_unit' => false,
                 'is_active' => true,
             ]);
-            $this->setPrice($unit, $data['price']);
+            $this->setPrice($unit, $data);
             $this->assignRoles($unit, $data);
             if (filled($data['barcode'] ?? null)) {
                 $this->barcodes->create($unit, ['barcode' => (string) $data['barcode']]);
@@ -58,7 +58,7 @@ class ProductUnitService
         });
     }
 
-    /** @param array{name: string, abbreviation: string, conversion_quantity?: int|float|string, price: int|float|string, is_default_sale_unit?: bool, is_default_purchase_unit?: bool} $data */
+    /** @param array{name: string, abbreviation: string, conversion_quantity?: int|float|string, price: int|float|string, price_wholesale: int|float|string, is_default_sale_unit?: bool, is_default_purchase_unit?: bool} $data */
     public function update(ProductUnit $unit, array $data): ProductUnit
     {
         return DB::transaction(function () use ($unit, $data): ProductUnit {
@@ -73,7 +73,7 @@ class ProductUnitService
                 $attributes['conversion_quantity'] = $data['conversion_quantity'];
             }
             $unit->update($attributes);
-            $this->setPrice($unit, $data['price']);
+            $this->setPrice($unit, $data);
             $this->assignRoles($unit, $data);
             if ($unit->is_base_unit) {
                 $unit->product->update(['unit' => $unit->abbreviation]);
@@ -108,16 +108,19 @@ class ProductUnitService
     }
 
     /**
-     * A new price row only when the amount changes, so price history stays meaningful.
+     * A new price row only when an amount changes, so price history stays meaningful.
+     *
+     * @param  array{price: int|float|string, price_wholesale: int|float|string}  $data
      */
-    private function setPrice(ProductUnit $unit, int|float|string $amount): void
+    private function setPrice(ProductUnit $unit, array $data): void
     {
-        $current = $unit->mainRetailPrice();
-        if ($current !== null && round((float) $current->amount, 2) === round((float) $amount, 2)) {
+        $amount = (float) $data['price'];
+        $amountWholesale = (float) $data['price_wholesale'];
+        if ($unit->mainRetailPrice()?->hasAmounts($amount, $amountWholesale)) {
             return;
         }
 
-        $this->pricing->change($unit, (float) $amount, null, now(), null, null, auth()->user(), main: true);
+        $this->pricing->change($unit, $amount, $amountWholesale, null, now(), null, null, auth()->user(), main: true);
     }
 
     /**

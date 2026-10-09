@@ -45,8 +45,6 @@ class ProductCategoryService
                 $category = ProductCategory::create($attributes);
             }
 
-            activity()->performedOn($category)->causedBy($actor)->log('Kategori produk dibuat');
-
             return $category;
         });
     }
@@ -54,7 +52,7 @@ class ProductCategoryService
     /** @param array{name: string, code: string, parent_id?: int|null, description?: string|null} $data */
     public function update(User $actor, ProductCategory $category, array $data): ProductCategory
     {
-        return DB::transaction(function () use ($actor, $category, $data): ProductCategory {
+        return DB::transaction(function () use ($category, $data): ProductCategory {
             $locked = ProductCategory::query()->lockForUpdate()->findOrFail($category->id);
             $slug = $this->slug($data['name']);
 
@@ -76,15 +74,13 @@ class ProductCategoryService
                 'is_active' => true,
             ]);
 
-            activity()->performedOn($locked)->causedBy($actor)->log('Kategori produk diperbarui');
-
             return $locked;
         });
     }
 
     public function delete(User $actor, ProductCategory $category): void
     {
-        DB::transaction(function () use ($actor, $category): void {
+        DB::transaction(function () use ($category): void {
             $locked = ProductCategory::query()->lockForUpdate()->findOrFail($category->id);
 
             if ($locked->children()->exists()) {
@@ -99,7 +95,6 @@ class ProductCategoryService
                 ]);
             }
 
-            activity()->performedOn($locked)->causedBy($actor)->log('Kategori produk dihapus');
             $locked->delete();
         });
     }

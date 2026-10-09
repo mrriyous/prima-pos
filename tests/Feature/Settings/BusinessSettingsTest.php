@@ -56,7 +56,7 @@ class BusinessSettingsTest extends TestCase
             'location_code' => 'UTAMA',
         ]);
         $this->assertSame($template, BusinessSetting::current()->receipt_template);
-        $this->assertDatabaseHas('activity_log', ['description' => 'Pengaturan bisnis diperbarui']);
+        $this->assertDatabaseHas('activity_log', ['subject_type' => BusinessSetting::class, 'event' => 'updated', 'causer_id' => $admin->id]);
     }
 
     public function test_locations_open_inside_business_setup(): void

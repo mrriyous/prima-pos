@@ -18,8 +18,10 @@ type ReceivingRow = {
     id: number;
     number: string;
     received_at: string;
+    recorded_at: string;
     branch: string;
     reason_label: string;
+    supplier_name: string | null;
     items_count: number;
     status: string;
     status_label: string;
@@ -92,7 +94,9 @@ defineOptions({
 <template>
     <Head title="Penerimaan Stok" />
     <main class="app-page">
-        <header class="app-page-header flex flex-wrap items-start justify-between gap-4">
+        <header
+            class="app-page-header flex flex-wrap items-start justify-between gap-4"
+        >
             <div>
                 <h1 class="app-page-title">Penerimaan Stok</h1>
                 <p class="text-muted-foreground">
@@ -109,7 +113,10 @@ defineOptions({
         </header>
 
         <section class="app-card overflow-hidden">
-            <form class="app-card-header grid gap-3 lg:grid-cols-[minmax(220px,1fr)_160px_160px_160px_auto]" @submit.prevent="applyFilters">
+            <form
+                class="app-card-header grid gap-3 lg:grid-cols-[minmax(220px,1fr)_160px_160px_160px_auto]"
+                @submit.prevent="applyFilters"
+            >
                 <div class="relative">
                     <Label for="receiving-search" class="sr-only">Cari</Label>
                     <Search
@@ -123,7 +130,9 @@ defineOptions({
                     />
                 </div>
                 <div>
-                    <Label for="receiving-status-filter" class="sr-only">Status</Label>
+                    <Label for="receiving-status-filter" class="sr-only"
+                        >Status</Label
+                    >
                     <CustomSelect
                         id="receiving-status-filter"
                         v-model="filters.status"
@@ -158,7 +167,11 @@ defineOptions({
                         </tr>
                     </thead>
                     <tbody>
-                        <tr v-for="row in receivings.data" :key="row.id" class="hover:bg-muted/30 border-t">
+                        <tr
+                            v-for="row in receivings.data"
+                            :key="row.id"
+                            class="hover:bg-muted/30 border-t"
+                        >
                             <td class="px-5 py-4">
                                 <Link
                                     :href="
@@ -171,9 +184,22 @@ defineOptions({
                                     {{ row.number }}
                                 </Link>
                             </td>
-                            <td class="px-5 py-4">{{ row.received_at }}</td>
+                            <td class="px-5 py-4">
+                                <p>{{ row.received_at }}</p>
+                                <p class="text-muted-foreground mt-1 text-xs">
+                                    {{ row.recorded_at }}
+                                </p>
+                            </td>
                             <td class="px-5 py-4">{{ row.branch }}</td>
-                            <td class="px-5 py-4">{{ row.reason_label }}</td>
+                            <td class="px-5 py-4">
+                                <p>{{ row.reason_label }}</p>
+                                <p
+                                    v-if="row.supplier_name"
+                                    class="text-muted-foreground mt-1 text-xs"
+                                >
+                                    {{ row.supplier_name }}
+                                </p>
+                            </td>
                             <td class="px-5 py-4 text-right font-medium">
                                 {{ row.items_count }}
                             </td>
@@ -193,8 +219,12 @@ defineOptions({
                         </tr>
                         <tr v-if="!receivings.data.length">
                             <td colspan="7" class="px-5 py-16 text-center">
-                                <PackagePlus class="text-muted-foreground mx-auto size-8"/>
-                                <h3 class="mt-3 font-semibold">Belum ada penerimaan</h3>
+                                <PackagePlus
+                                    class="text-muted-foreground mx-auto size-8"
+                                />
+                                <h3 class="mt-3 font-semibold">
+                                    Belum ada penerimaan
+                                </h3>
                                 <p class="text-muted-foreground mt-1 text-sm">
                                     Buat penerimaan baru untuk menambah stok
                                     banyak produk sekaligus.
@@ -210,7 +240,10 @@ defineOptions({
                     </tbody>
                 </table>
             </div>
-            <div v-if="receivings.total" class="flex items-center justify-between border-t px-5 py-3">
+            <div
+                v-if="receivings.total"
+                class="flex items-center justify-between border-t px-5 py-3"
+            >
                 <p class="text-muted-foreground text-sm">
                     Menampilkan {{ receivings.from }}–{{ receivings.to }} dari
                     {{ receivings.total }} dokumen
@@ -225,12 +258,21 @@ defineOptions({
                         :disabled="!link.url"
                     >
                         <Link v-if="link.url" :href="link.url" preserve-scroll>
-                            <ChevronLeft v-if="link.label.includes('Previous')" class="size-4"/>
-                            <ChevronRight v-else-if="link.label.includes('Next')" class="size-4"/>
+                            <ChevronLeft
+                                v-if="link.label.includes('Previous')"
+                                class="size-4"
+                            />
+                            <ChevronRight
+                                v-else-if="link.label.includes('Next')"
+                                class="size-4"
+                            />
                             <span v-else v-html="link.label" />
                         </Link>
                         <span v-else>
-                            <ChevronLeft v-if="link.label.includes('Previous')" class="size-4"/>
+                            <ChevronLeft
+                                v-if="link.label.includes('Previous')"
+                                class="size-4"
+                            />
                             <ChevronRight v-else class="size-4" />
                         </span>
                     </Button>

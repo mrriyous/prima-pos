@@ -31,6 +31,7 @@ const form = useForm({
     abbreviation: '',
     conversion_quantity: '' as number | string,
     price: null as number | null,
+    price_wholesale: null as number | null,
     is_default_sale_unit: false,
     is_default_purchase_unit: false,
     barcode: '',
@@ -44,6 +45,7 @@ watch([() => open.value, () => props.unit?.id], ([isOpen]) => {
         abbreviation: props.unit?.abbreviation ?? '',
         conversion_quantity: props.unit?.conversion_quantity ?? '',
         price: props.unit?.price ?? null,
+        price_wholesale: props.unit?.price_wholesale ?? null,
         is_default_sale_unit: props.unit?.is_default_sale_unit ?? false,
         is_default_purchase_unit: props.unit?.is_default_purchase_unit ?? false,
         barcode: '',
@@ -137,13 +139,22 @@ function submit(): void {
                     </p>
                     <InputError :message="form.errors.conversion_quantity" />
                 </div>
-                <div class="app-form-field">
-                    <Label for="unit-price" required>Harga Jual</Label>
-                    <CurrencyInput id="unit-price" v-model="form.price" />
-                    <p class="text-muted-foreground text-xs">
-                        Tentukan harga jual untuk satuan ini.
-                    </p>
-                    <InputError :message="form.errors.price" />
+                <div class="grid gap-4 sm:grid-cols-2">
+                    <div class="app-form-field">
+                        <Label for="unit-price" required>Harga Jual</Label>
+                        <CurrencyInput id="unit-price" v-model="form.price" />
+                        <InputError :message="form.errors.price" />
+                    </div>
+                    <div class="app-form-field">
+                        <Label for="unit-wholesale-price" required
+                            >Harga Grosir</Label
+                        >
+                        <CurrencyInput
+                            id="unit-wholesale-price"
+                            v-model="form.price_wholesale"
+                        />
+                        <InputError :message="form.errors.price_wholesale" />
+                    </div>
                 </div>
                 <div v-if="!unit" class="app-form-field">
                     <Label for="unit-barcode">Barcode</Label>

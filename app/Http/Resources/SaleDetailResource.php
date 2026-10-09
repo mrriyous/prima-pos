@@ -91,6 +91,8 @@ class SaleDetailResource extends JsonResource
                 'quantity' => (float) $item->quantity,
                 'unit_price' => (float) $item->unit_price,
                 'unit_price_formatted' => CashierShift::formatRupiah($item->unit_price),
+                'price_type' => $item->price_type,
+                'price_type_label' => $item->price_type_label,
                 'subtotal' => (float) $item->subtotal,
                 'subtotal_formatted' => CashierShift::formatRupiah($item->subtotal),
                 'discount' => (float) $item->discount_amount,

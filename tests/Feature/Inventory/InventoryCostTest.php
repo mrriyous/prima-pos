@@ -9,6 +9,7 @@ use App\Models\ProductUnit;
 use App\Models\User;
 use App\Services\Inventory\InventoryService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Validation\ValidationException;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\Concerns\OperatesCashierShifts;
 use Tests\TestCase;
@@ -122,37 +123,6 @@ class InventoryCostTest extends TestCase
         $this->assertSame(162000.0, (float) $balance->stock_value);
     }
 
-    public function test_physical_count_adjusts_stock_value_and_records_the_variance(): void
-    {
-        $manager = User::factory()->manager()->create();
-        $product = $this->createProduct(stock: 10, cost: 8000);
-
-        $this->actingAs($manager)->post(route('inventory.adjustments.store'), [
-            'product_id' => $product->id,
-            'counted_quantity' => 7,
-            'reason' => 'Stok opname bulanan',
-        ])->assertRedirect(route('inventory.index'));
-
-        $balance = InventoryBalance::query()->where('product_id', $product->id)->firstOrFail();
-        $this->assertSame(7.0, (float) $balance->quantity);
-        $this->assertSame(56000.0, (float) $balance->stock_value);
-        $this->assertSame(7, $product->refresh()->stock_quantity);
-        $this->assertDatabaseHas('inventory_transactions', [
-            'type' => 'stock_count',
-            'notes' => 'Stok opname bulanan',
-        ]);
-        $this->assertDatabaseHas('inventory_transaction_lines', [
-            'product_id' => $product->id,
-            'base_quantity' => -3,
-            'total_cost' => -24000,
-            'balance_quantity_after' => 7,
-            'average_cost_after' => 8000,
-        ]);
-        $this->assertDatabaseHas('activity_log', [
-            'description' => 'Stok disesuaikan berdasarkan hitung fisik',
-        ]);
-    }
-
     public function test_inventory_page_lists_balances_without_unit_barcode_options(): void
     {
         $user = User::factory()->manager()->create();
@@ -185,11 +155,14 @@ class InventoryCostTest extends TestCase
             'stock_receipt',
             'Nota penerimaan uji',
         );
-        $this->actingAs($user)->post(route('inventory.issues.store'), [
-            'product_unit_id' => $unit->id,
-            'quantity' => 1,
-            'notes' => 'Pemakaian internal',
-        ])->assertRedirect(route('inventory.index'));
+        app(InventoryService::class)->issue(
+            $user,
+            $product,
+            $unit,
+            1,
+            'stock_issue',
+            'Pemakaian internal',
+        );
 
         $this->actingAs($user)->get(route('inventory.movements', [
             'type' => 'receipt',
@@ -275,11 +248,14 @@ class InventoryCostTest extends TestCase
         $product = $this->createProduct(stock: 20, cost: 8000);
         $unit = $product->units()->where('is_base_unit', true)->firstOrFail();
 
-        $this->actingAs($user)->post(route('inventory.issues.store'), [
-            'product_unit_id' => $unit->id,
-            'quantity' => 3,
-            'notes' => 'Kemasan rusak saat kirim',
-        ])->assertRedirect(route('inventory.index'));
+        app(InventoryService::class)->issue(
+            $user,
+            $product,
+            $unit,
+            3,
+            'stock_issue',
+            'Kemasan rusak saat kirim',
+        );
 
         $balance = InventoryBalance::query()->where('product_id', $product->id)->firstOrFail();
         $this->assertSame(17.0, (float) $balance->quantity);
@@ -313,11 +289,14 @@ class InventoryCostTest extends TestCase
             'is_active' => true,
         ]);
 
-        $this->actingAs($user)->post(route('inventory.issues.store'), [
-            'product_unit_id' => $carton->id,
-            'quantity' => 1,
-            'notes' => 'Pemakaian internal dapur',
-        ])->assertRedirect(route('inventory.index'));
+        app(InventoryService::class)->issue(
+            $user,
+            $product,
+            $carton,
+            1,
+            'stock_issue',
+            'Pemakaian internal dapur',
+        );
 
         $balance = InventoryBalance::query()->where('product_id', $product->id)->firstOrFail();
         $this->assertSame(10.0, (float) $balance->quantity);
@@ -334,17 +313,25 @@ class InventoryCostTest extends TestCase
         $product = $this->createProduct(stock: 2, cost: 8000);
         $unit = $product->units()->where('is_base_unit', true)->firstOrFail();
 
-        $this->actingAs($user)->from(route('inventory.index'))->post(route('inventory.issues.store'), [
-            'product_unit_id' => $unit->id,
-            'quantity' => 5,
-            'notes' => 'Koreksi stok rusak',
-        ])->assertRedirect(route('inventory.index'))
-            ->assertSessionHasErrors('quantity');
+        try {
+            app(InventoryService::class)->issue(
+                $user,
+                $product,
+                $unit,
+                5,
+                'stock_issue',
+                'Koreksi stok rusak',
+                quantityErrorKey: 'quantity',
+            );
+            $this->fail('Stok keluar melebihi saldo seharusnya ditolak.');
+        } catch (ValidationException $error) {
+            $this->assertArrayHasKey('quantity', $error->errors());
+        }
 
         $this->assertSame(2.0, (float) InventoryBalance::query()->where('product_id', $product->id)->value('quantity'));
     }
 
-    public function test_cashiers_cannot_search_or_issue_inventory(): void
+    public function test_cashiers_cannot_use_management_inventory_routes(): void
     {
         $cashier = User::factory()->create();
         $product = $this->createProduct(stock: 10, cost: 8000);
@@ -352,10 +339,13 @@ class InventoryCostTest extends TestCase
 
         $this->actingAs($cashier)->getJson(route('inventory.products.search', ['q' => 'Biskuit']))
             ->assertForbidden();
-        $this->actingAs($cashier)->post(route('inventory.issues.store'), [
-            'product_unit_id' => $unit->id,
-            'quantity' => 1,
-            'notes' => 'Tidak boleh dari kasir',
+        $this->actingAs($cashier)->post(route('inventory.adjustments.store'), [
+            'reason' => 'damaged',
+            'items' => [[
+                'product_id' => $product->id,
+                'product_unit_id' => $unit->id,
+                'quantity' => -1,
+            ]],
         ])->assertForbidden();
     }
 

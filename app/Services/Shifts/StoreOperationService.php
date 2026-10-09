@@ -85,7 +85,7 @@ class StoreOperationService
 
     public function forceCloseShift(User $actor, CashierShift $shift, string $notes): CashierShift
     {
-        return DB::transaction(function () use ($actor, $shift, $notes): CashierShift {
+        return DB::transaction(function () use ($shift, $notes): CashierShift {
             $locked = CashierShift::query()
                 ->whereKey($shift->id)
                 ->where('status', CashierShift::STATUS_OPEN)
@@ -108,11 +108,6 @@ class StoreOperationService
                 'closing_notes' => $notes,
                 'closed_at' => now(),
             ]);
-
-            activity()->performedOn($locked)->causedBy($actor)->withProperties([
-                'expected_balance' => $expected,
-                'force_closed' => true,
-            ])->log('Shift dihentikan');
 
             $locked->loadMissing(['cashier', 'posMachine']);
             $cashier = $locked->cashier;
@@ -152,12 +147,6 @@ class StoreOperationService
                 'closed_at' => now(),
             ]);
             $shift->forceFill(['z_report' => $reports->render($snapshot, $countedBalance, $notes, $shift->closed_at->toIso8601String(), $width)])->save();
-
-            activity()->performedOn($shift)->causedBy($user)->withProperties([
-                'expected_balance' => $expected,
-                'counted_balance' => $countedBalance,
-                'difference' => $countedBalance - $expected,
-            ])->log('Shift ditutup');
 
             return $shift->refresh();
         });

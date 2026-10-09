@@ -42,6 +42,7 @@ type ReceivingDetail = {
     number: string;
     received_at: string;
     reason: string;
+    supplier_name: string | null;
     notes: string | null;
     items: Array<{
         product_id: number;
@@ -102,6 +103,7 @@ const form = useForm({
     received_at:
         props.receiving?.received_at ?? props.defaults?.received_at ?? '',
     reason: props.receiving?.reason ?? 'supplier_purchase',
+    supplier_name: props.receiving?.supplier_name ?? '',
     notes: props.receiving?.notes ?? '',
     items: initialItems,
     complete: false as boolean,
@@ -168,7 +170,10 @@ function addProduct(product: InventoryProductOption): void {
         base_unit: product.unit,
         unit_id: unit.id,
         quantity: 1,
-        unit_cost: defaultUnitCost(product.cost_price, unit.conversion_quantity),
+        unit_cost: defaultUnitCost(
+            product.cost_price,
+            unit.conversion_quantity,
+        ),
         notes: '',
         units: product.units,
     });
@@ -214,7 +219,9 @@ function setUnit(item: LineItem, value: string): void {
     const nextConversion = next?.conversion_quantity || 1;
     if (item.unit_cost != null && previousConversion > 0) {
         item.unit_cost =
-            Math.round((item.unit_cost / previousConversion) * nextConversion * 10000) / 10000;
+            Math.round(
+                (item.unit_cost / previousConversion) * nextConversion * 10000,
+            ) / 10000;
     }
     item.unit_id = unitId;
 }
@@ -265,6 +272,7 @@ function submit(): void {
     const data = {
         received_at: form.received_at,
         reason: form.reason,
+        supplier_name: form.supplier_name || null,
         notes: form.notes || null,
         items: payloadItems(),
         complete: form.complete,
@@ -358,14 +366,25 @@ defineOptions({
                         <Input :model-value="defaultLocation.name" disabled />
                     </div>
                 </div>
-                <div class="app-form-field">
-                    <Label>Catatan</Label>
-                    <Textarea
-                        v-model="form.notes"
-                        rows="2"
-                        placeholder="Opsional: nomor faktur, pemasok, atau keterangan lain"
-                    />
-                    <InputError :message="form.errors.notes" />
+                <div class="grid gap-4 md:grid-cols-2">
+                    <div class="app-form-field">
+                        <Label for="supplier-name">Nama Supplier</Label>
+                        <Input
+                            id="supplier-name"
+                            v-model="form.supplier_name"
+                            placeholder="Opsional"
+                        />
+                        <InputError :message="form.errors.supplier_name" />
+                    </div>
+                    <div class="app-form-field">
+                        <Label>Catatan</Label>
+                        <Textarea
+                            v-model="form.notes"
+                            rows="2"
+                            placeholder="Opsional: nomor faktur atau keterangan lain"
+                        />
+                        <InputError :message="form.errors.notes" />
+                    </div>
                 </div>
             </div>
         </section>

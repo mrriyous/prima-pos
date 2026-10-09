@@ -33,6 +33,7 @@ class StockReceivingService
                 'number' => $this->temporaryNumber(),
                 'received_at' => $data['received_at'],
                 'reason' => $data['reason'],
+                'supplier_name' => $data['supplier_name'] ?? null,
                 'notes' => $data['notes'] ?? null,
                 'status' => StockReceiving::STATUS_DRAFT,
                 'created_by' => $user->id,
@@ -61,6 +62,7 @@ class StockReceivingService
             $receiving->update([
                 'received_at' => $data['received_at'],
                 'reason' => $data['reason'],
+                'supplier_name' => $data['supplier_name'] ?? null,
                 'notes' => $data['notes'] ?? null,
             ]);
             $this->syncItems($receiving, $items);
@@ -141,11 +143,6 @@ class StockReceivingService
                 'completed_at' => now(),
                 'completed_by' => $user->id,
             ]);
-
-            activity()->performedOn($locked)->causedBy($user)->withProperties([
-                'number' => $locked->number,
-                'item_count' => $items->count(),
-            ])->log('Penerimaan stok diselesaikan');
 
             return $locked->fresh(['items.product', 'items.unit', 'creator', 'completedBy', 'inventoryTransactions.lines']);
         });

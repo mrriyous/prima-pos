@@ -3,6 +3,7 @@
 use App\Http\Controllers\Auth\RegisterController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\InventoryController;
+use App\Http\Controllers\InventoryOperationController;
 use App\Http\Controllers\LabelPrintingController;
 use App\Http\Controllers\LegalController;
 use App\Http\Controllers\LocationController;
@@ -17,6 +18,7 @@ use App\Http\Controllers\SaleController;
 use App\Http\Controllers\SaleReturnController;
 use App\Http\Controllers\ShiftReportController;
 use App\Http\Controllers\StaffController;
+use App\Http\Controllers\StockOpnameController;
 use App\Http\Controllers\StockReceivingController;
 use App\Support\Access;
 use Illuminate\Support\Facades\Route;
@@ -83,8 +85,21 @@ Route::middleware(['auth', 'verified', 'active', 'tenant', 'store.ready'])->grou
             Route::get('inventory/export', [InventoryController::class, 'export'])->name('inventory.export');
             Route::get('inventory/movements', [InventoryController::class, 'movements'])->name('inventory.movements');
             Route::get('inventory/products', [InventoryController::class, 'searchProducts'])->name('inventory.products.search');
-            Route::post('inventory/issues', [InventoryController::class, 'issue'])->name('inventory.issues.store');
-            Route::post('inventory/adjustments', [InventoryController::class, 'adjust'])->name('inventory.adjustments.store');
+            Route::get('inventory/adjustments', [InventoryOperationController::class, 'adjustments'])->name('inventory.adjustments.index');
+            Route::get('inventory/adjustments/create', [InventoryOperationController::class, 'createAdjustment'])->name('inventory.adjustments.create');
+            Route::post('inventory/adjustments', [InventoryOperationController::class, 'storeAdjustment'])->name('inventory.adjustments.store');
+            Route::get('inventory/stock-opnames', [StockOpnameController::class, 'index'])->name('inventory.opnames.index');
+            Route::get('inventory/stock-opnames/create', [StockOpnameController::class, 'create'])->name('inventory.opnames.create');
+            Route::post('inventory/stock-opnames', [StockOpnameController::class, 'store'])->name('inventory.opnames.store');
+            Route::get('inventory/stock-opnames/{stockOpname}', [StockOpnameController::class, 'show'])->name('inventory.opnames.show');
+            Route::get('inventory/stock-opnames/{stockOpname}/edit', [StockOpnameController::class, 'edit'])->name('inventory.opnames.edit');
+            Route::put('inventory/stock-opnames/{stockOpname}', [StockOpnameController::class, 'update'])->name('inventory.opnames.update');
+            Route::post('inventory/stock-opnames/{stockOpname}/publish', [StockOpnameController::class, 'publish'])->name('inventory.opnames.publish');
+            Route::post('inventory/stock-opnames/{stockOpname}/cancel', [StockOpnameController::class, 'cancel'])->name('inventory.opnames.cancel');
+            Route::post('inventory/stock-opname-locations/{locationRun}/recount', [StockOpnameController::class, 'recount'])->name('inventory.opnames.recount');
+            Route::post('inventory/stock-opname-locations/{locationRun}/approve', [StockOpnameController::class, 'approve'])->name('inventory.opnames.approve');
+            Route::post('inventory/stock-opname-locations/{locationRun}/cancel', [StockOpnameController::class, 'cancelLocation'])->name('inventory.opnames.location.cancel');
+            Route::post('inventory/stock-opname-assignments/{assignment}/reassign', [StockOpnameController::class, 'reassign'])->name('inventory.opnames.reassign');
         });
 
         Route::prefix('stock-receivings')->name('stock-receivings.')->group(function () {

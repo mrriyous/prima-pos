@@ -13,39 +13,48 @@ use Illuminate\Validation\ValidationException;
 
 class ProductPricingService
 {
-    public function replace(ProductUnit $unit, ProductPrice $price, float $amount, CarbonInterface $startsAt, ?CarbonInterface $endsAt, ?string $reason, ?User $actor): ProductPrice
+    /**
+     * Editing a price updates that row as entered. Sales keep their own unit prices,
+     * so changing a period never rewrites past transactions.
+     */
+    public function update(ProductUnit $unit, ProductPrice $price, float $amount, float $amountWholesale, ?int $locationId, CarbonInterface $startsAt, ?CarbonInterface $endsAt, ?string $reason): ProductPrice
     {
-        if ($price->product_unit_id !== $unit->id || $price->price_type !== 'retail' || $price->trashed()) {
+        if ($price->product_unit_id !== $unit->id || $price->trashed()) {
             throw ValidationException::withMessages(['price' => 'Harga yang dipilih tidak ditemukan.']);
         }
+        if ($price->is_main_price && $locationId !== null) {
+            throw ValidationException::withMessages(['location_ids' => 'Harga utama berlaku untuk semua lokasi.']);
+        }
+        $this->assertLocationBelongsToProduct($unit, $locationId);
 
-        return DB::transaction(function () use ($unit, $price, $amount, $startsAt, $endsAt, $reason, $actor): ProductPrice {
-            $price = ProductPrice::query()->whereKey($price->id)->lockForUpdate()->firstOrFail();
-            if ($price->starts_at?->isFuture()) {
-                $this->cancel($price, $actor);
-            }
+        $price->update([
+            'location_id' => $locationId,
+            'amount' => $amount,
+            'amount_wholesale' => $amountWholesale,
+            'starts_at' => $startsAt,
+            'ends_at' => $endsAt,
+            'change_reason' => $reason,
+            'is_active' => true,
+        ]);
+        $unit->unsetRelation('prices');
+        $unit->unsetRelation('resolvablePrices');
 
-            return $this->change($unit, $amount, $price->location_id, $startsAt, $endsAt, $reason, $actor, $price->is_main_price);
-        });
+        return $price;
     }
 
     /**
      * Main prices (all locations, set by editing the unit) and other prices each keep
      * their own timeline, so a temporary or scheduled price never ends the main price.
      */
-    public function change(ProductUnit $unit, float $amount, ?int $locationId, CarbonInterface $startsAt, ?CarbonInterface $endsAt, ?string $reason, ?User $actor, bool $main = false): ProductPrice
+    public function change(ProductUnit $unit, float $amount, float $amountWholesale, ?int $locationId, CarbonInterface $startsAt, ?CarbonInterface $endsAt, ?string $reason, ?User $actor, bool $main = false): ProductPrice
     {
         $this->assertLocationBelongsToProduct($unit, $locationId);
         $main = $main && $locationId === null;
 
-        return DB::transaction(function () use ($unit, $amount, $locationId, $startsAt, $endsAt, $reason, $actor, $main): ProductPrice {
+        return DB::transaction(function () use ($unit, $amount, $amountWholesale, $locationId, $startsAt, $endsAt, $reason, $actor, $main): ProductPrice {
             $prices = $this->lockedScope($unit, $locationId, $main);
-            if ($prices->contains(fn (ProductPrice $price): bool => $price->starts_at?->equalTo($startsAt) ?? false)) {
-                throw ValidationException::withMessages(['starts_time' => 'Sudah ada perubahan harga pada waktu tersebut.']);
-            }
-
             $current = $prices->first(fn (ProductPrice $price): bool => $price->isEffectiveAt($startsAt));
-            if ($endsAt === null && $current && round((float) $current->amount, 2) === round($amount, 2)) {
+            if ($endsAt === null && $current?->hasAmounts($amount, $amountWholesale)) {
                 return $current;
             }
 
@@ -53,9 +62,6 @@ class ProductPricingService
                 ->filter(fn (ProductPrice $price): bool => $price->starts_at?->gt($startsAt) ?? false)
                 ->sortBy('starts_at')
                 ->first();
-            if ($endsAt !== null && $next !== null && $endsAt->gt($next->starts_at)) {
-                throw ValidationException::withMessages(['ends_time' => 'Periode harga bertabrakan dengan perubahan harga berikutnya.']);
-            }
 
             if ($current) {
                 $current->update([
@@ -67,8 +73,8 @@ class ProductPricingService
             $price = $unit->prices()->create([
                 'location_id' => $locationId,
                 'is_main_price' => $main,
-                'price_type' => 'retail',
                 'amount' => $amount,
+                'amount_wholesale' => $amountWholesale,
                 'starts_at' => $startsAt,
                 'ends_at' => $endsAt ?? $next?->starts_at,
                 'change_reason' => $reason,
@@ -80,8 +86,8 @@ class ProductPricingService
                 $unit->prices()->create([
                     'location_id' => $locationId,
                     'is_main_price' => $main,
-                    'price_type' => 'retail',
                     'amount' => $current->amount,
+                    'amount_wholesale' => $current->amount_wholesale,
                     'starts_at' => $endsAt,
                     'ends_at' => $next?->starts_at,
                     'created_by' => $actor?->id,
@@ -89,26 +95,8 @@ class ProductPricingService
                 ]);
             }
 
-            $activity = activity()->performedOn($price);
-            if ($actor) {
-                $activity->causedBy($actor);
-            }
-            $activity->withProperties([
-                'product' => $unit->product->name,
-                'unit' => $unit->name,
-                'location' => $locationId === null ? null : Location::query()->find($locationId)?->name,
-                'previous_amount' => $current === null ? null : (float) $current->amount,
-                'amount' => $amount,
-                'starts_at' => $startsAt->toIso8601String(),
-                'ends_at' => $endsAt?->toIso8601String(),
-                'reason' => $reason,
-            ])->log(match (true) {
-                $main => 'Harga utama diubah',
-                $locationId === null => 'Harga semua lokasi diubah',
-                default => 'Harga lokasi diubah',
-            });
-
             $unit->unsetRelation('prices');
+            $unit->unsetRelation('resolvablePrices');
 
             return $price;
         });
@@ -118,15 +106,15 @@ class ProductPricingService
      * A scheduled price is removed; a running price stops now, so sales made at it keep
      * the period it applied. The main price only changes through the unit.
      */
-    public function delete(ProductPrice $price, ?User $actor): void
+    public function delete(ProductPrice $price): void
     {
-        DB::transaction(function () use ($price, $actor): void {
+        DB::transaction(function () use ($price): void {
             $price = ProductPrice::query()->whereKey($price->id)->lockForUpdate()->firstOrFail();
             if ($price->is_main_price) {
                 throw ValidationException::withMessages(['price' => 'Harga utama diubah melalui Edit Satuan.']);
             }
             if ($price->status === 'scheduled') {
-                $this->cancel($price, $actor);
+                $this->cancel($price);
 
                 return;
             }
@@ -135,21 +123,15 @@ class ProductPricingService
             }
 
             $price->update(['ends_at' => now(), 'is_active' => false]);
-            $activity = activity()->performedOn($price);
-            if ($actor) {
-                $activity->causedBy($actor);
-            }
-            $activity->log('Harga dihapus');
         });
     }
 
-    private function cancel(ProductPrice $price, ?User $actor): void
+    private function cancel(ProductPrice $price): void
     {
-        DB::transaction(function () use ($price, $actor): void {
+        DB::transaction(function () use ($price): void {
             $price = ProductPrice::query()->whereKey($price->id)->lockForUpdate()->firstOrFail();
             $previous = ProductPrice::query()
                 ->where('product_unit_id', $price->product_unit_id)
-                ->where('price_type', $price->price_type)
                 ->when($price->location_id === null, fn ($query) => $query->whereNull('location_id'), fn ($query) => $query->where('location_id', $price->location_id))
                 ->where('is_main_price', $price->is_main_price)
                 ->where('is_active', true)
@@ -163,11 +145,6 @@ class ProductPricingService
             }
             $price->update(['is_active' => false]);
             $price->delete();
-            $activity = activity()->performedOn($price);
-            if ($actor) {
-                $activity->causedBy($actor);
-            }
-            $activity->log('Perubahan harga dihapus');
         });
     }
 
@@ -176,7 +153,6 @@ class ProductPricingService
     {
         return ProductPrice::query()
             ->where('product_unit_id', $unit->id)
-            ->where('price_type', 'retail')
             ->when($locationId === null, fn ($query) => $query->whereNull('location_id'), fn ($query) => $query->where('location_id', $locationId))
             ->where('is_main_price', $main)
             ->where('is_active', true)

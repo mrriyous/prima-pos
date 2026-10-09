@@ -38,6 +38,7 @@ use Illuminate\Support\Carbon;
  * @property-read string $received_at_date
  * @property-read string $received_at_label
  * @property-read string|null $completed_at_label
+ * @property-read string $recorded_at_label
  */
 #[Fillable([
     'number',
@@ -45,6 +46,7 @@ use Illuminate\Support\Carbon;
     'location_id',
     'branch_id',
     'received_at',
+    'supplier_name',
     'reason',
     'notes',
     'status',
@@ -138,6 +140,13 @@ class StockReceiving extends Model
         return $this->getLocalTime('completed_at', format: 'd/m/Y H:i');
     }
 
+    public function getRecordedAtLabelAttribute(): string
+    {
+        return $this->completed_at
+            ? 'Selesai '.$this->completed_at_label
+            : 'Dibuat '.$this->getLocalTime('created_at', format: 'd/m/Y H:i');
+    }
+
     /** @param  Builder<static>  $query */
     public function scopeSearch(Builder $query, ?string $term): void
     {
@@ -148,6 +157,7 @@ class StockReceiving extends Model
         $like = '%'.addcslashes($term, '%_\\').'%';
         $query->where(fn (Builder $inner) => $inner
             ->where('number', 'like', $like)
+            ->orWhere('supplier_name', 'like', $like)
             ->orWhere('notes', 'like', $like)
             ->orWhereHas('creator', fn (Builder $user) => $user->where('name', 'like', $like))
             ->orWhereHas('items.product', fn (Builder $product) => $product

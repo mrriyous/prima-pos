@@ -41,6 +41,7 @@ const form = useForm({
     scope: 'standard' as 'standard' | 'locations',
     location_ids: [] as number[],
     amount: null as number | null,
+    amount_wholesale: null as number | null,
     starts_date: '',
     starts_time: '',
     ends_date: '',
@@ -82,7 +83,6 @@ watch(
     ([isOpen]) => {
         if (!isOpen || !props.unit) return;
         const price = props.price;
-        const scheduled = price?.status === 'scheduled';
         locationMenuOpen.value = false;
         locationSearch.value = '';
         form.clearErrors();
@@ -93,8 +93,10 @@ watch(
                     ? []
                     : [price.location_id],
             amount: price?.amount ?? props.unit.price,
-            starts_date: scheduled ? (price.starts_date ?? '') : '',
-            starts_time: scheduled ? (price.starts_time ?? '') : '',
+            amount_wholesale:
+                price?.amount_wholesale ?? props.unit.price_wholesale,
+            starts_date: price?.starts_date ?? '',
+            starts_time: price?.starts_time ?? '',
             ends_date: price?.ends_date ?? '',
             ends_time: price?.ends_time ?? '',
             reason: price?.reason ?? '',
@@ -135,9 +137,9 @@ function toggleLocation(
         return;
     }
     form.scope = 'locations';
-    form.location_ids = [
-        ...new Set([...form.location_ids, location.location_id]),
-    ];
+    form.location_ids = editing.value
+        ? [location.location_id]
+        : [...new Set([...form.location_ids, location.location_id])];
 }
 
 function submit(): void {
@@ -196,7 +198,6 @@ function submit(): void {
                             <Button
                                 type="button"
                                 variant="outline"
-                                :disabled="editing"
                                 class="h-11 w-full justify-between px-4 font-normal"
                             >
                                 <span class="truncate">{{
@@ -312,10 +313,22 @@ function submit(): void {
                     <InputError :message="form.errors.location_ids" />
                 </div>
 
-                <div class="app-form-field">
-                    <Label for="new-price" required>Harga baru</Label>
-                    <CurrencyInput id="new-price" v-model="form.amount" />
-                    <InputError :message="form.errors.amount" />
+                <div class="grid gap-4 sm:grid-cols-2">
+                    <div class="app-form-field">
+                        <Label for="new-price" required>Harga Jual</Label>
+                        <CurrencyInput id="new-price" v-model="form.amount" />
+                        <InputError :message="form.errors.amount" />
+                    </div>
+                    <div class="app-form-field">
+                        <Label for="new-wholesale-price" required
+                            >Harga Grosir</Label
+                        >
+                        <CurrencyInput
+                            id="new-wholesale-price"
+                            v-model="form.amount_wholesale"
+                        />
+                        <InputError :message="form.errors.amount_wholesale" />
+                    </div>
                 </div>
 
                 <div class="app-form-field">

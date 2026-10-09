@@ -24,7 +24,7 @@ class LabelPrintingService
         return DB::transaction(function () use ($user, $data): LabelPrintBatch {
             $unitIds = collect($data['items'])->pluck('product_unit_id');
             $units = ProductUnit::query()
-                ->with(['product', 'barcodes', 'prices'])
+                ->with(['product', 'barcodes', 'resolvablePrices'])
                 ->whereIn('id', $unitIds)
                 ->where('is_active', true)
                 ->whereHas('product', fn ($query) => $query->where('is_active', true))
@@ -83,11 +83,6 @@ class LabelPrintingService
                 ]);
             }
 
-            activity()->performedOn($batch)->causedBy($user)->withProperties([
-                'label_type' => $batch->label_type,
-                'total_labels' => $batch->total_labels,
-            ])->log('Dokumen label dibuat');
-
             return $batch->load(['items', 'createdBy', 'reprintOf']);
         });
     }
@@ -119,11 +114,6 @@ class LabelPrintingService
                 ]);
                 $batch->items()->create($copy);
             }
-
-            activity()->performedOn($batch)->causedBy($user)->withProperties([
-                'reprint_of' => $original->batch_number,
-                'total_labels' => $batch->total_labels,
-            ])->log('Dokumen label dicetak ulang');
 
             return $batch->load(['items', 'createdBy', 'reprintOf']);
         });

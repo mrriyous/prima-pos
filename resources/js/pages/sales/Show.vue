@@ -41,6 +41,8 @@ type Item = {
     returnable_quantity: number;
     unit_price: number;
     unit_price_formatted: string;
+    price_type: 'retail' | 'wholesale';
+    price_type_label: string;
     subtotal: number;
     subtotal_formatted: string;
     discount: number;
@@ -462,7 +464,12 @@ function submitVoid(): void {
                                         </p>
                                     </td>
                                     <td class="px-3 py-2 text-right">
-                                        {{ item.unit_price_formatted }}
+                                        <p>{{ item.unit_price_formatted }}</p>
+                                        <span
+                                            v-if="item.price_type === 'wholesale'"
+                                            class="border-primary/20 bg-primary/10 text-primary mt-1 inline-block rounded-md border px-1.5 py-0.5 text-[11px] font-semibold"
+                                            >{{ item.price_type_label }}</span
+                                        >
                                     </td>
                                     <td class="px-3 py-2 text-right">
                                         <p>

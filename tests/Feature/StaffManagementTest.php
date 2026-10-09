@@ -39,7 +39,7 @@ class StaffManagementTest extends TestCase
         $this->assertTrue($staff->is_active);
         $this->assertNotNull($staff->email_verified_at);
         $this->assertTrue(Hash::check('password123', $staff->password));
-        $this->assertDatabaseHas('activity_log', ['description' => 'Akun staf dibuat']);
+        $this->assertDatabaseHas('activity_log', ['subject_type' => User::class, 'subject_id' => $staff->id, 'event' => 'created', 'causer_id' => $admin->id]);
     }
 
     public function test_new_admin_without_a_location_covers_every_outlet(): void
@@ -189,7 +189,7 @@ class StaffManagementTest extends TestCase
         $this->actingAs($admin)->delete(route('team.destroy', $cashier))->assertRedirect(route('team.index'));
 
         $this->assertSoftDeleted('users', ['id' => $cashier->id]);
-        $this->assertDatabaseHas('activity_log', ['description' => 'Akun staf dihapus']);
+        $this->assertDatabaseHas('activity_log', ['subject_type' => User::class, 'subject_id' => $cashier->id, 'event' => 'deleted', 'causer_id' => $admin->id]);
     }
 
     public function test_inactive_staff_cannot_log_in_and_existing_sessions_are_closed(): void
@@ -266,7 +266,7 @@ class StaffManagementTest extends TestCase
         ])->assertRedirect(route('team.index'))->assertSessionHasNoErrors();
 
         $this->assertTrue(Hash::check('password-baru-1', $staff->refresh()->password));
-        $this->assertDatabaseHas('activity_log', ['description' => 'Akses staf diperbarui']);
+        $this->assertDatabaseHas('activity_log', ['subject_type' => User::class, 'subject_id' => $staff->id, 'event' => 'updated', 'causer_id' => $admin->id]);
     }
 
     public function test_blank_password_on_update_keeps_the_current_password(): void

@@ -65,13 +65,12 @@ class PosDeviceCredentialService
 
     public function rotate(User $actor, PosMachine $machine): string
     {
-        return DB::transaction(function () use ($actor, $machine): string {
+        return DB::transaction(function () use ($machine): string {
             $locked = PosMachine::query()->lockForUpdate()->findOrFail($machine->id);
             if ($locked->device_token_hash) {
                 app(AuthenticationRevocationService::class)->revokeMachine(
                     $locked,
                     'Akses perangkat Mesin POS diganti oleh admin.',
-                    $actor,
                 );
             }
             $plainToken = 'ppd_'.Str::random(48);
@@ -91,20 +90,17 @@ class PosDeviceCredentialService
                 ->whereNull('revoked_at')
                 ->update(['revoked_at' => now()]);
 
-            activity()->performedOn($locked)->causedBy($actor)->log('Token perangkat Mesin POS diganti');
-
             return $plainToken;
         });
     }
 
     public function revoke(User $actor, PosMachine $machine): void
     {
-        DB::transaction(function () use ($actor, $machine): void {
+        DB::transaction(function () use ($machine): void {
             $locked = PosMachine::query()->lockForUpdate()->findOrFail($machine->id);
             app(AuthenticationRevocationService::class)->revokeMachine(
                 $locked,
                 'Akses perangkat Mesin POS dicabut oleh admin.',
-                $actor,
             );
             $locked->update([
                 'device_token_hash' => null,
@@ -113,7 +109,6 @@ class PosDeviceCredentialService
                 'device_assigned_at' => null,
                 'device_last_used_at' => null,
             ]);
-            activity()->performedOn($locked)->causedBy($actor)->log('Akses perangkat Mesin POS dicabut');
         });
     }
 }

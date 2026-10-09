@@ -28,6 +28,8 @@ use Illuminate\Support\Carbon;
  * @property string|null $barcode
  * @property string $unit_name
  * @property string $unit_price
+ * @property string $price_type
+ * @property-read string $price_type_label
  * @property string $subtotal
  * @property string $discount_amount
  * @property string|null $discount_percentage
@@ -38,10 +40,16 @@ use Illuminate\Support\Carbon;
  * @property-read float $returnable_quantity
  * @property-read float $line_total
  */
-#[Fillable(['sale_id', 'product_id', 'product_unit_id', 'product_price_id', 'product_name', 'product_sku', 'barcode', 'unit_name', 'unit_conversion', 'unit_price', 'quantity', 'quantity_in_base_unit', 'subtotal', 'gross_subtotal', 'discount_percentage', 'discount_amount', 'manual_discount_amount', 'discount_reason', 'receipt_discount_amount', 'total_discount_amount', 'net_subtotal', 'unit_cost', 'cost_total', 'gross_profit', 'stock_processed', 'stock_processed_at'])]
+#[Fillable(['sale_id', 'product_id', 'product_unit_id', 'product_price_id', 'price_type', 'product_name', 'product_sku', 'barcode', 'unit_name', 'unit_conversion', 'unit_price', 'quantity', 'quantity_in_base_unit', 'subtotal', 'gross_subtotal', 'discount_percentage', 'discount_amount', 'manual_discount_amount', 'discount_reason', 'receipt_discount_amount', 'total_discount_amount', 'net_subtotal', 'unit_cost', 'cost_total', 'gross_profit', 'stock_processed', 'stock_processed_at'])]
 class SaleItem extends Model
 {
     use AppActivityLog, SoftDeletes;
+
+    public const PRICE_RETAIL = 'retail';
+
+    public const PRICE_WHOLESALE = 'wholesale';
+
+    public const PRICE_TYPES = [self::PRICE_RETAIL, self::PRICE_WHOLESALE];
 
     protected function casts(): array
     {
@@ -86,6 +94,11 @@ class SaleItem extends Model
     public function getLineTotalAttribute(): float
     {
         return (float) $this->subtotal - (float) $this->discount_amount;
+    }
+
+    public function getPriceTypeLabelAttribute(): string
+    {
+        return $this->price_type === self::PRICE_WHOLESALE ? 'Grosir' : 'Eceran';
     }
 
     /** The percentage the cashier entered; null for a nominal or no discount. */

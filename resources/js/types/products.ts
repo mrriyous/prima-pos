@@ -21,6 +21,10 @@ export type ProductUnitRow = {
     main_price_id: number | null;
     price: number;
     price_label: string;
+    price_wholesale: number;
+    price_wholesale_label: string;
+    price_updated_date: string | null;
+    price_updated_time: string | null;
     is_base_unit: boolean;
     is_default_sale_unit: boolean;
     is_default_purchase_unit: boolean;
@@ -46,6 +50,8 @@ export type ProductPriceHistory = {
     scope_label: string;
     amount: number;
     amount_label: string;
+    amount_wholesale: number;
+    amount_wholesale_label: string;
     starts_at: string | null;
     starts_at_label: string | null;
     starts_date: string | null;
@@ -55,6 +61,8 @@ export type ProductPriceHistory = {
     ends_date: string | null;
     ends_time: string | null;
     active_period: string;
+    updated_date: string | null;
+    updated_time: string | null;
     reason: string | null;
     creator_name: string | null;
     status: 'current' | 'scheduled' | 'ended' | 'cancelled';

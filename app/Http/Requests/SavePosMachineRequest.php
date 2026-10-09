@@ -17,9 +17,12 @@ class SavePosMachineRequest extends FormRequest
 
     protected function prepareForValidation(): void
     {
+        $pin = trim((string) $this->input('supervisor_pin'));
+
         $this->merge([
             'code' => Str::upper(trim((string) $this->input('code'))),
             'name' => trim((string) $this->input('name')),
+            'supervisor_pin' => $pin === '' ? null : $pin,
         ]);
     }
 
@@ -29,9 +32,11 @@ class SavePosMachineRequest extends FormRequest
         $routeMachine = $this->route('pos_machine');
         $machineId = $routeMachine instanceof PosMachine ? $routeMachine->getKey() : $routeMachine;
         $businessId = $this->user()?->business_id;
+        $hasPin = $routeMachine instanceof PosMachine && $routeMachine->has_supervisor_pin;
 
         return [
             'name' => ['required', 'string', 'max:255'],
+            'supervisor_pin' => [Rule::requiredIf(! $hasPin), 'nullable', 'digits:6'],
             'location_id' => [
                 'nullable', 'integer',
                 Rule::exists('locations', 'id')->where(fn ($query) => $query
@@ -64,6 +69,7 @@ class SavePosMachineRequest extends FormRequest
             'name' => 'nama mesin',
             'code' => 'kode mesin',
             'location_id' => 'lokasi',
+            'supervisor_pin' => 'PIN Supervisor',
             'user_ids' => 'kasir',
             'user_ids.*' => 'kasir',
         ];
@@ -73,21 +79,25 @@ class SavePosMachineRequest extends FormRequest
     public function messages(): array
     {
         return [
+            'supervisor_pin.required' => 'Masukkan PIN Supervisor 6 angka.',
+            'supervisor_pin.digits' => 'PIN Supervisor harus 6 angka.',
             'user_ids.required' => 'Pilih minimal satu kasir yang boleh memakai mesin ini.',
             'user_ids.min' => 'Pilih minimal satu kasir yang boleh memakai mesin ini.',
         ];
     }
 
     /**
-     * @return array{name: string, code: string, location_id: int|null, assigned_users_only: bool, user_ids: list<int>}
+     * @return array{name: string, code: string, supervisor_pin: string|null, location_id: int|null, assigned_users_only: bool, user_ids: list<int>}
      */
     public function machineData(): array
     {
         $locationId = $this->validated('location_id');
+        $pin = $this->validated('supervisor_pin');
 
         return [
             'name' => (string) $this->validated('name'),
             'code' => (string) $this->validated('code'),
+            'supervisor_pin' => $pin === null ? null : (string) $pin,
             'location_id' => $locationId === null ? null : (int) $locationId,
             'assigned_users_only' => $this->boolean('assigned_users_only'),
             'user_ids' => array_values(array_map('intval', (array) $this->validated('user_ids', []))),

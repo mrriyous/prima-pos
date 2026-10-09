@@ -17,6 +17,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Carbon;
 use Illuminate\Validation\ValidationException;
+use Spatie\Activitylog\LogOptions;
 
 /**
  * @property int $id
@@ -26,6 +27,9 @@ use Illuminate\Validation\ValidationException;
  * @property string $code
  * @property bool $is_active
  * @property bool $assigned_users_only
+ * @property string|null $supervisor_pin_hash
+ * @property string|null $supervisor_pin_salt
+ * @property Carbon|null $supervisor_pin_changed_at
  * @property string|null $device_token_hash
  * @property string|null $device_token_hint
  * @property string|null $device_installation_hash
@@ -38,27 +42,40 @@ use Illuminate\Validation\ValidationException;
  * @property Collection<int, User> $users
  * @property CashierShift|null $openShift
  * @property-read string $access_summary
+ * @property-read bool $has_supervisor_pin
  * @property-read bool $has_device_token
  * @property-read string $device_token_label
  * @property-read string|null $device_connection_label
  * @property-read string|null $device_validity_label
  */
-#[Fillable(['business_id', 'location_id', 'name', 'code', 'is_active', 'assigned_users_only', 'device_token_hash', 'device_token_hint', 'device_installation_hash', 'device_token_rotated_at', 'device_token_expires_at', 'device_assigned_at', 'device_last_used_at'])]
-#[Hidden(['device_token_hash'])]
+#[Fillable(['business_id', 'location_id', 'name', 'code', 'is_active', 'assigned_users_only', 'supervisor_pin_hash', 'supervisor_pin_salt', 'supervisor_pin_changed_at', 'device_token_hash', 'device_token_hint', 'device_installation_hash', 'device_token_rotated_at', 'device_token_expires_at', 'device_assigned_at', 'device_last_used_at'])]
+#[Hidden(['device_token_hash', 'supervisor_pin_hash', 'supervisor_pin_salt'])]
 class PosMachine extends Model
 {
     use AppActivityLog, BelongsToBusiness, BelongsToLocation, HasTimezoneConversion, SoftDeletes;
+
+    public const SUPERVISOR_PIN_ALGORITHM = 'hmac-sha256';
 
     protected function casts(): array
     {
         return [
             'is_active' => 'boolean',
             'assigned_users_only' => 'boolean',
+            'supervisor_pin_changed_at' => 'datetime',
             'device_token_rotated_at' => 'datetime',
             'device_token_expires_at' => 'datetime',
             'device_assigned_at' => 'datetime',
             'device_last_used_at' => 'datetime',
         ];
+    }
+
+    public function getActivitylogOptions(): LogOptions
+    {
+        return LogOptions::defaults()
+            ->logAll()
+            ->logExcept(['supervisor_pin_hash', 'supervisor_pin_salt'])
+            ->logOnlyDirty()
+            ->dontSubmitEmptyLogs();
     }
 
     /** @return HasMany<CashierShift, $this> */
@@ -121,6 +138,29 @@ class PosMachine extends Model
         $names = $this->users->sortBy('name')->pluck('name')->implode(', ');
 
         return $names !== '' ? $names : 'Belum ada kasir';
+    }
+
+    public function getHasSupervisorPinAttribute(): bool
+    {
+        return filled($this->supervisor_pin_hash) && filled($this->supervisor_pin_salt);
+    }
+
+    /**
+     * Lets the cashier app check the PIN offline without the plain PIN leaving the server.
+     *
+     * @return array{algorithm: string, salt: string, hash: string}|null
+     */
+    public function supervisorPinVerifier(): ?array
+    {
+        if (! $this->has_supervisor_pin) {
+            return null;
+        }
+
+        return [
+            'algorithm' => self::SUPERVISOR_PIN_ALGORITHM,
+            'salt' => (string) $this->supervisor_pin_salt,
+            'hash' => (string) $this->supervisor_pin_hash,
+        ];
     }
 
     public function getHasDeviceTokenAttribute(): bool

@@ -56,7 +56,7 @@ class PaymentMethodSettingsTest extends TestCase
             ['key' => 'kode_approval', 'label' => 'Kode approval', 'required' => true],
             ['key' => 'nama_pemilik_kartu', 'label' => 'Nama pemilik kartu', 'required' => false],
         ], $method->normalizedFields());
-        $this->assertDatabaseHas('activity_log', ['description' => 'Metode pembayaran ditambahkan']);
+        $this->assertDatabaseHas('activity_log', ['subject_type' => PaymentMethod::class, 'subject_id' => $method->id, 'event' => 'created', 'causer_id' => $admin->id]);
     }
 
     public function test_admin_can_update_qris_fields_and_deactivate(): void

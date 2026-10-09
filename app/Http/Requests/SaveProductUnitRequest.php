@@ -20,6 +20,7 @@ class SaveProductUnitRequest extends FormRequest
             'abbreviation' => ['required', 'string', 'max:20'],
             'conversion_quantity' => [$this->editedUnit()?->is_base_unit ? 'nullable' : 'required', 'numeric', 'min:0.0001', 'max:1000000'],
             'price' => ['required', 'numeric', 'min:0'],
+            'price_wholesale' => ['required', 'numeric', 'min:0'],
             'is_default_sale_unit' => ['sometimes', 'boolean'],
             'is_default_purchase_unit' => ['sometimes', 'boolean'],
             'barcode' => $this->editedUnit()
@@ -65,7 +66,7 @@ class SaveProductUnitRequest extends FormRequest
     {
         return [
             'name' => 'nama satuan', 'abbreviation' => 'singkatan',
-            'conversion_quantity' => 'isi satuan', 'price' => 'harga jual', 'barcode' => 'barcode',
+            'conversion_quantity' => 'isi satuan', 'price' => 'harga jual', 'price_wholesale' => 'harga grosir', 'barcode' => 'barcode',
         ];
     }
 
@@ -77,7 +78,7 @@ class SaveProductUnitRequest extends FormRequest
         ];
     }
 
-    /** @return array{name: string, abbreviation: string, conversion_quantity?: float, price: float, is_default_sale_unit: bool, is_default_purchase_unit: bool, barcode?: string|null} */
+    /** @return array{name: string, abbreviation: string, conversion_quantity?: float, price: float, price_wholesale: float, is_default_sale_unit: bool, is_default_purchase_unit: bool, barcode?: string|null} */
     public function unitData(): array
     {
         $validated = $this->validated();
@@ -85,6 +86,7 @@ class SaveProductUnitRequest extends FormRequest
             'name' => (string) $validated['name'],
             'abbreviation' => (string) $validated['abbreviation'],
             'price' => (float) $validated['price'],
+            'price_wholesale' => (float) $validated['price_wholesale'],
             'is_default_sale_unit' => $this->boolean('is_default_sale_unit'),
             'is_default_purchase_unit' => $this->boolean('is_default_purchase_unit'),
         ];

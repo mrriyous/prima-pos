@@ -24,7 +24,7 @@ class BusinessSettingsService
      */
     public function update(User $actor, array $data): BusinessSetting
     {
-        return DB::transaction(function () use ($actor, $data): BusinessSetting {
+        return DB::transaction(function () use ($data): BusinessSetting {
             $setting = BusinessSetting::query()->lockForUpdate()->orderBy('id')->first()
                 ?? BusinessSetting::query()->create([
                     'name' => $data['name'] ?? 'Toko Utama',
@@ -58,11 +58,6 @@ class BusinessSettingsService
                 }
                 $context->location()->update($locationPayload);
             }
-
-            activity()->performedOn($setting)->causedBy($actor)->withProperties([
-                'name' => $setting->name,
-                'location_code' => $setting->location_code,
-            ])->log('Pengaturan bisnis diperbarui');
 
             return $setting->fresh() ?? $setting;
         });

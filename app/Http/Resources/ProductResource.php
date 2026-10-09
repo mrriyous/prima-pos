@@ -21,6 +21,7 @@ class ProductResource extends JsonResource
             'category_code' => $this->category?->code,
             'category_display' => $this->category_label,
             'sale_price_label' => $this->sale_price_label,
+            'wholesale_price_label' => $this->wholesale_price_label,
             'is_active' => $this->is_active,
             'status_label' => $this->status_label,
             'image_url' => $this->image_thumb_url,

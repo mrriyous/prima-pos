@@ -17,8 +17,8 @@ use Illuminate\Support\Carbon;
  * @property int $product_unit_id
  * @property int|null $location_id
  * @property bool $is_main_price
- * @property string $price_type
  * @property string $amount
+ * @property string $amount_wholesale
  * @property Carbon|null $starts_at
  * @property Carbon|null $ends_at
  * @property string|null $change_reason
@@ -30,8 +30,11 @@ use Illuminate\Support\Carbon;
  * @property User|null $creator
  * @property-read string $scope_label
  * @property-read string $amount_label
+ * @property-read string $amount_wholesale_label
  * @property-read string|null $starts_at_label
  * @property-read string|null $ends_at_label
+ * @property-read string|null $updated_date
+ * @property-read string|null $updated_time
  * @property-read string|null $starts_date
  * @property-read string|null $starts_time
  * @property-read string|null $ends_date
@@ -41,7 +44,7 @@ use Illuminate\Support\Carbon;
  * @property-read string $status_label
  * @property-read string $delete_description
  */
-#[Fillable(['product_id', 'product_unit_id', 'location_id', 'is_main_price', 'price_type', 'amount', 'starts_at', 'ends_at', 'change_reason', 'created_by', 'is_active'])]
+#[Fillable(['product_id', 'product_unit_id', 'location_id', 'is_main_price', 'amount', 'amount_wholesale', 'starts_at', 'ends_at', 'change_reason', 'created_by', 'is_active'])]
 class ProductPrice extends Model
 {
     use AppActivityLog, HasTimezoneConversion, SoftDeletes;
@@ -56,7 +59,7 @@ class ProductPrice extends Model
 
     protected function casts(): array
     {
-        return ['is_main_price' => 'boolean', 'amount' => 'decimal:2', 'starts_at' => 'datetime', 'ends_at' => 'datetime', 'is_active' => 'boolean'];
+        return ['is_main_price' => 'boolean', 'amount' => 'decimal:2', 'amount_wholesale' => 'decimal:2', 'starts_at' => 'datetime', 'ends_at' => 'datetime', 'is_active' => 'boolean'];
     }
 
     /** @return BelongsTo<Product, $this> */
@@ -96,9 +99,26 @@ class ProductPrice extends Model
         return $this->location?->name ?? 'Semua lokasi';
     }
 
+    /** The amount charged for a sale line of the given SaleItem price type. */
+    public function amountFor(string $priceType): float
+    {
+        return (float) ($priceType === SaleItem::PRICE_WHOLESALE ? $this->amount_wholesale : $this->amount);
+    }
+
+    public function hasAmounts(float $amount, float $amountWholesale): bool
+    {
+        return round((float) $this->amount, 2) === round($amount, 2)
+            && round((float) $this->amount_wholesale, 2) === round($amountWholesale, 2);
+    }
+
     public function getAmountLabelAttribute(): string
     {
         return CashierShift::formatRupiah($this->amount);
+    }
+
+    public function getAmountWholesaleLabelAttribute(): string
+    {
+        return CashierShift::formatRupiah($this->amount_wholesale);
     }
 
     public function getStartsAtLabelAttribute(): ?string
@@ -109,6 +129,16 @@ class ProductPrice extends Model
     public function getEndsAtLabelAttribute(): ?string
     {
         return $this->formatLocalTime('ends_at', 'd M Y H:i');
+    }
+
+    public function getUpdatedDateAttribute(): ?string
+    {
+        return $this->formatLocalTime('updated_at', 'd M Y');
+    }
+
+    public function getUpdatedTimeAttribute(): ?string
+    {
+        return $this->formatLocalTime('updated_at', 'H:i', false);
     }
 
     public function getStartsDateAttribute(): ?string

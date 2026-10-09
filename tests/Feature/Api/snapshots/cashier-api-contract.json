@@ -93,7 +93,12 @@
                 "id": 1,
                 "name": "Kasir depan",
                 "code": "POS-01",
-                "assigned_at": "2026-09-22T03:00:00+00:00"
+                "assigned_at": "2026-09-22T03:00:00+00:00",
+                "supervisor_pin": {
+                    "algorithm": "hmac-sha256",
+                    "salt": "contract-salt",
+                    "hash": "d2c2e36b622e1f4aa31e4b8959e60599731dd204a1b014bd1b6d3d8407a75750"
+                }
             },
             "subscription": {
                 "status": "active",
@@ -256,6 +261,15 @@
                 "is_default_sale_unit": true,
                 "barcode": "8991001001",
                 "price": 12500,
+                "wholesale_price": 12000,
+                "prices": [
+                    {
+                        "price": 12500,
+                        "wholesale_price": 12000,
+                        "starts_at": "2026-09-22T03:00:00+00:00",
+                        "ends_at": null
+                    }
+                ],
                 "stock": 10,
                 "image_key": null,
                 "image_url": null,
@@ -293,6 +307,15 @@
                     "is_default_sale_unit": true,
                     "barcode": "8991001001",
                     "price": 12500,
+                    "wholesale_price": 12000,
+                    "prices": [
+                        {
+                            "price": 12500,
+                            "wholesale_price": 12000,
+                            "starts_at": "2026-09-22T03:00:00+00:00",
+                            "ends_at": null
+                        }
+                    ],
                     "stock": 10,
                     "image_key": null,
                     "image_url": null,
@@ -317,6 +340,15 @@
                 "is_default_sale_unit": true,
                 "barcode": "8991001001",
                 "price": 12500,
+                "wholesale_price": 12000,
+                "prices": [
+                    {
+                        "price": 12500,
+                        "wholesale_price": 12000,
+                        "starts_at": "2026-09-22T03:00:00+00:00",
+                        "ends_at": null
+                    }
+                ],
                 "stock": 10,
                 "image_key": null,
                 "image_url": null,
@@ -513,11 +545,13 @@
                                 "unit_abbreviation": "pcs",
                                 "barcode": "8991001001",
                                 "price": 12500,
+                                "wholesale_price": 12000,
                                 "stock": 10,
                                 "updated_at": "2026-09-22T00:00:00Z",
                                 "unit_conversion": 1
                             },
                             "quantity": 1,
+                            "price_type": "retail",
                             "discount_mode": "amount",
                             "discount_value": 0,
                             "discount_reason": ""

@@ -1,5 +1,10 @@
 # Project Lessons
 
+- Product selection for large catalogs must use search, a bounded paginated result list, a persistent selected-count view, and bulk actions. Never render the entire product catalog as an inline checkbox wall. Manual Stock Opname assignment should expose one owner per product so overlap is impossible by construction, rather than repeating the full catalog under every cashier.
+- Creation/edit forms should follow the Product form composition: one `app-card divide-y` container, multiple `app-card-body` sections with a heading and optional description, then a final in-card action footer. Do not stack a separate card for every section of one form.
+- Never run Laravel tests while a local optimized/config cache may be active. `php artisan optimize` can leave `bootstrap/cache/config.php` pinned to the real MySQL database, causing PHPUnit environment overrides to be ignored and `RefreshDatabase` to drop live local data. Before every test run, use an isolated nonexistent `APP_CONFIG_CACHE` path (for example under `/tmp`) and verify the effective connection/database is SQLite; never trust `phpunit.xml` alone when cached configuration exists.
+- A non-main product price's location is editable. Treat changing its scope as an atomic move: stop or cancel the source price, validate the destination timeline, and create the replacement there. The edit UI selects exactly one destination (a named location or Semua lokasi); never disable the location selector merely because a price already exists.
+- Do not reject a product-price period merely because its requested end crosses a later scheduled change. Accept the period; when more than one price is effective in the same scope, the price with the latest start time wins, so the later scheduled change still takes over deterministically.
 - Treat product-price periods as two optional boundaries: an empty start means effective immediately, an empty end means open-ended, and a bounded temporary price must restore the previously applicable price after it ends.
 - Models that display UTC timestamps use `HasTimezoneConversion` (`formatLocalTime()`); a record tied to a specific location overrides `timezoneOffsetForConversion()` with `$this->location?->timezone_offset` instead of converting with IANA names. Write paths parse local input with the same offset from `TimezoneService::getLocationTimeoffset()` (`createFromFormat(..., 'UTC')->subMinutes($offset)`) so read and write can never disagree.
 - Preserve legacy nullable date semantics when introducing scheduled records. For `product_prices`, `starts_at = null` means the price has no lower time boundary; model checks, SQL scopes, sorting, resources, and mutations must all handle it consistently.
@@ -177,6 +182,31 @@
 
 - The cashier app lives at `/Users/alfisyahri/Documents/WORK/Apps/PrimaPosCashier`. It searches its own SQLite copy of the catalog (`AppDatabase.findProduct` / `searchProducts`) whenever the server is unreachable. Any change to cashier lookup, search, or product data on the server must land in the app's offline path in the same task, not be left as a "follow-up".
 - New product fields reach the app through `Cashier\ProductResource`: add them to the contract snapshot by hand when unrelated uncommitted work also changes the snapshot, and in the app update `Product`, the fresh SQLite schema, and `onUpgrade` together with a real upgrade test.
+
+## 2026-10-08 — Activity logs come only from the AppActivityLog trait
+
+- Never write manual `activity()->performedOn(...)->log(...)` calls in services. Persistent models use `AppActivityLog`, which records created/updated/deleted with the changed attributes; a manual entry only duplicates it. A new operational model gets the trait in the same change.
+- The trait resolves the causer from the auth guard. Request-scoped authentication such as the cashier API session must call `Auth::setUser()`, not only `$request->setUserResolver()`, or every cashier action is logged without a user.
+- Many-to-many `sync()` / `attach()` / `detach()` fire no model events, so access assignments (staff locations, POS-machine cashiers) are not in the activity log.
+
+## 2026-10-08 — Eceran and Grosir live on one price row
+
+- A product price row carries both amounts: `amount` (Eceran) and `amount_wholesale` (Grosir). There is no `price_type` on `product_prices`; the type a customer paid is recorded per sale line in `sale_items.price_type`. Use `ProductPrice::amountFor($priceType)` and `hasAmounts()` instead of comparing `amount` alone, or a Grosir-only edit is treated as a no-op.
+- New optional fields in a device sale payload must only enter `saleData()` / `checkoutItems()` when the device actually sent them. Adding a defaulted key changes the sync fingerprint of receipts queued before the upgrade, and their idempotent retry is rejected as a conflict.
+- `HoldCashierTransactionRequest::validated()` drops every key without a rule. A new cart-line or product field needs a rule there before the hold snapshot can store it.
+
+## 2026-10-08 — Editing a record edits that record
+
+- Editing a price updates that row in place (`ProductPricingService::update()`): amounts, location, start, and end exactly as entered. Never turn an edit into "end the old row and create a new one"; owners see surprise rows and dates they did not type. Sales store their own `unit_price`, so in-place edits never rewrite past transactions.
+- Before justifying hidden behavior with an integrity argument, verify it in code. The claim that offline sales need historical price rows was false: offline sync trusts the device's `unit_price`.
+- Test price edits by asserting the row count stays the same and the resolved price before and after the edited dates.
+- Times in Inertia props go through `HasTimezoneConversion` model accessors. A bare `->format()` on a datetime cast prints UTC, seven hours off for WIB stores.
+
+## 2026-10-08 — Layout changes are not done until the widths add up
+
+- A passing type check says nothing about layout. Before adding a column to a `table-fixed` table, sum the fixed widths at its `min-w-*` and make sure the auto column keeps room; the products units table left `Tipe` about 30px and the period overflowed into the next column.
+- Never put `whitespace-nowrap` on a cell whose content is longer than its column. Wrap the cell and keep only the atomic pieces (a date, an amount) on one line.
+- If the page cannot be opened in a browser, say so plainly instead of reporting the change as finished.
 
 ## 2026-10-03 — No sentinel integer constants in sorts
 

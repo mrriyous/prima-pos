@@ -133,25 +133,63 @@ class InventoryService
         });
     }
 
-    public function adjustToCount(User $user, Product $product, float $countedQuantity, string $reason): InventoryTransaction
+    public function adjustByDelta(User $user, Product $product, ProductUnit $unit, float $quantity, string $reason, ?Model $reference = null): InventoryTransaction
     {
-        return DB::transaction(function () use ($user, $product, $countedQuantity, $reason): InventoryTransaction {
+        return DB::transaction(function () use ($user, $product, $unit, $quantity, $reason, $reference): InventoryTransaction {
             $location = $this->defaultLocation();
             $balance = $this->lockedBalance($product, $location);
+            $baseQuantity = round($quantity * (float) $unit->conversion_quantity, 4);
+            $before = (float) $balance->quantity;
+            $after = round($before + $baseQuantity, 4);
+            if ($after < 0) {
+                throw ValidationException::withMessages(['items' => "Stok {$product->name} tidak mencukupi untuk penyesuaian ini."]);
+            }
+
+            $unitCost = (float) $balance->average_cost;
+            $newValue = round($after * $unitCost, 2);
+            $balance->update(['quantity' => $after, 'stock_value' => $newValue]);
+            $transaction = $this->transaction(
+                $user,
+                'stock_adjustment',
+                $baseQuantity < 0 ? $location->id : null,
+                $baseQuantity > 0 ? $location->id : null,
+                $reason,
+                $reference,
+            );
+            $transaction->lines()->create([
+                'product_id' => $product->id,
+                'product_unit_id' => $unit->id,
+                'quantity' => $quantity,
+                'base_quantity' => $baseQuantity,
+                'unit_cost' => $unitCost,
+                'total_cost' => round($baseQuantity * $unitCost, 2),
+                'balance_quantity_after' => $after,
+                'average_cost_after' => $unitCost,
+            ]);
+            $this->syncLegacy($product, $balance);
+
+            return $transaction->load('lines');
+        });
+    }
+
+    public function adjustToOpname(User $user, Product $product, InventoryLocation $location, float $countedQuantity, Model $reference): InventoryTransaction
+    {
+        return DB::transaction(function () use ($user, $product, $location, $countedQuantity, $reference): InventoryTransaction {
+            $balance = $this->lockedBalance($product, $location, true);
             $before = (float) $balance->quantity;
             $counted = round($countedQuantity, 4);
             $difference = round($counted - $before, 4);
             $unitCost = (float) $balance->average_cost;
-            $newValue = round($counted * $unitCost, 2);
-            $balance->update(['quantity' => $counted, 'stock_value' => $newValue]);
-
+            $balance->update(['quantity' => $counted, 'stock_value' => round($counted * $unitCost, 2)]);
             $transaction = $this->transaction(
                 $user,
-                'stock_count',
+                'stock_opname',
                 $difference < 0 ? $location->id : null,
                 $difference >= 0 ? $location->id : null,
-                $reason,
+                'Persetujuan Stock Opname',
+                $reference,
                 null,
+                "stock-opname:{$reference->getKey()}:{$product->id}",
             );
             $baseUnit = $product->units()->where('is_base_unit', true)->first();
             $transaction->lines()->create([
@@ -166,28 +204,24 @@ class InventoryService
             ]);
             $this->syncLegacy($product, $balance);
 
-            activity()->performedOn($transaction)->causedBy($user)->withProperties([
-                'product_id' => $product->id,
-                'quantity_before' => $before,
-                'quantity_counted' => $counted,
-                'difference' => $difference,
-                'reason' => $reason,
-            ])->log('Stok disesuaikan berdasarkan hitung fisik');
-
             return $transaction->load('lines');
         });
     }
 
-    private function lockedBalance(Product $product, InventoryLocation $location): InventoryBalance
+    private function lockedBalance(Product $product, InventoryLocation $location, bool $allowOpnamePosting = false): InventoryBalance
     {
         InventoryBalance::query()->firstOrCreate(['product_id' => $product->id, 'inventory_location_id' => $location->id], ['quantity' => 0, 'average_cost' => 0, 'stock_value' => 0]);
+        $balance = InventoryBalance::query()->where('product_id', $product->id)->where('inventory_location_id', $location->id)->lockForUpdate()->firstOrFail();
+        if (! $allowOpnamePosting) {
+            app(StockOpnameGuard::class)->assertStockCanChange($product, $location);
+        }
 
-        return InventoryBalance::query()->where('product_id', $product->id)->where('inventory_location_id', $location->id)->lockForUpdate()->firstOrFail();
+        return $balance;
     }
 
-    private function transaction(User $user, string $type, ?int $source, ?int $destination, ?string $notes, ?Model $reference, ?CarbonInterface $occurredAt = null): InventoryTransaction
+    private function transaction(User $user, string $type, ?int $source, ?int $destination, ?string $notes, ?Model $reference, ?CarbonInterface $occurredAt = null, ?string $idempotencyKey = null): InventoryTransaction
     {
-        return InventoryTransaction::create(['business_id' => $user->business_id, 'transaction_number' => 'STK-'.now()->format('ymdHis').'-'.str()->upper(str()->random(5)), 'type' => $type, 'source_location_id' => $source, 'destination_location_id' => $destination, 'reference_type' => $reference?->getMorphClass(), 'reference_id' => $reference?->getKey(), 'user_id' => $user->id, 'occurred_at' => $occurredAt === null ? now() : $occurredAt, 'notes' => $notes]);
+        return InventoryTransaction::create(['business_id' => $user->business_id, 'transaction_number' => 'STK-'.now()->format('ymdHis').'-'.str()->upper(str()->random(5)), 'type' => $type, 'source_location_id' => $source, 'destination_location_id' => $destination, 'reference_type' => $reference?->getMorphClass(), 'reference_id' => $reference?->getKey(), 'idempotency_key' => $idempotencyKey, 'user_id' => $user->id, 'occurred_at' => $occurredAt === null ? now() : $occurredAt, 'notes' => $notes]);
     }
 
     private function syncLegacy(Product $product, InventoryBalance $balance): void
