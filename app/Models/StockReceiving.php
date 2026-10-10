@@ -39,7 +39,10 @@ use Illuminate\Support\Carbon;
  * @property-read string $received_at_date
  * @property-read string $received_at_label
  * @property-read string|null $completed_at_label
- * @property-read string $recorded_at_label
+ * @property-read string $received_date_formatted
+ * @property-read string $created_date_formatted
+ * @property-read string $created_time_formatted
+ * @property-read string|null $total_cost_label
  */
 #[Fillable([
     'number',
@@ -141,11 +144,29 @@ class StockReceiving extends Model
         return $this->getLocalTime('completed_at', format: 'd/m/Y H:i');
     }
 
-    public function getRecordedAtLabelAttribute(): string
+    /** Null while any line still lacks a cost, so a partial sum is never shown as the total. */
+    public function getTotalCostLabelAttribute(): ?string
     {
-        return $this->completed_at
-            ? 'Selesai '.$this->completed_at_label
-            : 'Dibuat '.$this->getLocalTime('created_at', format: 'd/m/Y H:i');
+        if ($this->items->contains(fn (StockReceivingItem $item): bool => $item->subtotal === null)) {
+            return null;
+        }
+
+        return CashierShift::formatRupiah($this->items->sum(fn (StockReceivingItem $item): float => (float) $item->subtotal));
+    }
+
+    public function getReceivedDateFormattedAttribute(): string
+    {
+        return (string) $this->formatLocalTime('received_at', 'd M Y', false);
+    }
+
+    public function getCreatedDateFormattedAttribute(): string
+    {
+        return (string) $this->formatLocalTime('created_at', 'd M Y', false);
+    }
+
+    public function getCreatedTimeFormattedAttribute(): string
+    {
+        return (string) $this->formatLocalTime('created_at', 'H:i', false);
     }
 
     /** @param  Builder<static>  $query */

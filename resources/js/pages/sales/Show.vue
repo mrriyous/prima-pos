@@ -29,7 +29,13 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 
-type ReturnDisposition = 'sellable' | 'damaged' | 'expired' | 'quarantine';
+type ReturnDisposition = 'sellable' | 'damaged' | 'expired' | 'not_received';
+type ReturnReason =
+    | 'damaged'
+    | 'expired'
+    | 'wrong_item'
+    | 'customer_request'
+    | 'other';
 type Item = {
     id: number;
     name: string;
@@ -37,7 +43,6 @@ type Item = {
     barcode: string | null;
     unit: string | null;
     quantity: number;
-    returned_quantity: number;
     returnable_quantity: number;
     unit_price: number;
     unit_price_formatted: string;
@@ -69,6 +74,8 @@ type Payment = {
 };
 type SaleReturn = {
     id: number;
+    receipt_number: string;
+    url: string;
     type: 'return' | 'void';
     type_label: string;
     amount_formatted: string;
@@ -119,8 +126,6 @@ type Sale = {
     total_formatted: string;
     amount_paid_formatted: string;
     change_amount_formatted: string;
-    refunded_amount: number;
-    refunded_amount_formatted: string;
     refundable_amount_formatted: string;
     can_return: boolean;
     can_void: boolean;
@@ -147,6 +152,21 @@ const dispositions = reactive<Record<number, ReturnDisposition>>(
         props.sale.items.map((item) => [item.id, 'sellable' as const]),
     ),
 );
+const returnReasons = reactive<Record<number, ReturnReason>>(
+    Object.fromEntries(
+        props.sale.items.map((item) => [item.id, 'customer_request' as const]),
+    ),
+);
+const returnNotes = reactive<Record<number, string>>(
+    Object.fromEntries(props.sale.items.map((item) => [item.id, ''])),
+);
+const returnReasonOptions = [
+    { value: 'damaged', label: 'Rusak' },
+    { value: 'expired', label: 'Kedaluwarsa' },
+    { value: 'wrong_item', label: 'Salah barang' },
+    { value: 'customer_request', label: 'Permintaan pelanggan' },
+    { value: 'other', label: 'Lainnya' },
+];
 const selectedReturnCount = computed(() =>
     props.sale.items.reduce(
         (total, item) => total + Math.max(0, Number(quantities[item.id] || 0)),
@@ -171,8 +191,6 @@ const receiptSale = computed((): ReceiptSale => ({
     receipt_discount_percentage_label:
         props.sale.receipt_discount_percentage_label,
     total_formatted: props.sale.total_formatted,
-    refunded_amount: props.sale.refunded_amount,
-    refunded_amount_formatted: props.sale.refunded_amount_formatted,
     amount_paid_formatted: props.sale.amount_paid_formatted,
     change_amount_formatted: props.sale.change_amount_formatted,
     items: props.sale.items.map((item) => ({
@@ -183,7 +201,6 @@ const receiptSale = computed((): ReceiptSale => ({
         discount: item.discount,
         discount_formatted: item.discount_formatted,
         discount_percentage_label: item.discount_percentage_label,
-        returned_quantity: item.returned_quantity,
     })),
 }));
 const generatedReceiptLines = computed(() =>
@@ -250,6 +267,8 @@ function submitReturn(): void {
             sale_item_id: item.id,
             quantity: Number(quantities[item.id]),
             disposition: dispositions[item.id],
+            reason: returnReasons[item.id],
+            notes: returnNotes[item.id] || null,
         }));
     if (!items.length) {
         errors.value = { items: 'Pilih setidaknya satu barang.' };
@@ -259,8 +278,8 @@ function submitReturn(): void {
     processing.value = true;
     errors.value = {};
     router.post(
-        `/sales/${props.sale.id}/returns`,
-        { reason: returnReason.value, items },
+        `/sales/${props.sale.invoice_number}/returns`,
+        { notes: returnReason.value, items },
         {
             preserveScroll: true,
             onSuccess: () => {
@@ -281,7 +300,7 @@ function submitVoid(): void {
     processing.value = true;
     errors.value = {};
     router.post(
-        `/sales/${props.sale.id}/void`,
+        `/sales/${props.sale.invoice_number}/void`,
         { reason: voidReason.value },
         {
             preserveScroll: true,
@@ -464,7 +483,9 @@ function submitVoid(): void {
                                     <td class="px-3 py-2 text-right">
                                         <p>{{ item.unit_price_formatted }}</p>
                                         <span
-                                            v-if="item.price_type === 'wholesale'"
+                                            v-if="
+                                                item.price_type === 'wholesale'
+                                            "
                                             class="border-primary/20 bg-primary/10 text-primary mt-1 inline-block rounded-md border px-1.5 py-0.5 text-[11px] font-semibold"
                                             >{{ item.price_type_label }}</span
                                         >
@@ -474,24 +495,32 @@ function submitVoid(): void {
                                             {{ item.quantity }}
                                             {{ item.unit || 'pcs' }}
                                         </p>
-                                        <p
-                                            v-if="item.returned_quantity"
-                                            class="text-xs font-semibold text-amber-700"
-                                        >
-                                            Retur {{ item.returned_quantity }}
-                                        </p>
                                     </td>
                                     <td class="px-3 py-2 text-right">
-                                        <template v-if="item.effective_discount_percentage_label">
-                                            {{ item.effective_discount_percentage_label }}
+                                        <template
+                                            v-if="
+                                                item.effective_discount_percentage_label
+                                            "
+                                        >
+                                            {{
+                                                item.effective_discount_percentage_label
+                                            }}
                                         </template>
-                                        <span v-else class="text-muted-foreground">—</span>
+                                        <span
+                                            v-else
+                                            class="text-muted-foreground"
+                                            >—</span
+                                        >
                                     </td>
                                     <td class="px-3 py-2 text-right">
                                         <template v-if="item.discount">
                                             -{{ item.discount_formatted }}
                                         </template>
-                                        <span v-else class="text-muted-foreground">—</span>
+                                        <span
+                                            v-else
+                                            class="text-muted-foreground"
+                                            >—</span
+                                        >
                                     </td>
                                     <td class="py-2 pr-5 pl-3 text-right">
                                         <p class="font-semibold">
@@ -502,39 +531,48 @@ function submitVoid(): void {
                                             class="text-muted-foreground text-xs"
                                             title="Setelah diskon; dasar nilai retur"
                                         >
-                                            Bersih {{ item.net_total_formatted }}
+                                            Bersih
+                                            {{ item.net_total_formatted }}
                                         </p>
                                     </td>
                                 </tr>
                             </tbody>
                         </table>
                     </div>
-                    <div class="ml-auto max-w-sm space-y-3 border-t p-5 text-sm">
+                    <div
+                        class="ml-auto max-w-sm space-y-3 border-t p-5 text-sm"
+                    >
                         <div class="flex justify-between">
                             <span class="text-muted-foreground">Subtotal</span>
                             <span>{{ sale.subtotal_formatted }}</span>
                         </div>
                         <div class="flex justify-between">
-                            <span class="text-muted-foreground">Diskon
-                                <template v-if="sale.receipt_discount_percentage_label">
+                            <span class="text-muted-foreground"
+                                >Diskon
+                                <template
+                                    v-if="
+                                        sale.receipt_discount_percentage_label
+                                    "
+                                >
                                     {{ sale.receipt_discount_percentage_label }}
                                 </template>
                             </span>
-                            <span>{{ sale.receipt_discount ? `-${sale.receipt_discount_formatted}` : sale.receipt_discount_formatted}}</span>
+                            <span>{{
+                                sale.receipt_discount
+                                    ? `-${sale.receipt_discount_formatted}`
+                                    : sale.receipt_discount_formatted
+                            }}</span>
                         </div>
                         <div
                             v-if="sale.discount_reason"
                             class="flex justify-between gap-6"
                         >
-                            <span class="text-muted-foreground">Alasan Diskon</span>
-                            <span class="text-right">{{ sale.discount_reason }}</span>
-                        </div>
-                        <div
-                            v-if="sale.refunded_amount"
-                            class="flex justify-between text-amber-700 dark:text-amber-300"
-                        >
-                            <span>Total Refund</span>
-                            <span>-{{ sale.refunded_amount_formatted }}</span>
+                            <span class="text-muted-foreground"
+                                >Alasan Diskon</span
+                            >
+                            <span class="text-right">{{
+                                sale.discount_reason
+                            }}</span>
                         </div>
                         <div
                             class="flex justify-between border-t pt-3 text-base font-semibold"
@@ -561,21 +599,31 @@ function submitVoid(): void {
                             </div>
                             <dl class="mt-3 space-y-2">
                                 <div class="flex justify-between gap-6">
-                                    <dt class="text-muted-foreground">Diterima</dt>
-                                    <dd>{{ payment.amount_received_formatted }}</dd>
+                                    <dt class="text-muted-foreground">
+                                        Diterima
+                                    </dt>
+                                    <dd>
+                                        {{ payment.amount_received_formatted }}
+                                    </dd>
                                 </div>
                                 <div
                                     v-if="payment.change_amount"
                                     class="flex justify-between gap-6"
                                 >
-                                    <dt class="text-muted-foreground">Kembalian</dt>
-                                    <dd>{{ payment.change_amount_formatted }}</dd>
+                                    <dt class="text-muted-foreground">
+                                        Kembalian
+                                    </dt>
+                                    <dd>
+                                        {{ payment.change_amount_formatted }}
+                                    </dd>
                                 </div>
                                 <div
                                     v-if="payment.reference"
                                     class="flex justify-between gap-6"
                                 >
-                                    <dt class="text-muted-foreground">Referensi</dt>
+                                    <dt class="text-muted-foreground">
+                                        Referensi
+                                    </dt>
                                     <dd class="text-right font-mono break-all">
                                         {{ payment.reference }}
                                     </dd>
@@ -615,30 +663,50 @@ function submitVoid(): void {
                                 :key="entry.id"
                                 class="relative pb-6 last:pb-0"
                             >
-                                <span class="bg-background absolute top-1 left-[-1.9rem] flex size-4 items-center justify-center rounded-full border-2 border-amber-500">
-                                    <span class="size-1.5 rounded-full bg-amber-500"/>
+                                <span
+                                    class="bg-background absolute top-1 left-[-1.9rem] flex size-4 items-center justify-center rounded-full border-2 border-amber-500"
+                                >
+                                    <span
+                                        class="size-1.5 rounded-full bg-amber-500"
+                                    />
                                 </span>
-                                <div class="flex flex-wrap items-start justify-between gap-2">
+                                <div
+                                    class="flex flex-wrap items-start justify-between gap-2"
+                                >
                                     <div>
                                         <p class="font-semibold">
-                                            {{ entry.type_label }} · {{ entry.amount_formatted }}
+                                            {{ entry.type_label }}
+                                            <Link
+                                                :href="entry.url"
+                                                class="text-primary ml-1 hover:underline"
+                                                >{{
+                                                    entry.receipt_number
+                                                }}</Link
+                                            >
                                         </p>
-                                        <p class="text-muted-foreground mt-1 text-sm">
+                                        <p
+                                            class="text-muted-foreground mt-1 text-sm"
+                                        >
                                             {{ entry.reason }}
                                         </p>
-                                        <p class="text-muted-foreground mt-2 text-xs">
-                                            {{ entry.items_summary }}
-                                        </p>
                                     </div>
-                                    <p class="text-muted-foreground text-xs">{{ entry.processed_at }} · {{ entry.processor }}</p>
+                                    <p class="text-muted-foreground text-xs">
+                                        {{ entry.processed_at }} ·
+                                        {{ entry.processor }}
+                                    </p>
                                 </div>
                             </li>
                             <li class="relative">
-                                <span class="bg-background absolute top-1 left-[-1.9rem] flex size-4 items-center justify-center rounded-full border-2 border-emerald-500">
-                                    <span class="size-1.5 rounded-full bg-emerald-500"/>
+                                <span
+                                    class="bg-background absolute top-1 left-[-1.9rem] flex size-4 items-center justify-center rounded-full border-2 border-emerald-500"
+                                >
+                                    <span
+                                        class="size-1.5 rounded-full bg-emerald-500"
+                                    />
                                 </span>
                                 <p class="font-semibold">
-                                    Pembayaran selesai · {{ sale.total_formatted }}
+                                    Pembayaran selesai ·
+                                    {{ sale.total_formatted }}
                                 </p>
                                 <p class="text-muted-foreground mt-1 text-sm">
                                     {{ sale.completed_at }} · {{ sale.cashier }}
@@ -701,19 +769,28 @@ function submitVoid(): void {
                                 updateDisposition(item.id, $event)
                             "
                         />
+                        <CustomSelect
+                            v-model="returnReasons[item.id]"
+                            :options="returnReasonOptions"
+                            placeholder="Alasan retur"
+                            :disabled="item.returnable_quantity <= 0"
+                        />
+                        <Input
+                            v-model="returnNotes[item.id]"
+                            placeholder="Catatan item (opsional)"
+                            :disabled="item.returnable_quantity <= 0"
+                        />
                     </div>
                 </div>
                 <InputError :message="errors.items" />
                 <div class="app-form-field">
-                    <Label for="return-reason" required
-                        >Alasan pengembalian</Label
-                    >
+                    <Label for="return-reason">Catatan retur</Label>
                     <Textarea
                         id="return-reason"
                         v-model="returnReason"
-                        placeholder="Contoh: kemasan rusak saat diterima pelanggan"
+                        placeholder="Opsional"
                     />
-                    <InputError :message="errors.reason" />
+                    <InputError :message="errors.notes" />
                 </div>
                 <DialogFooter>
                     <Button

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Head, Link, router } from '@inertiajs/vue3';
-import { PackagePlus, Pencil, Trash2 } from '@lucide/vue';
+import { Pencil, Trash2 } from '@lucide/vue';
 import { confirmDialog } from '@/composables/useConfirmDialog';
 import { Button } from '@/components/ui/button';
 
@@ -8,14 +8,13 @@ type Item = {
     id: number;
     product_name: string;
     sku: string | null;
-    unit_name: string;
-    unit_abbreviation: string;
-    quantity: number;
-    base_quantity: number;
-    base_unit: string;
-    old_stock: number | null;
-    new_stock: number | null;
-    unit_cost: number | null;
+    notes: string | null;
+    quantity_label: string;
+    base_quantity_label: string;
+    old_stock_label: string | null;
+    new_stock_label: string | null;
+    unit_cost_label: string | null;
+    subtotal_label: string | null;
 };
 
 type Movement = {
@@ -39,6 +38,7 @@ type Receiving = {
     created_by: string;
     completed_by: string | null;
     completed_at: string | null;
+    total_cost_label: string | null;
     items: Item[];
     movements: Movement[];
 };
@@ -47,22 +47,6 @@ const props = defineProps<{
     receiving: Receiving;
     can: { edit: boolean; delete: boolean };
 }>();
-
-const formatNumber = (value: number | null): string => {
-    if (value === null) return '—';
-    return new Intl.NumberFormat('id-ID', {
-        maximumFractionDigits: 4,
-    }).format(value);
-};
-
-const formatMoney = (value: number | null): string => {
-    if (value === null) return '—';
-    return new Intl.NumberFormat('id-ID', {
-        style: 'currency',
-        currency: 'IDR',
-        maximumFractionDigits: 0,
-    }).format(value);
-};
 
 async function deleteDraft(): Promise<void> {
     const confirmed = await confirmDialog({
@@ -73,14 +57,14 @@ async function deleteDraft(): Promise<void> {
         variant: 'destructive',
     });
     if (!confirmed) return;
-    router.delete(`/stock-receivings/${props.receiving.id}`);
+    router.delete(`/stock-receivings/${props.receiving.number}`);
 }
 
 defineOptions({
     layout: (pageProps: { receiving: Receiving }) => ({
         breadcrumbs: [
             { title: 'Stok', href: '/inventory' },
-            { title: 'Penerimaan Stok', href: '/stock-receivings' },
+            { title: 'Stock Receiving', href: '/stock-receivings' },
             { title: pageProps.receiving.number },
         ],
     }),
@@ -91,31 +75,24 @@ defineOptions({
     <Head :title="receiving.number" />
     <main class="app-page">
         <header
-            class="app-page-header flex flex-wrap items-start justify-between gap-4"
+            class="app-page-header gap-4 sm:flex-row sm:items-center sm:justify-between"
         >
-            <div>
-                <div class="mb-2 flex flex-wrap items-center gap-2">
-                    <h1 class="app-page-title">{{ receiving.number }}</h1>
-                    <span
-                        class="rounded-full border px-2.5 py-1 text-xs font-semibold"
-                        :class="
-                            receiving.status === 'completed'
-                                ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
-                                : 'border-amber-200 bg-amber-50 text-amber-800'
-                        "
-                    >
-                        {{ receiving.status_label }}
-                    </span>
-                </div>
-                <p class="text-muted-foreground">
-                    {{ receiving.reason_label }} ·
-                    {{ receiving.received_at_display }} ·
-                    {{ receiving.branch }}
-                </p>
+            <div class="flex flex-wrap items-center gap-2">
+                <h1 class="app-page-title">{{ receiving.number }}</h1>
+                <span
+                    class="rounded-full border px-2.5 py-1 text-xs font-semibold"
+                    :class="
+                        receiving.status === 'completed'
+                            ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                            : 'border-amber-200 bg-amber-50 text-amber-800'
+                    "
+                >
+                    {{ receiving.status_label }}
+                </span>
             </div>
             <div class="flex flex-wrap gap-2">
                 <Button v-if="can.edit" as-child>
-                    <Link :href="`/stock-receivings/${receiving.id}/edit`">
+                    <Link :href="`/stock-receivings/${receiving.number}/edit`">
                         <Pencil class="size-4" />
                         Edit draft
                     </Link>
@@ -133,115 +110,176 @@ defineOptions({
             </div>
         </header>
 
-        <section class="grid gap-6 lg:grid-cols-3">
-            <div class="app-card lg:col-span-1">
-                <div class="app-card-header">
-                    <h2 class="font-semibold">Informasi</h2>
+        <section class="app-card">
+            <dl
+                class="app-card-body grid gap-x-6 gap-y-4 text-sm sm:grid-cols-2 lg:grid-cols-4"
+            >
+                <div>
+                    <dt class="text-muted-foreground">Cabang Tujuan</dt>
+                    <dd class="mt-1 font-medium">{{ receiving.branch }}</dd>
                 </div>
-                <div class="app-card-body space-y-4 text-sm">
-                    <div>
-                        <p class="text-muted-foreground">Cabang Tujuan</p>
-                        <p class="font-medium">{{ receiving.branch }}</p>
-                    </div>
-                    <div>
-                        <p class="text-muted-foreground">Tanggal Penerimaan</p>
-                        <p class="font-medium">
-                            {{ receiving.received_at_display }}
-                        </p>
-                    </div>
-                    <div>
-                        <p class="text-muted-foreground">Alasan Penerimaan</p>
-                        <p class="font-medium">{{ receiving.reason_label }}</p>
-                    </div>
-                    <div v-if="receiving.supplier_name">
-                        <p class="text-muted-foreground">Supplier</p>
-                        <p class="font-medium">{{ receiving.supplier_name }}</p>
-                    </div>
-                    <div>
-                        <p class="text-muted-foreground">Dibuat oleh</p>
-                        <p class="font-medium">{{ receiving.created_by }}</p>
-                    </div>
-                    <div v-if="receiving.completed_at">
-                        <p class="text-muted-foreground">Diselesaikan</p>
-                        <p class="font-medium">
-                            {{ receiving.completed_by }} ·
-                            {{ receiving.completed_at }}
-                        </p>
-                    </div>
-                    <div v-if="receiving.notes">
-                        <p class="text-muted-foreground">Catatan</p>
-                        <p class="font-medium whitespace-pre-wrap">
-                            {{ receiving.notes }}
-                        </p>
-                    </div>
+                <div>
+                    <dt class="text-muted-foreground">Tanggal Penerimaan</dt>
+                    <dd class="mt-1 font-medium">
+                        {{ receiving.received_at_display }}
+                    </dd>
                 </div>
-            </div>
+                <div>
+                    <dt class="text-muted-foreground">Alasan Penerimaan</dt>
+                    <dd class="mt-1 font-medium">
+                        {{ receiving.reason_label }}
+                    </dd>
+                </div>
+                <div>
+                    <dt class="text-muted-foreground">Supplier</dt>
+                    <dd class="mt-1 font-medium">
+                        {{ receiving.supplier_name ?? '—' }}
+                    </dd>
+                </div>
+                <div>
+                    <dt class="text-muted-foreground">Dibuat oleh</dt>
+                    <dd class="mt-1 font-medium">{{ receiving.created_by }}</dd>
+                </div>
+                <div>
+                    <dt class="text-muted-foreground">Diselesaikan oleh</dt>
+                    <dd class="mt-1 font-medium">
+                        {{ receiving.completed_by ?? '—' }}
+                    </dd>
+                </div>
+                <div>
+                    <dt class="text-muted-foreground">Waktu Selesai</dt>
+                    <dd class="mt-1 font-medium">
+                        {{ receiving.completed_at ?? '—' }}
+                    </dd>
+                </div>
+                <div>
+                    <dt class="text-muted-foreground">Total Modal</dt>
+                    <dd class="mt-1 font-semibold tabular-nums">
+                        {{ receiving.total_cost_label ?? '—' }}
+                    </dd>
+                </div>
+                <div v-if="receiving.notes" class="sm:col-span-2 lg:col-span-4">
+                    <dt class="text-muted-foreground">Catatan</dt>
+                    <dd class="mt-1 font-medium whitespace-pre-wrap">
+                        {{ receiving.notes }}
+                    </dd>
+                </div>
+            </dl>
+        </section>
 
-            <div class="app-card overflow-hidden lg:col-span-2">
-                <div class="app-card-header flex items-center justify-between">
-                    <div>
-                        <h2 class="font-semibold">Daftar produk</h2>
-                        <p class="text-muted-foreground mt-1 text-sm">
-                            {{ receiving.items.length }} baris produk
-                        </p>
-                    </div>
-                    <PackagePlus class="text-primary size-5" />
-                </div>
-                <div class="overflow-x-auto">
-                    <table class="w-full min-w-180 text-sm">
-                        <thead class="bg-muted/50 text-muted-foreground">
-                            <tr>
-                                <th class="px-4 py-3 text-left">Produk</th>
-                                <th class="px-4 py-3 text-right">Jumlah</th>
-                                <th class="px-4 py-3 text-right">
-                                    Satuan dasar
-                                </th>
-                                <th class="px-4 py-3 text-right">Stok</th>
-                                <th class="px-4 py-3 text-right">Modal</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            <tr
-                                v-for="item in receiving.items"
-                                :key="item.id"
-                                class="border-t"
+        <section class="app-card overflow-hidden">
+            <div class="app-card-header">
+                <h2 class="font-semibold">Daftar Produk</h2>
+                <p class="text-muted-foreground mt-1 text-sm">
+                    {{ receiving.items.length }} baris produk
+                </p>
+            </div>
+            <div class="overflow-x-auto">
+                <table class="w-full min-w-240 text-sm">
+                    <thead class="bg-muted/50 text-muted-foreground">
+                        <tr>
+                            <th class="px-5 py-3 text-left font-medium">
+                                Produk
+                            </th>
+                            <th class="w-36 px-4 py-3 text-right font-medium">
+                                Jumlah
+                            </th>
+                            <th class="w-36 px-4 py-3 text-right font-medium">
+                                Satuan Dasar
+                            </th>
+                            <th class="w-40 px-4 py-3 text-right font-medium">
+                                Stok Sebelum → Sesudah
+                            </th>
+                            <th class="w-36 px-4 py-3 text-right font-medium">
+                                Modal / Satuan
+                            </th>
+                            <th class="w-40 px-5 py-3 text-right font-medium">
+                                Subtotal
+                            </th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr
+                            v-for="item in receiving.items"
+                            :key="item.id"
+                            class="border-t align-top"
+                        >
+                            <td class="px-5 py-3">
+                                <p class="font-semibold">
+                                    {{ item.product_name }}
+                                </p>
+                                <p
+                                    v-if="item.sku"
+                                    class="text-muted-foreground text-xs"
+                                >
+                                    {{ item.sku }}
+                                </p>
+                                <p
+                                    v-if="item.notes"
+                                    class="text-muted-foreground mt-1 text-xs whitespace-pre-wrap"
+                                >
+                                    {{ item.notes }}
+                                </p>
+                            </td>
+                            <td
+                                class="px-4 py-3 text-right font-medium whitespace-nowrap tabular-nums"
                             >
-                                <td class="px-4 py-3">
-                                    <p class="font-semibold">
-                                        {{ item.product_name }}
-                                    </p>
-                                    <p class="text-muted-foreground text-xs">
-                                        {{ item.sku }} ·
-                                        {{ item.unit_name }}
-                                    </p>
-                                </td>
-                                <td class="px-4 py-3 text-right tabular-nums">
-                                    {{ formatNumber(item.quantity) }}
-                                    {{ item.unit_abbreviation }}
-                                </td>
-                                <td class="px-4 py-3 text-right tabular-nums">
-                                    {{ formatNumber(item.base_quantity) }}
-                                    {{ item.base_unit }}
-                                </td>
-                                <td class="px-4 py-3 text-right tabular-nums">
-                                    <template
-                                        v-if="
-                                            item.old_stock !== null &&
-                                            item.new_stock !== null
-                                        "
-                                    >
-                                        {{ formatNumber(item.old_stock) }} →
-                                        {{ formatNumber(item.new_stock) }}
-                                    </template>
-                                    <template v-else>—</template>
-                                </td>
-                                <td class="px-4 py-3 text-right tabular-nums">
-                                    {{ formatMoney(item.unit_cost) }}
-                                </td>
-                            </tr>
-                        </tbody>
-                    </table>
-                </div>
+                                {{ item.quantity_label }}
+                            </td>
+                            <td
+                                class="text-muted-foreground px-4 py-3 text-right whitespace-nowrap tabular-nums"
+                            >
+                                {{ item.base_quantity_label }}
+                            </td>
+                            <td
+                                class="px-4 py-3 text-right whitespace-nowrap tabular-nums"
+                            >
+                                <template
+                                    v-if="
+                                        item.old_stock_label !== null &&
+                                        item.new_stock_label !== null
+                                    "
+                                >
+                                    <span class="text-muted-foreground">
+                                        {{ item.old_stock_label }}
+                                    </span>
+                                    →
+                                    <span class="font-medium">
+                                        {{ item.new_stock_label }}
+                                    </span>
+                                </template>
+                                <span v-else class="text-muted-foreground"
+                                    >—</span
+                                >
+                            </td>
+                            <td
+                                class="px-4 py-3 text-right whitespace-nowrap tabular-nums"
+                            >
+                                {{ item.unit_cost_label ?? '—' }}
+                            </td>
+                            <td
+                                class="px-5 py-3 text-right font-semibold whitespace-nowrap tabular-nums"
+                            >
+                                {{ item.subtotal_label ?? '—' }}
+                            </td>
+                        </tr>
+                    </tbody>
+                    <tfoot v-if="receiving.total_cost_label">
+                        <tr class="bg-muted/30 border-t">
+                            <td
+                                colspan="5"
+                                class="px-4 py-3 text-right font-semibold"
+                            >
+                                Total
+                            </td>
+                            <td
+                                class="px-5 py-3 text-right font-semibold whitespace-nowrap tabular-nums"
+                            >
+                                {{ receiving.total_cost_label }}
+                            </td>
+                        </tr>
+                    </tfoot>
+                </table>
             </div>
         </section>
 
@@ -249,19 +287,35 @@ defineOptions({
             v-if="receiving.movements.length"
             class="app-card overflow-hidden"
         >
-            <div class="app-card-header">
-                <h2 class="font-semibold">Pergerakan stok terkait</h2>
-                <p class="text-muted-foreground mt-1 text-sm">
-                    Transaksi inventori yang dicatat oleh penerimaan ini.
-                </p>
+            <div
+                class="app-card-header flex flex-wrap items-start justify-between gap-3"
+            >
+                <div>
+                    <h2 class="font-semibold">Mutasi Stok Terkait</h2>
+                    <p class="text-muted-foreground mt-1 text-sm">
+                        Pergerakan stok yang dicatat oleh penerimaan ini.
+                    </p>
+                </div>
+                <Link
+                    :href="`/inventory/movements?search=${encodeURIComponent(receiving.number)}`"
+                    class="text-primary text-sm font-medium hover:underline"
+                >
+                    Lihat di Riwayat Mutasi Stok
+                </Link>
             </div>
             <div class="overflow-x-auto">
                 <table class="w-full text-sm">
                     <thead class="bg-muted/50 text-muted-foreground">
                         <tr>
-                            <th class="px-5 py-3 text-left">Nomor</th>
-                            <th class="px-5 py-3 text-left">Tipe</th>
-                            <th class="px-5 py-3 text-left">Waktu</th>
+                            <th class="px-5 py-3 text-left font-medium">
+                                Nomor
+                            </th>
+                            <th class="px-5 py-3 text-left font-medium">
+                                Tipe
+                            </th>
+                            <th class="px-5 py-3 text-left font-medium">
+                                Waktu
+                            </th>
                         </tr>
                     </thead>
                     <tbody>
@@ -280,14 +334,6 @@ defineOptions({
                         </tr>
                     </tbody>
                 </table>
-            </div>
-            <div class="border-t px-5 py-3">
-                <Link
-                    href="/inventory/movements"
-                    class="text-primary text-sm font-medium hover:underline"
-                >
-                    Buka Stock Movements
-                </Link>
             </div>
         </section>
     </main>

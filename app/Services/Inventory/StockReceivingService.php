@@ -14,7 +14,10 @@ use Illuminate\Validation\ValidationException;
 
 class StockReceivingService
 {
-    public function __construct(private readonly InventoryService $inventory) {}
+    public function __construct(
+        private readonly InventoryService $inventory,
+        private readonly DocumentNumberService $numbers,
+    ) {}
 
     /**
      * @param  array{
@@ -274,22 +277,7 @@ class StockReceivingService
 
     private function assignNumber(StockReceiving $receiving): void
     {
-        $date = now()->format('Ymd');
-        $prefix = 'SR-'.$date.'-';
-        $latest = StockReceiving::withTrashed()
-            ->where('number', 'like', $prefix.'%')
-            ->orderByDesc('id')
-            ->lockForUpdate()
-            ->value('number');
-
-        $sequence = 1;
-        if (is_string($latest) && preg_match('/-(\d+)$/', $latest, $matches) === 1) {
-            $sequence = ((int) $matches[1]) + 1;
-        }
-
-        $receiving->update([
-            'number' => $prefix.str_pad((string) $sequence, 4, '0', STR_PAD_LEFT),
-        ]);
+        $receiving->update(['number' => $this->numbers->next(StockReceiving::withTrashed(), 'SR')]);
     }
 
     private function temporaryNumber(): string

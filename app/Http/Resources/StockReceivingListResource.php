@@ -15,17 +15,16 @@ class StockReceivingListResource extends JsonResource
         return [
             'id' => $this->id,
             'number' => $this->number,
-            'received_at' => $this->received_at_label,
-            'received_at_raw' => $this->received_at_date,
-            'recorded_at' => $this->recorded_at_label,
-            'branch' => $this->location->name,
-            'reason' => $this->reason,
+            'received_date_formatted' => $this->received_date_formatted,
+            'location_name' => $this->location->name,
+            'location_code' => $this->location->code,
             'reason_label' => $this->reason_label,
-            'supplier_name' => $this->supplier_name,
             'items_count' => $this->items_count,
             'status' => $this->status,
             'status_label' => $this->status_label,
             'created_by' => $this->creator->name,
+            'created_date_formatted' => $this->created_date_formatted,
+            'created_time_formatted' => $this->created_time_formatted,
         ];
     }
 }

@@ -7,6 +7,7 @@ import { Input } from '@/components/ui/input';
 import {
     searchInventoryProducts,
     type InventoryProductOption,
+    type InventoryProductParams,
 } from '@/services/api/inventory';
 
 const props = withDefaults(
@@ -16,12 +17,14 @@ const props = withDefaults(
         disabled?: boolean;
         autofocus?: boolean;
         searchUrl?: string;
+        searchParams?: InventoryProductParams;
     }>(),
     {
         placeholder: 'Cari nama, SKU, atau barcode',
         disabled: false,
         autofocus: false,
         searchUrl: '/inventory/products',
+        searchParams: () => ({}),
     },
 );
 
@@ -78,6 +81,7 @@ async function runSearch(rawQuery: string): Promise<void> {
             query,
             abortController.signal,
             props.searchUrl,
+            props.searchParams,
         );
         if (search.value.trim() === query) {
             results.value = data;

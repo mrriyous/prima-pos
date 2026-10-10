@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Head, router, useForm } from '@inertiajs/vue3';
-import { PackagePlus, Plus, Search, Trash2 } from '@lucide/vue';
+import { Plus, Search, Trash2 } from '@lucide/vue';
 import { computed, nextTick, ref, useTemplateRef, watch } from 'vue';
 import CustomSelect from '@/components/form/CustomSelect.vue';
 import InputError from '@/components/form/InputError.vue';
@@ -280,7 +280,7 @@ function submit(): void {
 
     if (props.receiving) {
         form.transform(() => data).put(
-            `/stock-receivings/${props.receiving.id}`,
+            `/stock-receivings/${props.receiving.number}`,
             {
                 preserveScroll: true,
             },
@@ -303,7 +303,7 @@ async function deleteDraft(): Promise<void> {
         variant: 'destructive',
     });
     if (!confirmed) return;
-    router.delete(`/stock-receivings/${props.receiving.id}`);
+    router.delete(`/stock-receivings/${props.receiving.number}`);
 }
 
 const title = props.receiving
@@ -314,12 +314,12 @@ defineOptions({
     layout: (pageProps: { receiving: ReceivingDetail | null }) => ({
         breadcrumbs: [
             { title: 'Stok', href: '/inventory' },
-            { title: 'Penerimaan Stok', href: '/stock-receivings' },
+            { title: 'Stock Receiving', href: '/stock-receivings' },
             ...(pageProps.receiving
                 ? [
                       {
                           title: pageProps.receiving.number,
-                          href: `/stock-receivings/${pageProps.receiving.id}`,
+                          href: `/stock-receivings/${pageProps.receiving.number}`,
                       },
                       { title: 'Edit' },
                   ]
@@ -331,7 +331,7 @@ defineOptions({
 
 <template>
     <Head :title="title" />
-    <main class="app-page pb-28">
+    <main class="app-page">
         <header class="app-page-header">
             <div>
                 <h1 class="app-page-title">{{ title }}</h1>
@@ -342,12 +342,15 @@ defineOptions({
             </div>
         </header>
 
-        <section class="app-card">
-            <div class="app-card-header">
-                <h2 class="font-semibold">Informasi penerimaan</h2>
-            </div>
-            <div class="app-card-body app-form-stack">
-                <div class="grid gap-4 md:grid-cols-3">
+        <div class="app-card divide-y">
+            <section class="app-card-body flex flex-col gap-5">
+                <div>
+                    <h2 class="font-semibold">Informasi Penerimaan Barang</h2>
+                    <p class="text-muted-foreground mt-1 text-sm">
+                        Isi informasi penerimaan barang.
+                    </p>
+                </div>
+                <div class="grid gap-5 sm:grid-cols-2">
                     <div class="app-form-field">
                         <Label required>Tanggal Penerimaan</Label>
                         <DatePicker v-model="form.received_at" />
@@ -365,8 +368,6 @@ defineOptions({
                         <Label>Cabang Tujuan</Label>
                         <Input :model-value="defaultLocation.name" disabled />
                     </div>
-                </div>
-                <div class="grid gap-4 md:grid-cols-2">
                     <div class="app-form-field">
                         <Label for="supplier-name">Nama Supplier</Label>
                         <Input
@@ -376,9 +377,10 @@ defineOptions({
                         />
                         <InputError :message="form.errors.supplier_name" />
                     </div>
-                    <div class="app-form-field">
-                        <Label>Catatan</Label>
+                    <div class="app-form-field sm:col-span-2">
+                        <Label for="receiving-notes">Catatan</Label>
                         <Textarea
+                            id="receiving-notes"
                             v-model="form.notes"
                             rows="2"
                             placeholder="Opsional: nomor faktur atau keterangan lain"
@@ -386,24 +388,16 @@ defineOptions({
                         <InputError :message="form.errors.notes" />
                     </div>
                 </div>
-            </div>
-        </section>
+            </section>
 
-        <section class="app-card overflow-hidden">
-            <div
-                class="app-card-header flex flex-wrap items-center justify-between gap-3 border-b"
-            >
+            <section class="app-card-body flex flex-col gap-5">
                 <div>
                     <h2 class="font-semibold">Produk diterima</h2>
                     <p class="text-muted-foreground mt-1 text-sm">
-                        {{ lineCount }} baris · total
-                        {{ formatNumber(totalBaseQty) }} satuan dasar
+                        Atur satuan, jumlah, dan harga modal untuk setiap
+                        produk.
                     </p>
                 </div>
-                <PackagePlus class="text-primary size-5" />
-            </div>
-
-            <div class="space-y-4 border-b bg-emerald-50/40 p-4 sm:p-5">
                 <div class="app-form-field">
                     <Label for="receiving-product-search">Tambah Produk</Label>
                     <ProductSearchCombobox
@@ -414,19 +408,13 @@ defineOptions({
                         placeholder="Ketik nama, SKU, atau scan barcode — Enter untuk pilih"
                         autofocus
                     />
-                    <p class="text-muted-foreground mt-2 text-xs">
+                    <p class="text-muted-foreground text-xs">
                         Produk langsung masuk daftar. Baris yang sama digabung
                         (+1). Tekan Enter pada jumlah untuk kembali ke
                         pencarian.
                     </p>
                 </div>
-            </div>
-
-            <div
-                v-if="form.items.length > 8"
-                class="border-b px-4 py-3 sm:px-5"
-            >
-                <div class="relative max-w-sm">
+                <div v-if="form.items.length > 8" class="relative max-w-sm">
                     <Search
                         class="text-muted-foreground absolute top-1/2 left-4 size-4 -translate-y-1/2"
                     />
@@ -436,12 +424,11 @@ defineOptions({
                         placeholder="Saring baris di daftar…"
                     />
                 </div>
-            </div>
-
-            <InputError class="px-5 pt-3" :message="form.errors.items" />
+                <InputError :message="form.errors.items" />
+            </section>
 
             <div class="max-h-[min(28rem,55vh)] overflow-auto">
-                <table class="w-full min-w-[920px] text-sm">
+                <table class="w-full min-w-230 text-sm">
                     <thead
                         class="bg-muted/50 text-muted-foreground sticky top-0 z-10"
                     >
@@ -560,13 +547,9 @@ defineOptions({
                     </tbody>
                 </table>
             </div>
-        </section>
 
-        <div
-            class="border-border bg-background/95 fixed inset-x-0 bottom-0 z-40 border-t shadow-[0_-8px_24px_rgba(15,23,42,0.06)] backdrop-blur"
-        >
             <div
-                class="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6 lg:px-8"
+                class="app-card-body bg-card sticky bottom-0 z-30 flex flex-wrap items-center justify-between gap-3 rounded-b-xl"
             >
                 <div class="text-sm">
                     <p class="font-semibold">

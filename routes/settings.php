@@ -1,8 +1,8 @@
 <?php
 
+use App\Http\Controllers\Settings\BackupController;
 use App\Http\Controllers\Settings\BusinessSettingsController;
 use App\Http\Controllers\Settings\PaymentMethodController;
-use App\Http\Controllers\Settings\PrinterController;
 use App\Http\Controllers\Settings\SecurityController;
 use App\Http\Controllers\Settings\SubscriptionController;
 use App\Support\Access;
@@ -16,7 +16,6 @@ Route::middleware(['auth', 'tenant'])->group(function () {
     Route::redirect('settings/profile', '/settings');
     Route::redirect('settings/appearance', '/settings')->name('appearance.edit');
 
-    Route::get('settings/printer', [PrinterController::class, 'edit'])->name('printer.edit');
     Route::get('settings/subscription', [SubscriptionController::class, 'edit'])
         ->middleware('can:'.Access::MANAGE_STORE)
         ->name('subscription.edit');
@@ -60,6 +59,12 @@ Route::middleware(['auth', 'tenant'])->group(function () {
     Route::delete('settings/payment-methods/{payment_method}', [PaymentMethodController::class, 'destroy'])
         ->middleware('can:'.Access::MANAGE_STORE)
         ->name('payment-methods.destroy');
+    Route::get('settings/backup', [BackupController::class, 'index'])
+        ->middleware(['can:'.Access::MANAGE_STORE, RequirePassword::class])
+        ->name('backup.index');
+    Route::get('settings/backup/download', [BackupController::class, 'download'])
+        ->middleware(['can:'.Access::MANAGE_STORE, RequirePassword::class, 'throttle:3,1'])
+        ->name('backup.download');
 });
 
 Route::middleware(['auth', 'verified', 'tenant'])->group(function () {

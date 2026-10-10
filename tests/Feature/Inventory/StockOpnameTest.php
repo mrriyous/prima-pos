@@ -62,20 +62,36 @@ class StockOpnameTest extends TestCase
             'scheduled_at' => null,
         ]);
         $service->publish($admin, $campaign);
+        $number = 'SO-'.now()->format('Ymd').'-0001';
+        $this->assertSame($number, $campaign->number);
 
         $this->actingAs($admin)->get(route('inventory.opnames.index'))
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->component('inventory/opnames/Index')
+                ->where('campaigns.data.0.number', $number)
+                ->where('campaigns.data.0.name', 'Dua Cabang')
+                ->where('campaigns.data.0.scheduled_date_formatted', null)
+                ->where('campaigns.data.0.location_name', '2 lokasi')
                 ->where('campaigns.data.0.product_count', 2)
-                ->where('campaigns.data.0.counted_count', 0));
+                ->where('campaigns.data.0.counted_label', '0 dihitung')
+                ->where('campaigns.data.0.created_by', $admin->name)
+                ->where('campaigns.data.0.created_time_formatted', $campaign->created_time_formatted));
+        $this->actingAs($admin)->get(route('inventory.opnames.index', ['search' => 'TIDAK-ADA']))
+            ->assertInertia(fn (Assert $page) => $page->has('campaigns.data', 0));
         $this->actingAs($admin)->get(route('inventory.opnames.show', $campaign))
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->component('inventory/opnames/Show')
+                ->where('campaign.number', $number)
                 ->has('reviewItems.data', 1)
                 ->where('reviewItems.per_page', 100)
-                ->where('reviewItems.data.0.intervening', 0));
+                ->where('reviewItems.data.0.intervening', 0)
+                ->where('reviewItems.data.0.count_status_label', 'Belum Dihitung')
+                ->where('reviewItems.data.0.counted_label', null)
+                ->where('locationRuns.0.status_label', 'Siap Dihitung')
+                ->where('locationRuns.0.assignments.0.status_label', 'Belum Dimulai')
+                ->where('campaign.audit_logs', fn ($logs): bool => collect($logs)->pluck('action_label')->contains('Campaign dipublikasikan')));
 
         $limitedManager = User::factory()->manager()->create([
             'business_id' => $admin->business_id,
@@ -87,8 +103,8 @@ class StockOpnameTest extends TestCase
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->has('campaigns.data', 1)
-                ->has('campaigns.data.0.locations', 1)
-                ->where('campaigns.data.0.locations.0', $admin->location->name));
+                ->where('campaigns.data.0.location_name', $admin->location->name)
+                ->where('campaigns.data.0.location_code', $admin->location->code));
         $this->actingAs($limitedManager)->get(route('inventory.opnames.show', $campaign))
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
@@ -175,6 +191,9 @@ class StockOpnameTest extends TestCase
             'reference_id' => $run->id,
             'idempotency_key' => "stock-opname:{$run->id}:{$first->id}",
         ]);
+        $movement = InventoryTransaction::query()->where('type', 'stock_opname')->firstOrFail();
+        $this->assertSame($campaign->number, $movement->reference_number);
+        $this->assertSame("/inventory/stock-opnames/{$campaign->number}?location_run={$run->id}", $movement->reference_url);
 
         $service->approve($admin, $run->fresh());
         $this->assertSame(1, $run->morphMany(InventoryTransaction::class, 'reference')->count());

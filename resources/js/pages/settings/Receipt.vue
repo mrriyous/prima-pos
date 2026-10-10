@@ -131,16 +131,16 @@ function submit(): void {
         <div
             class="grid gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(240px,300px)] lg:items-start"
         >
-            <form class="space-y-6" @submit.prevent="submit">
-                <section class="app-card">
-                    <div class="app-card-header">
+            <form class="app-card divide-y" @submit.prevent="submit">
+                <section class="app-card-body flex flex-col gap-5">
+                    <div>
                         <h2 class="font-semibold">Variabel</h2>
                         <p class="text-muted-foreground mt-1 text-sm">
                             Klik untuk menyisipkan ke baris yang sedang dipilih.
                             Baris dengan variabel kosong tidak dicetak.
                         </p>
                     </div>
-                    <div class="app-card-body grid gap-2 sm:grid-cols-2">
+                    <div class="grid gap-2 sm:grid-cols-2">
                         <Button
                             v-for="variable in variables"
                             :key="variable.key"
@@ -187,11 +187,9 @@ function submit(): void {
                     @focus-line="focusLine('footer', $event)"
                 />
 
-                <div class="flex flex-wrap gap-2">
-                    <Button type="submit" :disabled="form.processing">
-                        <Save class="size-4" />
-                        Simpan
-                    </Button>
+                <div
+                    class="app-card-body flex flex-col-reverse gap-3 sm:flex-row sm:items-center sm:justify-end"
+                >
                     <Button
                         type="button"
                         variant="outline"
@@ -200,6 +198,10 @@ function submit(): void {
                     >
                         <RotateCcw class="size-4" />
                         Pakai format bawaan
+                    </Button>
+                    <Button type="submit" :disabled="form.processing">
+                        <Save class="size-4" />
+                        Simpan
                     </Button>
                 </div>
             </form>

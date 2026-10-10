@@ -7,13 +7,8 @@ import PasswordInput from '@/components/form/PasswordInput.vue';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { edit } from '@/routes/security';
-import type { Props as ManageTwoFactorProps } from '@/components/auth/ManageTwoFactor.vue';
-import ManageTwoFactor from '@/components/auth/ManageTwoFactor.vue';
 
-// oxfmt-ignore
-type Props = { passwordRules: string } & ManageTwoFactorProps;
-
-const props = defineProps<Props>();
+const props = defineProps<{ passwordRules: string }>();
 
 defineOptions({
     layout: {
@@ -103,10 +98,4 @@ defineOptions({
             </div>
         </Form>
     </div>
-
-    <ManageTwoFactor
-        :canManageTwoFactor="canManageTwoFactor"
-        :requiresConfirmation="requiresConfirmation"
-        :twoFactorEnabled="twoFactorEnabled"
-    />
 </template>

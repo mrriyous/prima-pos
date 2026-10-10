@@ -4,7 +4,6 @@ namespace App\Services\Shifts;
 
 use App\Models\CashierShift;
 use App\Models\Sale;
-use App\Support\StoreTimezone;
 use Illuminate\Support\Carbon;
 
 class ZReportService
@@ -237,7 +236,7 @@ class ZReportService
 
     private function dateTime(string $iso, int $offset): string
     {
-        return Carbon::parse($iso)->utc()->addMinutes($offset)->format('d-m-Y H:i').' '.StoreTimezone::abbreviation($offset);
+        return Carbon::parse($iso)->utc()->addMinutes($offset)->format('d/m/y H:i');
     }
 
     private function ascii(string $text): string

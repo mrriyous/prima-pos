@@ -1,11 +1,6 @@
 <script setup lang="ts">
 import { Head, Link, router } from '@inertiajs/vue3';
-import {
-    ChevronLeft,
-    ChevronRight,
-    ReceiptText,
-    Search,
-} from '@lucide/vue';
+import { ChevronLeft, ChevronRight, ReceiptText, Search } from '@lucide/vue';
 import { computed, reactive, watch } from 'vue';
 import CustomSelect from '@/components/form/CustomSelect.vue';
 import { Button } from '@/components/ui/button';
@@ -31,7 +26,6 @@ type Sale = {
     status: string;
     status_label: string;
     status_badge_class: string;
-    refunded_amount_formatted: string;
 };
 type LinkItem = { url: string | null; label: string; active: boolean };
 
@@ -157,10 +151,17 @@ defineOptions({
             </p>
         </header>
         <section class="app-card overflow-hidden">
-            <form class="app-card-header grid gap-3 sm:grid-cols-2 lg:grid-cols-4 2xl:grid-cols-[minmax(200px,1fr)_150px_150px_160px_170px_190px_auto]" @submit.prevent="applyFilters">
+            <form
+                class="app-card-header grid gap-3 sm:grid-cols-2 lg:grid-cols-4 2xl:grid-cols-[minmax(200px,1fr)_150px_150px_160px_170px_190px_auto]"
+                @submit.prevent="applyFilters"
+            >
                 <div class="relative sm:col-span-2 2xl:col-span-1">
-                    <Label for="sale-search" class="sr-only">Cari transaksi</Label>
-                    <Search class="text-muted-foreground absolute top-1/2 left-4 size-4 -translate-y-1/2"/>
+                    <Label for="sale-search" class="sr-only"
+                        >Cari transaksi</Label
+                    >
+                    <Search
+                        class="text-muted-foreground absolute top-1/2 left-4 size-4 -translate-y-1/2"
+                    />
                     <Input
                         id="sale-search"
                         v-model="filters.search"
@@ -171,7 +172,9 @@ defineOptions({
                 <DatePicker v-model="filters.from" placeholder="Dari tanggal" />
                 <DatePicker v-model="filters.to" placeholder="Sampai tanggal" />
                 <div>
-                    <Label for="payment-method-filter" class="sr-only">Metode bayar</Label>
+                    <Label for="payment-method-filter" class="sr-only"
+                        >Metode bayar</Label
+                    >
                     <CustomSelect
                         id="payment-method-filter"
                         v-model="filters.payment_method"
@@ -179,7 +182,9 @@ defineOptions({
                     />
                 </div>
                 <div>
-                    <Label for="sale-location-filter" class="sr-only">Lokasi</Label>
+                    <Label for="sale-location-filter" class="sr-only"
+                        >Lokasi</Label
+                    >
                     <CustomSelect
                         id="sale-location-filter"
                         v-model="filters.location"
@@ -187,7 +192,9 @@ defineOptions({
                     />
                 </div>
                 <div>
-                    <Label for="sale-machine-filter" class="sr-only">Mesin POS</Label>
+                    <Label for="sale-machine-filter" class="sr-only"
+                        >Mesin POS</Label
+                    >
                     <CustomSelect
                         id="sale-machine-filter"
                         v-model="filters.machine"
@@ -202,7 +209,8 @@ defineOptions({
                         size="field"
                         variant="outline"
                         @click="resetFilters"
-                    >Reset</Button>
+                        >Reset</Button
+                    >
                 </div>
             </form>
             <div class="overflow-x-auto">
@@ -232,48 +240,63 @@ defineOptions({
                                     >{{ sale.invoice_number }}</Link
                                 >
                             </td>
-                            <td class="px-5 py-2 text-center">{{ sale.items_count }}</td>
+                            <td class="px-5 py-2 text-center">
+                                {{ sale.items_count }}
+                            </td>
                             <td class="px-5 py-2 whitespace-nowrap">
                                 <div class="flex flex-col">
                                     <span>{{ sale.local_date_formatted }}</span>
-                                    <span class="text-muted-foreground text-xs">{{ sale.local_time_formatted }}</span>
+                                    <span
+                                        class="text-muted-foreground text-xs"
+                                        >{{ sale.local_time_formatted }}</span
+                                    >
                                 </div>
                             </td>
                             <td class="px-5 py-2 whitespace-nowrap">
                                 <div class="flex flex-col">
                                     <span>{{ sale.location ?? '—' }}</span>
-                                    <span class="text-muted-foreground text-xs">{{ sale.location_code }}</span>
+                                    <span
+                                        class="text-muted-foreground text-xs"
+                                        >{{ sale.location_code }}</span
+                                    >
                                 </div>
                             </td>
                             <td class="px-5 py-2 whitespace-nowrap">
                                 <div class="flex flex-col">
                                     <span>{{ sale.cashier }}</span>
-                                    <span class="text-muted-foreground text-xs">{{ sale.pos_machine_code }}</span>
+                                    <span
+                                        class="text-muted-foreground text-xs"
+                                        >{{ sale.pos_machine_code }}</span
+                                    >
                                 </div>
                             </td>
                             <td class="px-5 py-2">
-                                <span class="rounded-md bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300">{{ sale.payment_label }}</span>
+                                <span
+                                    class="rounded-md bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300"
+                                    >{{ sale.payment_label }}</span
+                                >
                             </td>
                             <td class="px-5 py-2">
                                 <span
                                     class="rounded-full border px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap"
                                     :class="sale.status_badge_class"
-                                >{{ sale.status_label }}</span>
-                            </td>
-                            <td class="px-5 py-2 text-right font-semibold whitespace-nowrap">
-                                {{ sale.total_formatted }}
-                                <p
-                                    v-if="sale.status !== 'completed'"
-                                    class="text-xs font-normal text-amber-700 dark:text-amber-300"
+                                    >{{ sale.status_label }}</span
                                 >
-                                    Retur {{ sale.refunded_amount_formatted }}
-                                </p>
+                            </td>
+                            <td
+                                class="px-5 py-2 text-right font-semibold whitespace-nowrap"
+                            >
+                                {{ sale.total_formatted }}
                             </td>
                         </tr>
                         <tr v-if="!sales.data.length">
                             <td colspan="8" class="px-5 py-16 text-center">
-                                <ReceiptText class="text-muted-foreground mx-auto size-8"/>
-                                <h3 class="mt-3 font-semibold">Transaksi tidak ditemukan</h3>
+                                <ReceiptText
+                                    class="text-muted-foreground mx-auto size-8"
+                                />
+                                <h3 class="mt-3 font-semibold">
+                                    Transaksi tidak ditemukan
+                                </h3>
                             </td>
                         </tr>
                     </tbody>

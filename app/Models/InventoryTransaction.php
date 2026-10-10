@@ -13,7 +13,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
-/** @property int $id @property string $transaction_number @property string $type @property \Illuminate\Support\Carbon $occurred_at @property string|null $notes @property User|null $user @property \Illuminate\Database\Eloquent\Collection<int, InventoryTransactionLine> $lines @property-read string $type_label @property-read string $occurred_at_label @property-read float|null $balance_after */
+/** @property int $id @property string $transaction_number @property string $type @property \Illuminate\Support\Carbon $occurred_at @property string|null $notes @property User|null $user @property Model|null $reference @property \Illuminate\Database\Eloquent\Collection<int, InventoryTransactionLine> $lines @property-read string $type_label @property-read string $occurred_at_label @property-read string $occurred_date_formatted @property-read string $occurred_time_formatted @property-read string|null $reference_number @property-read string|null $reference_url */
 #[Fillable(['business_id', 'transaction_number', 'type', 'source_location_id', 'destination_location_id', 'reference_type', 'reference_id', 'idempotency_key', 'user_id', 'occurred_at', 'notes'])]
 class InventoryTransaction extends Model
 {
@@ -21,10 +21,10 @@ class InventoryTransaction extends Model
 
     /** @var array<string, array{label: string, types: list<string>}> */
     public const FILTERS = [
-        'receipt' => ['label' => 'Penerimaan', 'types' => ['stock_receipt', 'purchase_receipt']],
+        'receipt' => ['label' => 'Stock Receiving', 'types' => ['stock_receipt', 'purchase_receipt']],
         'issue' => ['label' => 'Stok keluar', 'types' => ['stock_issue']],
-        'count' => ['label' => 'Stok opname', 'types' => ['stock_opname']],
-        'adjustment' => ['label' => 'Penyesuaian stok', 'types' => ['stock_adjustment']],
+        'count' => ['label' => 'Stock Opname', 'types' => ['stock_opname']],
+        'adjustment' => ['label' => 'Stock Adjustment', 'types' => ['stock_adjustment']],
         'sale' => ['label' => 'Penjualan', 'types' => ['sale']],
         'sale_return' => ['label' => 'Retur penjualan', 'types' => ['sale_return', 'sale_void']],
         'opening' => ['label' => 'Saldo awal', 'types' => ['opening_balance']],
@@ -110,10 +110,45 @@ class InventoryTransaction extends Model
         return (string) $this->formatLocalTime('occurred_at', 'd/m/Y H:i', false);
     }
 
-    public function getBalanceAfterAttribute(): ?float
+    public function getOccurredDateFormattedAttribute(): string
     {
-        $line = $this->lines->first();
+        return (string) $this->formatLocalTime('occurred_at', 'd M Y', false);
+    }
 
-        return $line ? (float) $line->balance_quantity_after : null;
+    public function getOccurredTimeFormattedAttribute(): string
+    {
+        return (string) $this->formatLocalTime('occurred_at', 'H:i', false);
+    }
+
+    /** Number of the document that caused this movement, such as the sale invoice or receiving number. */
+    public function getReferenceNumberAttribute(): ?string
+    {
+        $reference = $this->reference;
+
+        return match (true) {
+            $reference instanceof Sale => $reference->invoice_number,
+            $reference instanceof SaleReturn => $reference->receipt_number,
+            $reference instanceof StockReceiving, $reference instanceof StockAdjustment => $reference->number,
+            $reference instanceof StockOpnameLocation => $reference->stockOpname?->number,
+            default => null,
+        };
+    }
+
+    /** Returns and voids have no page of their own, so they open their sale. */
+    public function getReferenceUrlAttribute(): ?string
+    {
+        $reference = $this->reference;
+
+        return match (true) {
+            $reference instanceof Sale => route('sales.show', $reference, false),
+            $reference instanceof SaleReturn && $reference->sale !== null => route('sales.show', $reference->sale, false),
+            $reference instanceof StockReceiving => route('stock-receivings.show', $reference, false),
+            $reference instanceof StockAdjustment => route('inventory.adjustments.show', $reference, false),
+            $reference instanceof StockOpnameLocation && $reference->stockOpname !== null => route('inventory.opnames.show', [
+                'stockOpname' => $reference->stockOpname,
+                'location_run' => $reference->id,
+            ], false),
+            default => null,
+        };
     }
 }

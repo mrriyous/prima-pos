@@ -115,6 +115,8 @@ class SaleDetailResource extends JsonResource
             ]),
             'returns' => $this->returns->sortByDesc('processed_at')->values()->map(fn (SaleReturn $saleReturn): array => [
                 'id' => $saleReturn->id,
+                'receipt_number' => $saleReturn->receipt_number,
+                'url' => route('returns.show', $saleReturn),
                 'type' => $saleReturn->type,
                 'type_label' => $saleReturn->type_label,
                 'amount_formatted' => CashierShift::formatRupiah($saleReturn->total_amount),

@@ -383,6 +383,7 @@
                     "local_date": "2026-09-22",
                     "local_time": "09:59:00",
                     "cashier": "Siti",
+                    "location": "Toko Utama",
                     "items_count": 1,
                     "payment_method": "cash",
                     "payment_label": "Tunai",
@@ -397,6 +398,7 @@
                     "amount_paid": 30000,
                     "change": 5000,
                     "refunded_amount": 0,
+                    "refund_references": [],
                     "status": "completed",
                     "status_label": "Selesai",
                     "can_refund": true,
@@ -412,6 +414,7 @@
                             "discount": 0,
                             "discount_percentage": null,
                             "unit_price": 12500,
+                            "net_unit_price": 12500,
                             "real_price": 12500,
                             "is_price_override": false,
                             "net_subtotal": 25000
@@ -432,6 +435,7 @@
                     "local_date": "2026-09-22",
                     "local_time": "09:59:00",
                     "cashier": "Siti",
+                    "location": "Toko Utama",
                     "items_count": 1,
                     "payment_method": "cash",
                     "payment_label": "Tunai",
@@ -446,6 +450,7 @@
                     "amount_paid": 30000,
                     "change": 5000,
                     "refunded_amount": 0,
+                    "refund_references": [],
                     "status": "completed",
                     "status_label": "Selesai",
                     "can_refund": true,
@@ -461,6 +466,7 @@
                             "discount": 0,
                             "discount_percentage": null,
                             "unit_price": 12500,
+                            "net_unit_price": 12500,
                             "real_price": 12500,
                             "is_price_override": false,
                             "net_subtotal": 25000
@@ -582,9 +588,34 @@
             "message": "Pengembalian berhasil diproses.",
             "refund": {
                 "id": 1,
-                "receipt_number": "RETUTAMAPOS0126092200010001",
+                "receipt_number": "R-UTAMAPOS012609220001",
                 "amount": 12500,
-                "method": "cash"
+                "method": "cash",
+                "method_label": "Tunai",
+                "status": "completed",
+                "reference_number": null,
+                "original_invoice_number": "UTAMAPOS012609220001",
+                "invoice_number": "UTAMAPOS012609220001",
+                "cashier": "Siti",
+                "location": "Toko Utama",
+                "local_date": "2026-09-22",
+                "local_time": "10:00:00",
+                "notes": "Barang salah beli",
+                "items": [
+                    {
+                        "id": 1,
+                        "product_name": "Biskuit Kelapa",
+                        "unit": "pcs",
+                        "quantity": 1,
+                        "unit_refund_amount": 12500,
+                        "refund_amount": 12500,
+                        "disposition": "sellable",
+                        "disposition_label": "Layak dijual",
+                        "reason": "customer_request",
+                        "reason_label": "Permintaan pelanggan",
+                        "notes": null
+                    }
+                ]
             },
             "sale": {
                 "id": 1,
@@ -593,6 +624,7 @@
                 "local_date": "2026-09-22",
                 "local_time": "09:59:00",
                 "cashier": "Siti",
+                "location": "Toko Utama",
                 "items_count": 1,
                 "payment_method": "cash",
                 "payment_label": "Tunai",
@@ -607,6 +639,9 @@
                 "amount_paid": 30000,
                 "change": 5000,
                 "refunded_amount": 12500,
+                "refund_references": [
+                    "R-UTAMAPOS012609220001"
+                ],
                 "status": "partially_refunded",
                 "status_label": "Dikembalikan sebagian",
                 "can_refund": true,
@@ -622,21 +657,11 @@
                         "discount": 0,
                         "discount_percentage": null,
                         "unit_price": 12500,
+                        "net_unit_price": 12500,
                         "real_price": 12500,
                         "is_price_override": false,
                         "net_subtotal": 25000
                     }
-                ]
-            }
-        }
-    },
-    "sales.refund.bad_manager": {
-        "status": 422,
-        "body": {
-            "message": "Persetujuan manager tidak berhasil. Periksa username dan kata sandi.",
-            "errors": {
-                "manager_username": [
-                    "Persetujuan manager tidak berhasil. Periksa username dan kata sandi."
                 ]
             }
         }

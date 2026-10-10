@@ -193,6 +193,29 @@
     background: color-mix(in srgb, var(--primary) 12%, transparent) !important;
 }
 
+.dp__theme_light .dp--preset-dates,
+.dp__theme_dark .dp--preset-dates {
+    display: flex;
+    min-width: 8.5rem;
+    flex-direction: column;
+    gap: 0.125rem;
+    padding: 0.25rem 0.5rem 0.25rem 0.25rem;
+}
+
+.dp__theme_light .dp--preset-range,
+.dp__theme_dark .dp--preset-range {
+    border-radius: 0.5rem;
+    padding: 0.5rem 0.75rem;
+    font-size: 0.8125rem;
+    font-weight: 500;
+}
+
+.dp__theme_light .dp--preset-range:hover,
+.dp__theme_dark .dp--preset-range:hover {
+    background: var(--dp-hover-color);
+    color: var(--primary);
+}
+
 @media (max-width: 639px) {
     .dp__theme_light.dp__menu,
     .dp__theme_dark.dp__menu {

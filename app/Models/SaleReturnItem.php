@@ -22,7 +22,12 @@ use Illuminate\Database\Eloquent\SoftDeletes;
  * @property string $cost_total
  * @property SaleItem $saleItem
  */
-#[Fillable(['sale_return_id', 'sale_item_id', 'product_id', 'product_unit_id', 'quantity', 'base_quantity', 'disposition', 'refund_amount', 'unit_cost', 'cost_total'])]
+#[Fillable([
+    'sale_return_id', 'sale_item_id', 'invoice_number', 'return_number', 'product_id', 'product_name',
+    'product_sku', 'barcode', 'product_unit_id', 'unit_name', 'quantity', 'unit_refund_amount',
+    'base_quantity', 'disposition', 'reason', 'notes', 'refund_amount', 'unit_cost',
+    'original_unit_cost', 'cost_total',
+])]
 class SaleReturnItem extends Model
 {
     use AppActivityLog, SoftDeletes;
@@ -33,7 +38,7 @@ class SaleReturnItem extends Model
 
     public const DISPOSITION_EXPIRED = 'expired';
 
-    public const DISPOSITION_QUARANTINE = 'quarantine';
+    public const DISPOSITION_NOT_RECEIVED = 'not_received';
 
     /** @return list<array{value: string, label: string}> */
     public static function dispositionOptions(): array
@@ -42,7 +47,19 @@ class SaleReturnItem extends Model
             ['value' => self::DISPOSITION_SELLABLE, 'label' => 'Layak dijual'],
             ['value' => self::DISPOSITION_DAMAGED, 'label' => 'Rusak'],
             ['value' => self::DISPOSITION_EXPIRED, 'label' => 'Kedaluwarsa'],
-            ['value' => self::DISPOSITION_QUARANTINE, 'label' => 'Karantina'],
+            ['value' => self::DISPOSITION_NOT_RECEIVED, 'label' => 'Tidak diterima'],
+        ];
+    }
+
+    /** @return list<array{value: string, label: string}> */
+    public static function reasonOptions(): array
+    {
+        return [
+            ['value' => 'damaged', 'label' => 'Rusak'],
+            ['value' => 'expired', 'label' => 'Kedaluwarsa'],
+            ['value' => 'wrong_item', 'label' => 'Salah barang'],
+            ['value' => 'customer_request', 'label' => 'Permintaan pelanggan'],
+            ['value' => 'other', 'label' => 'Lainnya'],
         ];
     }
 
@@ -57,6 +74,17 @@ class SaleReturnItem extends Model
         return $this->disposition;
     }
 
+    public function getReasonLabelAttribute(): string
+    {
+        foreach (self::reasonOptions() as $option) {
+            if ($option['value'] === $this->reason) {
+                return $option['label'];
+            }
+        }
+
+        return $this->reason;
+    }
+
     public function getSummaryAttribute(): string
     {
         $unit = trim((string) ($this->saleItem->unit_name ?? ''));
@@ -67,9 +95,9 @@ class SaleReturnItem extends Model
     protected function casts(): array
     {
         return [
-            'quantity' => 'decimal:4', 'base_quantity' => 'decimal:4',
+            'quantity' => 'decimal:4', 'unit_refund_amount' => 'decimal:4', 'base_quantity' => 'decimal:4',
             'refund_amount' => 'decimal:2', 'unit_cost' => 'decimal:4',
-            'cost_total' => 'decimal:2',
+            'original_unit_cost' => 'decimal:4', 'cost_total' => 'decimal:2',
         ];
     }
 

@@ -8,15 +8,18 @@ import { resolveDatePickerLocale } from '@/lib/datePickerLocale';
 import { cn } from '@/lib/utils';
 
 export interface DateRangeValue { from: string; to: string }
+export interface DateRangePreset extends DateRangeValue { label: string }
 const props = withDefaults(defineProps<{
     modelValue?: DateRangeValue | null;
     placeholder?: string;
     class?: HTMLAttributes['class'];
     disabled?: boolean;
     teleportTo?: string | boolean;
+    presets?: DateRangePreset[];
 }>(), {
     modelValue: () => ({ from: '', to: '' }),
     placeholder: 'Pilih rentang tanggal', disabled: false, teleportTo: true,
+    presets: () => [],
 });
 const emit = defineEmits<{ (e: 'update:modelValue', value: DateRangeValue): void }>();
 const { resolvedAppearance } = useAppearance();
@@ -26,6 +29,10 @@ const internalRange = ref<[Date, Date] | undefined>();
 const pendingStart = ref<Date | null>(null);
 const toDate = (value: string) => value ? new Date(`${value}T12:00:00`) : null;
 const toYmd = (date: Date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+const presetDates = computed(() => props.presets.map((preset) => ({
+    label: preset.label,
+    value: [toDate(preset.from), toDate(preset.to)] as Date[],
+})));
 
 watch(() => [props.modelValue?.from, props.modelValue?.to], () => {
     const from = toDate(props.modelValue?.from ?? '');
@@ -66,6 +73,7 @@ function clear() {
             model-type="date" :formats="{ input: 'dd/MM/yyyy' }"
             :time-config="{ enableTimePicker: false }" auto-apply :dark="isDark"
             :teleport="teleport" clearable class="dp-pos"
+            :preset-dates="presetDates"
             @update:model-value="onUpdate"
             @range-start="pendingStart = $event"
             @range-end="onRangeEnd"

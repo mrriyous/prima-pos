@@ -3,15 +3,16 @@
 namespace App\Models;
 
 use App\Traits\BelongsToBusiness;
+use App\Traits\HasTimezoneConversion;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
-#[Fillable(['business_id', 'name', 'notes', 'status', 'scope_type', 'include_subcategories', 'scope_data', 'assignment_mode', 'assignment_plan', 'created_by', 'scheduled_at', 'published_at', 'completed_at', 'cancelled_at'])]
+#[Fillable(['business_id', 'number', 'name', 'notes', 'status', 'scope_type', 'include_subcategories', 'scope_data', 'assignment_mode', 'assignment_plan', 'created_by', 'scheduled_at', 'published_at', 'completed_at', 'cancelled_at'])]
 class StockOpname extends Model
 {
-    use BelongsToBusiness;
+    use BelongsToBusiness, HasTimezoneConversion;
 
     public const STATUS_DRAFT = 'draft';
 
@@ -46,6 +47,36 @@ class StockOpname extends Model
             self::STATUS_CANCELLED => 'Dibatalkan',
             default => $this->status,
         };
+    }
+
+    public function getScheduledAtLabelAttribute(): ?string
+    {
+        return $this->formatLocalTime('scheduled_at', 'd/m/Y H:i', false);
+    }
+
+    public function getScheduledDateFormattedAttribute(): ?string
+    {
+        return $this->formatLocalTime('scheduled_at', 'd M Y', false);
+    }
+
+    public function getScheduledTimeFormattedAttribute(): ?string
+    {
+        return $this->formatLocalTime('scheduled_at', 'H:i', false);
+    }
+
+    public function getCreatedAtLabelAttribute(): string
+    {
+        return (string) $this->formatLocalTime('created_at', 'd/m/Y H:i', false);
+    }
+
+    public function getCreatedDateFormattedAttribute(): string
+    {
+        return (string) $this->formatLocalTime('created_at', 'd M Y', false);
+    }
+
+    public function getCreatedTimeFormattedAttribute(): string
+    {
+        return (string) $this->formatLocalTime('created_at', 'H:i', false);
     }
 
     public function creator(): BelongsTo

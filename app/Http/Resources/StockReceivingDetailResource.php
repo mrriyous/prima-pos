@@ -2,7 +2,6 @@
 
 namespace App\Http\Resources;
 
-use App\Models\InventoryTransaction;
 use App\Models\StockReceiving;
 use App\Models\StockReceivingItem;
 use Illuminate\Http\Request;
@@ -33,6 +32,7 @@ class StockReceivingDetailResource extends JsonResource
             'created_by' => $this->creator->name,
             'completed_by' => $this->completedBy?->name,
             'completed_at' => $this->completed_at_label,
+            'total_cost_label' => $this->total_cost_label,
             'items' => $this->items->map(fn (StockReceivingItem $item): array => [
                 'id' => $item->id,
                 'product_id' => $item->product_id,
@@ -48,17 +48,20 @@ class StockReceivingDetailResource extends JsonResource
                 'old_stock' => $item->old_stock !== null ? (float) $item->old_stock : null,
                 'new_stock' => $item->new_stock !== null ? (float) $item->new_stock : null,
                 'unit_cost' => $item->unit_cost !== null ? (float) $item->unit_cost : null,
+                'quantity_label' => $item->quantity_label,
+                'base_quantity_label' => $item->base_quantity_label,
+                'old_stock_label' => $item->old_stock_label,
+                'new_stock_label' => $item->new_stock_label,
+                'unit_cost_label' => $item->unit_cost_label,
+                'subtotal_label' => $item->subtotal_label,
                 'notes' => $item->notes,
                 'units' => ProductUnitOptionResource::collection($item->unit_options)->resolve($request),
             ])->values(),
-            'movements' => $this->whenLoaded('inventoryTransactions', fn () => $this->inventoryTransactions
-                ->map(fn (InventoryTransaction $transaction): array => [
-                    'id' => $transaction->id,
-                    'number' => $transaction->transaction_number,
-                    'type' => $transaction->type,
-                    'type_label' => $transaction->type_label,
-                    'occurred_at' => $transaction->occurred_at_label,
-                ])->values(), []),
+            'movements' => $this->whenLoaded(
+                'inventoryTransactions',
+                fn () => RelatedInventoryTransactionResource::collection($this->inventoryTransactions)->resolve($request),
+                [],
+            ),
         ];
     }
 }

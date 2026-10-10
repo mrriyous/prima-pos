@@ -33,7 +33,6 @@ class SaleListResource extends JsonResource
             'status' => $this->status,
             'status_label' => $this->status_label,
             'status_badge_class' => $this->status_badge_class,
-            'refunded_amount_formatted' => CashierShift::formatRupiah($this->refunded_amount),
         ];
     }
 }

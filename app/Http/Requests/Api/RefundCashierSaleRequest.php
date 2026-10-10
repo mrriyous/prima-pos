@@ -2,14 +2,9 @@
 
 namespace App\Http\Requests\Api;
 
-use App\Models\PosMachine;
-use App\Models\User;
-use App\Support\Access;
-use Illuminate\Database\Eloquent\Builder;
+use App\Models\SaleReturnItem;
 use Illuminate\Foundation\Http\FormRequest;
-use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rule;
-use Illuminate\Validation\ValidationException;
 
 class RefundCashierSaleRequest extends FormRequest
 {
@@ -22,41 +17,25 @@ class RefundCashierSaleRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'manager_username' => ['required', 'string', 'max:100'],
-            'manager_password' => ['required', 'string', 'max:255'],
-            'reason' => ['required', 'string', 'min:5', 'max:500'],
+            'idempotency_key' => ['required', 'uuid'],
+            'notes' => ['nullable', 'string', 'max:1000'],
+            'refund_method' => ['required', Rule::in(['cash', 'bank_transfer'])],
+            'reference_number' => ['required_if:refund_method,bank_transfer', 'nullable', 'string', 'max:100'],
             'items' => ['required', 'array', 'min:1'],
-            'items.*.sale_item_id' => ['required', 'integer', 'distinct'],
+            'items.*.sale_item_id' => ['required', 'integer'],
             'items.*.quantity' => ['required', 'numeric', 'gt:0'],
-            'items.*.disposition' => ['required', Rule::in(['sellable', 'damaged', 'expired', 'quarantine'])],
+            'items.*.disposition' => ['required', Rule::in([
+                SaleReturnItem::DISPOSITION_SELLABLE,
+                SaleReturnItem::DISPOSITION_DAMAGED,
+                SaleReturnItem::DISPOSITION_EXPIRED,
+                SaleReturnItem::DISPOSITION_NOT_RECEIVED,
+            ])],
+            'items.*.reason' => ['required', Rule::in(['damaged', 'expired', 'wrong_item', 'customer_request', 'other'])],
+            'items.*.notes' => ['nullable', 'string', 'max:500'],
         ];
     }
 
-    /**
-     * The manager approving the refund at the counter: an admin, or staff of
-     * this store, who may manage returns and typed the right password.
-     *
-     * @throws ValidationException
-     */
-    public function approvingManager(PosMachine $machine): User
-    {
-        $manager = User::query()
-            ->withUsername((string) $this->validated('manager_username'))
-            ->where(fn (Builder $query) => $query->where('role', User::ROLE_ADMIN)->orWhere('location_id', $machine->location_id))
-            ->active()
-            ->first();
-        if (! $manager
-            || ! Access::allows($manager, Access::MANAGE_RETURNS)
-            || ! Hash::check((string) $this->validated('manager_password'), $manager->password)) {
-            throw ValidationException::withMessages([
-                'manager_username' => 'Persetujuan manager tidak berhasil. Periksa username dan kata sandi.',
-            ]);
-        }
-
-        return $manager;
-    }
-
-    /** @return array<int, array{sale_item_id: int, quantity: int|float|string, disposition: string}> */
+    /** @return array<int, array{sale_item_id: int, quantity: int|float|string, disposition: string, reason: string, notes?: string|null}> */
     public function returnItems(): array
     {
         return $this->validated('items');
@@ -65,12 +44,14 @@ class RefundCashierSaleRequest extends FormRequest
     public function attributes(): array
     {
         return [
-            'manager_username' => 'username manager',
-            'manager_password' => 'kata sandi manager',
-            'reason' => 'alasan pengembalian',
+            'notes' => 'catatan pengembalian',
+            'refund_method' => 'metode refund',
+            'reference_number' => 'nomor referensi',
             'items' => 'barang yang dikembalikan',
             'items.*.quantity' => 'jumlah pengembalian',
             'items.*.disposition' => 'kondisi barang',
+            'items.*.reason' => 'alasan pengembalian barang',
+            'items.*.notes' => 'catatan barang',
         ];
     }
 }

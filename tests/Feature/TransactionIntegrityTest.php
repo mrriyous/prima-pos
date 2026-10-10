@@ -6,6 +6,7 @@ use App\Models\PosMachine;
 use App\Models\Product;
 use App\Models\Sale;
 use App\Models\SaleItem;
+use App\Models\SaleReturn;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -57,17 +58,40 @@ class TransactionIntegrityTest extends TestCase
         $this->assertDatabaseHas('invoice_sequences', ['current_value' => 2]);
     }
 
+    public function test_daily_return_sequence_uses_the_compact_location_and_machine_format(): void
+    {
+        $manager = User::factory()->manager()->create();
+        [$sale, $item] = $this->completedSale();
+
+        foreach (['Pertama', 'Kedua'] as $notes) {
+            $this->actingAs($manager)->post(route('sales.returns.store', $sale), [
+                'notes' => $notes,
+                'items' => [['sale_item_id' => $item->id, 'quantity' => 1, 'disposition' => 'sellable', 'reason' => 'customer_request']],
+            ])->assertRedirect();
+        }
+
+        $returns = SaleReturn::query()->orderBy('id')->get();
+        $first = $returns->firstOrFail();
+        $prefix = 'R-'.preg_replace('/[^A-Za-z0-9]/', '', strtoupper($first->location_code.$first->pos_machine_number))
+            .$first->local_date->format('ymd');
+
+        $this->assertSame($prefix.'0001', $returns[0]->receipt_number);
+        $this->assertSame($prefix.'0002', $returns[1]->receipt_number);
+        $this->assertDatabaseHas('return_sequences', ['current_value' => 2]);
+    }
+
     public function test_only_managers_can_process_returns(): void
     {
         $cashier = User::factory()->create();
         [$sale, $item] = $this->completedSale();
 
         $this->actingAs($cashier)->post(route('sales.returns.store', $sale), [
-            'reason' => 'Kemasan barang rusak.',
-            'items' => [['sale_item_id' => $item->id, 'quantity' => 1, 'disposition' => 'sellable']],
+            'notes' => 'Kemasan barang rusak.',
+            'items' => [['sale_item_id' => $item->id, 'quantity' => 1, 'disposition' => 'sellable', 'reason' => 'damaged']],
         ])->assertForbidden();
 
         $this->assertDatabaseCount('sale_returns', 0);
+        $this->actingAs($cashier)->get(route('returns.index'))->assertForbidden();
     }
 
     public function test_partial_return_restores_original_cost_stock_and_cash_balance(): void
@@ -76,8 +100,8 @@ class TransactionIntegrityTest extends TestCase
         [$sale, $item, $product] = $this->completedSale();
 
         $this->actingAs($manager)->post(route('sales.returns.store', $sale), [
-            'reason' => 'Satu kemasan rusak.',
-            'items' => [['sale_item_id' => $item->id, 'quantity' => 1, 'disposition' => 'sellable']],
+            'notes' => 'Satu kemasan rusak.',
+            'items' => [['sale_item_id' => $item->id, 'quantity' => 1, 'disposition' => 'sellable', 'reason' => 'damaged']],
         ])->assertRedirect(route('sales.show', $sale));
 
         $this->assertDatabaseHas('sales', [
@@ -108,8 +132,8 @@ class TransactionIntegrityTest extends TestCase
         $manager = User::factory()->manager()->create();
         [$sale, $item, $product] = $this->completedSale();
         $payload = [
-            'reason' => 'Barang dikembalikan pelanggan.',
-            'items' => [['sale_item_id' => $item->id, 'quantity' => 1, 'disposition' => 'sellable']],
+            'notes' => 'Barang dikembalikan pelanggan.',
+            'items' => [['sale_item_id' => $item->id, 'quantity' => 1, 'disposition' => 'sellable', 'reason' => 'customer_request']],
         ];
         $this->actingAs($manager)->post(route('sales.returns.store', $sale), $payload)->assertRedirect();
 
@@ -128,11 +152,12 @@ class TransactionIntegrityTest extends TestCase
         [$sale, $item, $product] = $this->completedSale();
 
         $this->actingAs($manager)->post(route('sales.returns.store', $sale), [
-            'reason' => 'Kemasan rusak dan tidak layak dijual.',
+            'notes' => 'Kemasan rusak dan tidak layak dijual.',
             'items' => [[
                 'sale_item_id' => $item->id,
                 'quantity' => 1,
                 'disposition' => 'damaged',
+                'reason' => 'damaged',
             ]],
         ])->assertRedirect(route('sales.show', $sale));
 
@@ -151,8 +176,8 @@ class TransactionIntegrityTest extends TestCase
         [$sale, $item, $product] = $this->completedSale();
 
         $this->actingAs($manager)->post(route('sales.returns.store', $sale), [
-            'reason' => 'Pesanan pelanggan dibatalkan.',
-            'items' => [['sale_item_id' => $item->id, 'quantity' => 2, 'disposition' => 'sellable']],
+            'notes' => 'Pesanan pelanggan dibatalkan.',
+            'items' => [['sale_item_id' => $item->id, 'quantity' => 2, 'disposition' => 'sellable', 'reason' => 'customer_request']],
         ])->assertRedirect(route('sales.show', $sale));
 
         $this->assertDatabaseHas('sales', [
@@ -203,8 +228,8 @@ class TransactionIntegrityTest extends TestCase
         $manager = User::factory()->manager()->create();
         [$sale, $item] = $this->completedSale();
         $this->actingAs($manager)->post(route('sales.returns.store', $sale), [
-            'reason' => 'Satu barang tidak sesuai.',
-            'items' => [['sale_item_id' => $item->id, 'quantity' => 1, 'disposition' => 'sellable']],
+            'notes' => 'Satu barang tidak sesuai.',
+            'items' => [['sale_item_id' => $item->id, 'quantity' => 1, 'disposition' => 'sellable', 'reason' => 'wrong_item']],
         ]);
 
         $this->actingAs($manager)->get(route('sales.show', $sale))
@@ -213,9 +238,66 @@ class TransactionIntegrityTest extends TestCase
                 ->where('sale.status', Sale::STATUS_PARTIALLY_REFUNDED)
                 ->where('sale.items.0.returned_quantity', 1)
                 ->where('sale.items.0.returnable_quantity', 1)
+                ->where('sale.total', 25000)
+                ->where('sale.returns.0.receipt_number', SaleReturn::query()->sole()->receipt_number)
                 ->where('sale.returns.0.reason', 'Satu barang tidak sesuai.')
                 ->where('sale.can_return', true)
                 ->where('sale.can_void', false));
+    }
+
+    public function test_manager_and_admin_can_browse_and_open_refund_history(): void
+    {
+        $manager = User::factory()->manager()->create();
+        [$sale, $item] = $this->completedSale();
+        $this->actingAs($manager)->post(route('sales.returns.store', $sale), [
+            'notes' => 'Kemasan tidak sesuai pesanan.',
+            'items' => [['sale_item_id' => $item->id, 'quantity' => 1, 'disposition' => 'sellable', 'reason' => 'wrong_item']],
+        ])->assertRedirect();
+        $refund = SaleReturn::query()->sole();
+        $this->assertSame($sale->invoice_number, $refund->original_invoice_number);
+        $this->assertDatabaseHas('sale_returns', [
+            'id' => $refund->id,
+            'original_invoice_number' => $sale->invoice_number,
+        ]);
+
+        $this->actingAs($manager)->get(route('sales.index'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('sales/Index')
+                ->missing('sales.data.0.refund_references'));
+
+        $this->actingAs($manager)->get(route('returns.index', ['search' => $refund->receipt_number]))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('returns/Index')
+                ->where('returns.total', 1)
+                ->where('returns.data.0.receipt_number', $refund->receipt_number)
+                ->where('returns.data.0.original_invoice_number', $sale->invoice_number)
+                ->where('returns.data.0.total_amount', 12500));
+
+        $this->actingAs($manager)->get(route('returns.show', $refund))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('returns/Show')
+                ->where('refund.receipt_number', $refund->receipt_number)
+                ->where('refund.original_invoice_number', $sale->invoice_number)
+                ->where('refund.items.0.product_name', 'Biskuit Kelapa')
+                ->where('refund.items.0.disposition_label', 'Layak dijual')
+                ->where('refund.items.0.reason_label', 'Salah barang')
+                ->where('refund.total_amount', 12500));
+
+        $admin = User::factory()->admin()->create();
+        $this->actingAs($admin)->get(route('returns.index'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('returns/Index')
+                ->where('auth.permissions', fn ($permissions) => $permissions->contains('returns.manage'))
+                ->where('returns.total', 1));
+        $this->actingAs($admin)->get(route('returns.show', $refund))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('returns/Show')
+                ->where('refund.receipt_number', $refund->receipt_number));
     }
 
     /** @return array{Sale, SaleItem, Product} */

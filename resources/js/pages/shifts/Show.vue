@@ -113,111 +113,155 @@ defineOptions({
             </Button>
         </header>
 
-        <section class="app-card overflow-hidden">
-            <dl class="app-card-header grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-                <div v-for="item in details" :key="item.label">
-                    <dt class="text-muted-foreground text-xs font-medium">
-                        {{ item.label }}
-                    </dt>
-                    <dd class="mt-1 font-semibold">{{ item.value }}</dd>
-                </div>
-            </dl>
-            <div class="grid gap-px border-t sm:grid-cols-2 xl:grid-cols-4">
-                <div
-                    v-for="item in figures"
-                    :key="item.label"
-                    class="px-5 py-4"
-                >
-                    <p class="text-muted-foreground text-xs font-medium">
-                        {{ item.label }}
-                    </p>
-                    <p class="mt-2 text-lg font-semibold tabular-nums">
-                        {{ item.value }}
-                    </p>
-                </div>
-            </div>
-            <div
-                v-if="shift.payment_totals.length"
-                class="border-t px-5 py-4"
-            >
-                <p class="text-sm font-medium">Penyelesaian metode bayar</p>
-                <div class="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-                    <div
-                        v-for="method in shift.payment_totals"
-                        :key="method.code"
-                        class="rounded-xl border px-4 py-3"
+        <div
+            class="grid items-start gap-6"
+            :class="z_report ? 'xl:grid-cols-[minmax(0,1fr)_24rem]' : ''"
+        >
+            <div class="min-w-0 space-y-6">
+                <section class="app-card overflow-hidden">
+                    <dl
+                        class="app-card-header grid gap-4 sm:grid-cols-2 xl:grid-cols-4"
                     >
-                        <div class="flex items-center justify-between gap-2">
-                            <p class="text-muted-foreground text-xs font-medium">
-                                {{ method.name }}
-                            </p>
-                            <span
-                                v-if="method.affects_cash_drawer"
-                                class="bg-muted text-muted-foreground rounded-md px-2 py-0.5 text-xs font-medium"
-                                >Kas</span
+                        <div v-for="item in details" :key="item.label">
+                            <dt
+                                class="text-muted-foreground text-xs font-medium"
                             >
+                                {{ item.label }}
+                            </dt>
+                            <dd class="mt-1 font-semibold">{{ item.value }}</dd>
                         </div>
-                        <p class="mt-1 text-lg font-semibold tabular-nums">
-                            {{ method.total_formatted }}
-                        </p>
-                        <p class="text-muted-foreground mt-1 text-xs">
-                            {{ method.sale_count }} transaksi
-                        </p>
+                    </dl>
+                    <div
+                        class="grid gap-px border-t sm:grid-cols-2 xl:grid-cols-4"
+                    >
+                        <div
+                            v-for="item in figures"
+                            :key="item.label"
+                            class="px-5 py-4"
+                        >
+                            <p
+                                class="text-muted-foreground text-xs font-medium"
+                            >
+                                {{ item.label }}
+                            </p>
+                            <p class="mt-2 text-lg font-semibold tabular-nums">
+                                {{ item.value }}
+                            </p>
+                        </div>
                     </div>
-                </div>
-            </div>
-        </section>
+                    <div
+                        v-if="shift.payment_totals.length"
+                        class="border-t px-5 py-4"
+                    >
+                        <p class="text-sm font-medium">
+                            Penyelesaian metode bayar
+                        </p>
+                        <div
+                            class="mt-3 grid gap-3 sm:grid-cols-2 2xl:grid-cols-3"
+                        >
+                            <div
+                                v-for="method in shift.payment_totals"
+                                :key="method.code"
+                                class="rounded-xl border px-4 py-3"
+                            >
+                                <div
+                                    class="flex items-center justify-between gap-2"
+                                >
+                                    <p
+                                        class="text-muted-foreground text-xs font-medium"
+                                    >
+                                        {{ method.name }}
+                                    </p>
+                                    <span
+                                        v-if="method.affects_cash_drawer"
+                                        class="bg-muted text-muted-foreground rounded-md px-2 py-0.5 text-xs font-medium"
+                                        >Kas</span
+                                    >
+                                </div>
+                                <p
+                                    class="mt-1 text-lg font-semibold tabular-nums"
+                                >
+                                    {{ method.total_formatted }}
+                                </p>
+                                <p class="text-muted-foreground mt-1 text-xs">
+                                    {{ method.sale_count }} transaksi
+                                </p>
+                            </div>
+                        </div>
+                    </div>
+                </section>
 
-        <section v-if="z_report" class="app-card overflow-hidden">
-            <div class="app-card-header">
-                <h2 class="font-semibold">Z-Report {{ z_report.report_number }}</h2>
+                <section class="app-card overflow-hidden">
+                    <div
+                        class="app-card-header flex items-center justify-between"
+                    >
+                        <div>
+                            <h2 class="font-semibold">Transaksi Shift</h2>
+                            <p class="text-muted-foreground mt-1 text-sm">
+                                {{ sales.length }} transaksi ditampilkan
+                            </p>
+                        </div>
+                        <ReceiptText class="text-primary size-5" />
+                    </div>
+                    <div v-if="sales.length" class="divide-y">
+                        <Link
+                            v-for="sale in sales"
+                            :key="sale.id"
+                            :href="`/sales/${sale.invoice_number}`"
+                            class="hover:bg-muted/40 flex items-center gap-4 px-5 py-4"
+                        >
+                            <div class="min-w-0 flex-1">
+                                <p class="truncate text-sm font-semibold">
+                                    {{ sale.invoice_number }}
+                                </p>
+                                <p class="text-muted-foreground mt-1 text-xs">
+                                    {{ sale.completed_at_full }} ·
+                                    {{ sale.cashier }} ·
+                                    {{ sale.payment_method }}
+                                </p>
+                            </div>
+                            <div class="text-right">
+                                <p class="text-sm font-semibold">
+                                    {{ sale.total }}
+                                </p>
+                                <p class="text-muted-foreground mt-1 text-xs">
+                                    {{ sale.status_label }}
+                                </p>
+                            </div>
+                        </Link>
+                    </div>
+                    <div
+                        v-else
+                        class="text-muted-foreground flex min-h-40 items-center justify-center p-6 text-sm"
+                    >
+                        Belum ada transaksi pada Shift ini.
+                    </div>
+                </section>
             </div>
-            <div class="app-card-body overflow-x-auto">
-                <pre class="text-sm leading-relaxed">{{ z_report.receipt_text }}</pre>
-            </div>
-        </section>
 
-        <section class="app-card overflow-hidden">
-            <div class="app-card-header flex items-center justify-between">
-                <div>
-                    <h2 class="font-semibold">Transaksi Shift</h2>
-                    <p class="text-muted-foreground mt-1 text-sm">
-                        {{ sales.length }} transaksi ditampilkan
-                    </p>
-                </div>
-                <ReceiptText class="text-primary size-5" />
-            </div>
-            <div v-if="sales.length" class="divide-y">
-                <Link
-                    v-for="sale in sales"
-                    :key="sale.id"
-                    :href="`/sales/${sale.invoice_number}`"
-                    class="hover:bg-muted/40 flex items-center gap-4 px-5 py-4"
-                >
-                    <div class="min-w-0 flex-1">
-                        <p class="truncate text-sm font-semibold">
-                            {{ sale.invoice_number }}
-                        </p>
-                        <p class="text-muted-foreground mt-1 text-xs">
-                            {{ sale.completed_at_full }} · {{ sale.cashier }} ·
-                            {{ sale.payment_method }}
-                        </p>
-                    </div>
-                    <div class="text-right">
-                        <p class="text-sm font-semibold">{{ sale.total }}</p>
-                        <p class="text-muted-foreground mt-1 text-xs">
-                            {{ sale.status_label }}
-                        </p>
-                    </div>
-                </Link>
-            </div>
-            <div
-                v-else
-                class="text-muted-foreground flex min-h-40 items-center justify-center p-6 text-sm"
+            <aside
+                v-if="z_report"
+                class="app-card min-w-0 overflow-hidden xl:sticky xl:top-20"
+                aria-label="Z-Report"
             >
-                Belum ada transaksi pada Shift ini.
-            </div>
-        </section>
+                <div class="app-card-header">
+                    <h2 class="font-semibold">
+                        Z-Report {{ z_report.report_number }}
+                    </h2>
+                </div>
+                <div
+                    class="bg-muted/30 max-h-[36rem] overflow-auto p-4 xl:max-h-[calc(100vh-10rem)]"
+                >
+                    <div
+                        class="mx-auto w-max min-w-full rounded-lg border bg-white px-4 py-5"
+                    >
+                        <pre
+                            class="font-mono text-xs leading-relaxed whitespace-pre"
+                            >{{ z_report.receipt_text }}</pre>
+                    </div>
+                </div>
+            </aside>
+        </div>
     </main>
     <ShiftForceStopDialog
         v-model:open="stopDialogOpen"

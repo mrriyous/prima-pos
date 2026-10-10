@@ -87,12 +87,6 @@ export function saleReceiptLines(
                 `-${item.discount_formatted}`,
             );
         }
-        if (item.returned_quantity) {
-            columns(
-                `  Retur ${formatQuantity(item.returned_quantity)} ${item.unit || 'pcs'}`,
-                '',
-            );
-        }
     }
 
     separator();
@@ -104,9 +98,6 @@ export function saleReceiptLines(
         );
     }
     columns('Total', sale.total_formatted, true);
-    if (sale.refunded_amount && sale.refunded_amount_formatted) {
-        columns('Dikembalikan', `-${sale.refunded_amount_formatted}`);
-    }
     columns(sale.payment_method_label, sale.amount_paid_formatted);
     const paymentFields =
         sale.payment_fields?.filter((field) => field.value) ?? [];

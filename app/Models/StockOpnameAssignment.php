@@ -23,6 +23,22 @@ class StockOpnameAssignment extends Model
         return ['started_at' => 'datetime', 'submitted_at' => 'datetime', 'superseded_at' => 'datetime'];
     }
 
+    public function getStatusLabelAttribute(): string
+    {
+        return match ($this->status) {
+            self::STATUS_ASSIGNED => 'Belum Dimulai',
+            self::STATUS_IN_PROGRESS => 'Sedang Dihitung',
+            self::STATUS_SUBMITTED => 'Sudah Dikirim',
+            self::STATUS_SUPERSEDED => 'Digantikan',
+            default => $this->status,
+        };
+    }
+
+    public function canBeReassigned(): bool
+    {
+        return in_array($this->status, [self::STATUS_ASSIGNED, self::STATUS_IN_PROGRESS], true);
+    }
+
     public function locationRun(): BelongsTo
     {
         return $this->belongsTo(StockOpnameLocation::class, 'stock_opname_location_id');

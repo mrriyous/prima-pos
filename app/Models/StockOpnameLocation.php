@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Traits\HasTimezoneConversion;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -10,6 +11,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 #[Fillable(['stock_opname_id', 'location_id', 'inventory_location_id', 'status', 'snapshot_at', 'approved_by', 'approved_at', 'posted_at', 'cancelled_at'])]
 class StockOpnameLocation extends Model
 {
+    use HasTimezoneConversion;
+
     public const STATUS_READY = 'ready';
 
     public const STATUS_COUNTING = 'counting';
@@ -23,6 +26,23 @@ class StockOpnameLocation extends Model
     protected function casts(): array
     {
         return ['snapshot_at' => 'datetime', 'approved_at' => 'datetime', 'posted_at' => 'datetime', 'cancelled_at' => 'datetime'];
+    }
+
+    public function getStatusLabelAttribute(): string
+    {
+        return match ($this->status) {
+            self::STATUS_READY => 'Siap Dihitung',
+            self::STATUS_COUNTING => 'Sedang Dihitung',
+            self::STATUS_PENDING_REVIEW => 'Menunggu Review',
+            self::STATUS_COMPLETED => 'Selesai',
+            self::STATUS_CANCELLED => 'Dibatalkan',
+            default => $this->status,
+        };
+    }
+
+    public function getPostedAtLabelAttribute(): ?string
+    {
+        return $this->formatLocalTime('posted_at', 'd/m/Y H:i', false);
     }
 
     public function stockOpname(): BelongsTo

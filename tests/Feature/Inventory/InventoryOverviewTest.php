@@ -32,10 +32,10 @@ class InventoryOverviewTest extends TestCase
                 ->where('stats.low_stock_count', 1)
                 ->where('stats.out_of_stock_count', 1)
                 ->where('statusTabs', [
-                    ['value' => 'all', 'label' => 'Semua produk', 'count' => 4],
-                    ['value' => 'low', 'label' => 'Stok menipis', 'count' => 1],
-                    ['value' => 'out', 'label' => 'Stok habis', 'count' => 1],
-                    ['value' => 'idle', 'label' => 'Tanpa pergerakan', 'count' => 0],
+                    ['value' => 'all', 'label' => 'Semua Produk', 'count' => 4],
+                    ['value' => 'low', 'label' => 'Stok Menipis', 'count' => 1],
+                    ['value' => 'out', 'label' => 'Stok Habis', 'count' => 1],
+                    ['value' => 'idle', 'label' => 'Tanpa Pergerakan', 'count' => 0],
                 ])
                 ->where('balances.data.0.product', 'Aqua 600ml')
                 ->where('balances.data.0.quantity_label', '1.250 pcs')

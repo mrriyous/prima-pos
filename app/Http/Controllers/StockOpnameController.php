@@ -2,16 +2,21 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Resources\Paginated;
+use App\Http\Resources\StockOpnameListResource;
 use App\Models\InventoryBalance;
+use App\Models\Location;
 use App\Models\Product;
 use App\Models\ProductCategory;
 use App\Models\Scopes\LocationScope;
 use App\Models\StockOpname;
 use App\Models\StockOpnameAssignment;
 use App\Models\StockOpnameAssignmentItem;
+use App\Models\StockOpnameAuditLog;
 use App\Models\StockOpnameLocation;
 use App\Models\User;
 use App\Services\Inventory\StockOpnameService;
+use App\Support\NumberFormat;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -32,28 +37,32 @@ class StockOpnameController extends Controller
                 }
             });
         }
-        $rows = $query->with([
-            'creator',
-            'locations' => fn ($locations) => $locations->whereIn('location_id', $allowed),
-            'locations.storeLocation', 'locations.items',
-        ])->latest()->paginate(20);
-        $rows->through(function (StockOpname $campaign) use ($allowed): array {
-            $locationIds = array_key_exists('location_ids', $campaign->scope_data) ? $campaign->scope_data['location_ids'] : [];
-            $draftLocations = $campaign->locations->isEmpty()
-                ? Location::query()->whereIn('id', $locationIds)->whereIn('id', $allowed)->orderBy('name')->pluck('name')->values()
-                : collect();
-            $items = $campaign->locations->flatMap->items;
+        $search = trim((string) $request->query('search', ''));
+        $rows = $query
+            ->when($search !== '', fn ($campaigns) => $campaigns->where(fn ($inner) => $inner
+                ->where('number', 'like', "%{$search}%")
+                ->orWhere('name', 'like', "%{$search}%")))
+            ->with([
+                'creator',
+                'locations' => fn ($locations) => $locations->whereIn('location_id', $allowed),
+                'locations.storeLocation', 'locations.items',
+            ])->latest()->latest('id')->paginate(20)->withQueryString();
 
-            return [
-                'id' => $campaign->id, 'name' => $campaign->name, 'status' => $campaign->status, 'status_label' => $campaign->status_label,
-                'scheduled_at' => $campaign->scheduled_at?->toIso8601String(), 'creator' => $campaign->creator->name,
-                'locations' => $campaign->locations->isEmpty() ? $draftLocations : $campaign->locations->pluck('storeLocation.name')->values(),
-                'product_count' => $items->count(),
-                'counted_count' => $items->where('status', '!=', 'pending')->count(),
-            ];
-        });
+        $draftLocationIds = $rows->getCollection()
+            ->filter(fn (StockOpname $campaign): bool => $campaign->locations->isEmpty())
+            ->flatMap(fn (StockOpname $campaign): array => $campaign->scope_data['location_ids'] ?? []);
+        $draftLocations = Location::query()->whereIn('id', $draftLocationIds)->whereIn('id', $allowed)->orderBy('name')->get();
+        $rows->getCollection()->each(fn (StockOpname $campaign) => $campaign->setRelation(
+            'listedLocations',
+            $campaign->locations->isEmpty()
+                ? $draftLocations->whereIn('id', $campaign->scope_data['location_ids'] ?? [])->values()
+                : $campaign->locations->pluck('storeLocation')->sortBy('name')->values(),
+        ));
 
-        return Inertia::render('inventory/opnames/Index', ['campaigns' => $rows]);
+        return Inertia::render('inventory/opnames/Index', [
+            'campaigns' => Paginated::make($rows, StockOpnameListResource::class),
+            'filters' => ['search' => $search],
+        ]);
     }
 
     public function create(Request $request): Response
@@ -96,10 +105,13 @@ class StockOpnameController extends Controller
         ]);
         $locations = $stockOpname->locations->map(fn (StockOpnameLocation $run): array => [
             'id' => $run->id, 'location_id' => $run->location_id, 'name' => $run->storeLocation->name, 'status' => $run->status,
+            'status_label' => $run->status_label,
             'snapshot_at' => $run->snapshot_at?->toIso8601String(), 'posted_at' => $run->posted_at?->toIso8601String(),
-            'assignments' => $run->assignments->map(fn ($assignment): array => [
+            'posted_at_label' => $run->posted_at_label,
+            'assignments' => $run->assignments->map(fn (StockOpnameAssignment $assignment): array => [
                 'id' => $assignment->id, 'cashier' => $assignment->cashier->name, 'round' => $assignment->round_number,
-                'status' => $assignment->status, 'item_count' => $assignment->items->count(),
+                'status' => $assignment->status, 'status_label' => $assignment->status_label,
+                'can_reassign' => $assignment->canBeReassigned(), 'item_count' => $assignment->items->count(),
                 'counted_count' => $assignment->items->where('count_status', '!=', StockOpnameAssignmentItem::STATUS_PENDING)->count(),
             ])->values(),
         ])->values();
@@ -119,13 +131,22 @@ class StockOpnameController extends Controller
                     $latest = $item->assignmentItems->sortByDesc(fn ($entry) => $entry->assignment->round_number)->first();
                     $current = InventoryBalance::withoutGlobalScope(LocationScope::class)->where('inventory_location_id', $activeRun->inventory_location_id)->where('product_id', $item->product_id)->value('quantity');
                     $counted = $latest?->counted_base_qty;
+                    $intervening = round((float) $current - (float) $item->system_qty_snapshot, 4);
+                    $adjustment = $counted === null ? null : round((float) $counted - (float) $current, 4);
+                    $countStatus = $latest === null ? StockOpnameAssignmentItem::STATUS_PENDING : $latest->count_status;
 
                     return [
                         'id' => $item->id, 'product' => $item->product->name, 'sku' => $item->product->sku,
                         'snapshot' => (float) $item->system_qty_snapshot, 'expected' => (float) $current,
-                        'intervening' => round((float) $current - (float) $item->system_qty_snapshot, 4),
-                        'count_status' => $latest === null ? 'pending' : $latest->count_status, 'counted' => $counted === null ? null : (float) $counted,
-                        'adjustment' => $counted === null ? null : round((float) $counted - (float) $current, 4),
+                        'intervening' => $intervening,
+                        'count_status' => $countStatus, 'count_status_label' => StockOpnameAssignmentItem::countStatusLabel($countStatus),
+                        'counted' => $counted === null ? null : (float) $counted,
+                        'adjustment' => $adjustment,
+                        'snapshot_label' => NumberFormat::quantity($item->system_qty_snapshot),
+                        'intervening_label' => NumberFormat::quantity($intervening),
+                        'expected_label' => NumberFormat::quantity($current),
+                        'counted_label' => $counted === null ? null : NumberFormat::quantity($counted),
+                        'adjustment_label' => $adjustment === null ? null : ($adjustment > 0 ? '+' : '').NumberFormat::quantity($adjustment),
                         'reason' => $latest?->exclusion_reason, 'counter' => $latest?->counter?->name,
                     ];
                 });
@@ -150,13 +171,16 @@ class StockOpnameController extends Controller
             });
         }
         $campaignData = [
-            'id' => $stockOpname->id, 'name' => $stockOpname->name, 'notes' => $stockOpname->notes,
+            'id' => $stockOpname->id, 'number' => $stockOpname->number, 'name' => $stockOpname->name, 'notes' => $stockOpname->notes,
             'status' => $stockOpname->status, 'status_label' => $stockOpname->status_label,
             'scheduled_at' => $stockOpname->scheduled_at?->toIso8601String(),
+            'scheduled_at_label' => $stockOpname->scheduled_at_label,
+            'created_at_label' => $stockOpname->created_at_label,
             'creator' => ['name' => $stockOpname->creator->name],
-            'audit_logs' => $auditLogs->map(fn ($log): array => [
-                'id' => $log->id, 'action' => $log->action,
-                'created_at' => $log->created_at->toIso8601String(), 'actor' => ['name' => $log->actor->name],
+            'audit_logs' => $auditLogs->map(fn (StockOpnameAuditLog $log): array => [
+                'id' => $log->id, 'action' => $log->action, 'action_label' => $log->action_label,
+                'created_at' => $log->created_at->toIso8601String(), 'created_at_label' => $log->created_at_label,
+                'actor' => ['name' => $log->actor->name],
             ])->values(),
         ];
 

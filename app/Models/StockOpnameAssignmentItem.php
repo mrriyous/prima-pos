@@ -20,6 +20,16 @@ class StockOpnameAssignmentItem extends Model
         return ['counted_base_qty' => 'decimal:4', 'counted_at' => 'datetime'];
     }
 
+    public static function countStatusLabel(string $status): string
+    {
+        return match ($status) {
+            self::STATUS_PENDING => 'Belum Dihitung',
+            self::STATUS_COUNTED => 'Sudah Dihitung',
+            self::STATUS_EXCLUDED => 'Dikecualikan',
+            default => $status,
+        };
+    }
+
     public function assignment(): BelongsTo
     {
         return $this->belongsTo(StockOpnameAssignment::class, 'assignment_id');

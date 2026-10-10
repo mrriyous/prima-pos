@@ -260,6 +260,48 @@ class InventoryService
         });
     }
 
+    /**
+     * Sets stock to an absolute quantity expressed in the selected product unit.
+     * Returns null when the locked balance already matches the requested amount.
+     */
+    public function adjustToQuantity(User $user, Product $product, InventoryLocation $location, ProductUnit $unit, float $quantity, string $reason, ?Model $reference = null): ?InventoryTransaction
+    {
+        return DB::transaction(function () use ($user, $product, $location, $unit, $quantity, $reason, $reference): ?InventoryTransaction {
+            $balance = $this->lockedBalance($product, $location);
+            $before = (float) $balance->quantity;
+            $after = round($quantity * (float) $unit->conversion_quantity, 4);
+            $difference = round($after - $before, 4);
+
+            if ($difference === 0.0) {
+                return null;
+            }
+
+            $unitCost = (float) $balance->average_cost;
+            $balance->update(['quantity' => $after, 'stock_value' => round($after * $unitCost, 2)]);
+            $transaction = $this->transaction(
+                $user,
+                'stock_adjustment',
+                $difference < 0 ? $location->id : null,
+                $difference > 0 ? $location->id : null,
+                $reason,
+                $reference,
+            );
+            $transaction->lines()->create([
+                'product_id' => $product->id,
+                'product_unit_id' => $unit->id,
+                'quantity' => round($difference / (float) $unit->conversion_quantity, 4),
+                'base_quantity' => $difference,
+                'unit_cost' => $unitCost,
+                'total_cost' => round($difference * $unitCost, 2),
+                'balance_quantity_after' => $after,
+                'average_cost_after' => $unitCost,
+            ]);
+            $this->syncLegacy($product, $balance);
+
+            return $transaction->load('lines');
+        });
+    }
+
     public function adjustToOpname(User $user, Product $product, InventoryLocation $location, float $countedQuantity, Model $reference): InventoryTransaction
     {
         return DB::transaction(function () use ($user, $product, $location, $countedQuantity, $reference): InventoryTransaction {

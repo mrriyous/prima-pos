@@ -31,6 +31,7 @@ use App\Models\PosMachine;
 use App\Models\ProductBarcode;
 use App\Models\ProductUnit;
 use App\Models\Sale;
+use App\Models\SaleReturn;
 use App\Models\User;
 use App\Services\Auth\AuthenticationRevocationService;
 use App\Services\Business\PaymentMethodService;
@@ -250,7 +251,7 @@ class CashierDeviceController extends Controller
     public function sales(CashierSaleHistoryRequest $request): JsonResponse
     {
         $sales = Sale::query()
-            ->with(['cashier', 'payments', 'items.returnItems'])
+            ->with(['cashier', 'location', 'shift', 'payments', 'items.returnItems', 'returns'])
             ->onMachine($this->machine($request)->id)
             ->invoiceContains($request->validated('invoice_number'))
             ->localDateBetween('completed_at', $request->validated('date_from'), $request->validated('date_to'))
@@ -269,13 +270,19 @@ class CashierDeviceController extends Controller
             ?? throw ValidationException::withMessages(['shift' => 'Buka Shift dulu untuk memproses pengembalian.']);
 
         $saleReturn = $returns->refund(
-            $request->approvingManager($machine),
+            $request->user(),
             $sale,
             $request->returnItems(),
-            (string) $request->validated('reason'),
+            (string) ($request->validated('notes') ?? ''),
             $processingShift->id,
+            null,
+            (string) $request->validated('refund_method'),
+            $request->validated('reference_number'),
+            (string) $request->validated('idempotency_key'),
+            SaleReturn::APPROVAL_SUPERVISOR_MODE,
         );
-        $sale->refresh()->load(['cashier', 'items.returnItems']);
+        $saleReturn->loadMissing(['sale', 'items', 'payments']);
+        $sale->refresh()->load(['cashier', 'location', 'shift', 'items.returnItems', 'returns']);
 
         return response()->json([
             'message' => 'Pengembalian berhasil diproses.',

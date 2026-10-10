@@ -4,8 +4,8 @@ import type { LucideIcon } from '@lucide/vue';
 import {
     ChevronRight,
     CreditCard,
+    DatabaseBackup,
     Lock,
-    Printer,
     ReceiptText,
     Store,
     Wallet,
@@ -74,11 +74,12 @@ const sections: { id: TabId; label: string; cards: SettingCard[] }[] = [
                 permission: 'store.manage',
             },
             {
-                title: 'Printer',
+                title: 'Backup',
                 description:
-                    'Atur ukuran kertas dan tipe printer untuk cetak struk.',
-                href: '/settings/printer',
-                icon: Printer,
+                    'Unduh salinan lengkap database dalam format SQL.',
+                href: '/settings/backup',
+                icon: DatabaseBackup,
+                permission: 'store.manage',
             },
         ],
     },
@@ -88,7 +89,7 @@ const sections: { id: TabId; label: string; cards: SettingCard[] }[] = [
         cards: [
             {
                 title: 'Keamanan',
-                description: 'Kata sandi dan verifikasi dua langkah.',
+                description: 'Perbarui kata sandi akun Anda.',
                 href: '/settings/security',
                 icon: Lock,
             },

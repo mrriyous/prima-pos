@@ -405,7 +405,7 @@ defineOptions({
                                 <InputError :message="form.errors.cost_price" />
                                 <p class="text-muted-foreground text-xs">
                                     Harga beli per satuan dasar. Dipakai untuk
-                                    mengisi penerimaan stok.
+                                    mengisi Stock Receiving.
                                 </p>
                             </div>
                             <div class="app-form-field">

@@ -12,6 +12,7 @@ use App\Models\User;
 use App\Services\Subscription\SubscriptionService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Tests\TestCase;
 
@@ -36,7 +37,6 @@ class CashierApiContractTest extends TestCase
         $this->travelTo(Carbon::parse('2026-09-22 03:00:00', 'UTC'));
         [$machine, $deviceToken] = $this->configuredMachine();
         $cashier = User::factory()->create(['name' => 'Siti', 'username' => 'Kasir01']);
-        User::factory()->manager()->create(['username' => 'Manager01']);
         $product = $this->product();
         $unit = $product->units()->firstOrFail();
         $device = $this->deviceHeaders($machine, $deviceToken);
@@ -103,12 +103,8 @@ class CashierApiContractTest extends TestCase
 
         $saleItemId = $this->responses['sales.index']['body']['sales'][0]['items'][0]['id'];
         $this->record('sales.refund', $this->withHeaders($headers)->postJson('/api/cashier/sales/'.$sync->json('sale_id').'/refund', [
-            'manager_username' => 'Manager01', 'manager_password' => 'password', 'reason' => 'Barang salah beli',
-            'items' => [['sale_item_id' => $saleItemId, 'quantity' => 1, 'disposition' => 'sellable']],
-        ]));
-        $this->record('sales.refund.bad_manager', $this->withHeaders($headers)->postJson('/api/cashier/sales/'.$sync->json('sale_id').'/refund', [
-            'manager_username' => 'Manager01', 'manager_password' => 'wrong', 'reason' => 'Barang salah beli',
-            'items' => [['sale_item_id' => $saleItemId, 'quantity' => 1, 'disposition' => 'sellable']],
+            'idempotency_key' => (string) Str::uuid(), 'refund_method' => 'cash', 'notes' => 'Barang salah beli',
+            'items' => [['sale_item_id' => $saleItemId, 'quantity' => 1, 'disposition' => 'sellable', 'reason' => 'customer_request']],
         ]));
 
         $this->record('shifts.overview.open', $this->withHeaders($headers)->getJson('/api/cashier/shifts/overview'));

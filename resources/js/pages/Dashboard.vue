@@ -71,8 +71,29 @@ const canSuperviseShifts = computed(() =>
 const canManageInventory = computed(() =>
     page.props.auth.permissions.includes('inventory.manage'),
 );
-const liveShift = computed(() => props.openShifts[0] ?? null);
+const hasOpenShift = computed(() => props.openShifts.length > 0);
+const openShiftSaleCount = computed(() =>
+    props.openShifts.reduce((total, shift) => total + shift.sale_count, 0),
+);
 const stopDialogOpen = ref(false);
+const shiftToStop = ref<OpenShift | null>(null);
+
+function confirmStop(shift: OpenShift): void {
+    shiftToStop.value = shift;
+    stopDialogOpen.value = true;
+}
+
+function shiftMetrics(shift: OpenShift) {
+    return [
+        { label: 'Saldo awal', value: shift.opening_balance_formatted },
+        { label: 'Penjualan Shift', value: shift.net_sales_formatted },
+        {
+            label: 'Kas masuk / keluar',
+            value: `${shift.cash_in_total_formatted} / ${shift.cash_out_total_formatted}`,
+        },
+        { label: 'Kas sistem', value: shift.expected_balance_formatted },
+    ];
+}
 const liveSales = computed(() =>
     canSuperviseShifts.value ? props.shiftSales : props.recentSales,
 );
@@ -135,85 +156,69 @@ defineOptions({
                     <div
                         class="bg-accent text-primary mt-0.5 flex size-10 shrink-0 items-center justify-center rounded-lg"
                     >
-                        <CheckCircle2 v-if="liveShift" class="size-5" />
+                        <CheckCircle2 v-if="hasOpenShift" class="size-5" />
                         <Clock3 v-else class="size-5" />
                     </div>
                     <div>
                         <h2 class="font-semibold">
                             {{
-                                liveShift
+                                hasOpenShift
                                     ? 'Shift aktif'
                                     : 'Tidak ada Shift aktif'
                             }}
                         </h2>
                         <p class="text-muted-foreground mt-1 text-sm">
-                            <template v-if="liveShift">
-                                {{ liveShift.cashier_name }} ·
-                                {{ liveShift.pos_machine_name }} · mulai
-                                {{ liveShift.opened_at_short }}
-                            </template>
-                            <template v-else>
-                                Kasir belum membuka Shift.
-                            </template>
+                            {{
+                                hasOpenShift
+                                    ? `${openShifts.length} Shift sedang berjalan.`
+                                    : 'Kasir belum membuka Shift.'
+                            }}
                         </p>
                     </div>
                 </div>
-                <div class="flex flex-wrap items-center gap-2">
+                <Button as-child variant="outline" size="sm">
+                    <Link href="/shifts"
+                        >Riwayat Shift <ArrowRight class="size-4"
+                    /></Link>
+                </Button>
+            </div>
+            <div v-for="shift in openShifts" :key="shift.id" class="border-t">
+                <div
+                    class="flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-center sm:justify-between"
+                >
+                    <div class="min-w-0">
+                        <p class="truncate font-semibold">
+                            {{ shift.cashier_name }}
+                        </p>
+                        <p class="text-muted-foreground mt-1 text-sm">
+                            {{ shift.pos_machine_name }} · mulai
+                            {{ shift.opened_at_short }} ·
+                            {{ shift.sale_count }} transaksi
+                        </p>
+                    </div>
                     <Button
-                        v-if="liveShift"
                         variant="outline"
                         size="sm"
-                        class="border-destructive/30 text-destructive hover:border-destructive/50 hover:bg-destructive/10 hover:text-destructive"
-                        @click="stopDialogOpen = true"
+                        class="border-destructive/30 text-destructive hover:border-destructive/50 hover:bg-destructive/10 hover:text-destructive self-start sm:self-auto"
+                        @click="confirmStop(shift)"
                     >
                         Hentikan Shift
                     </Button>
-                    <Button as-child variant="outline" size="sm">
-                        <Link href="/shifts"
-                            >Riwayat Shift <ArrowRight class="size-4"
-                        /></Link>
-                    </Button>
                 </div>
-            </div>
-            <div
-                v-if="liveShift"
-                class="grid gap-px border-t sm:grid-cols-2 xl:grid-cols-4"
-            >
-                <div
-                    v-for="item in [
-                        {
-                            label: 'Saldo awal',
-                            value: liveShift.opening_balance_formatted,
-                        },
-                        {
-                            label: 'Penjualan Shift',
-                            value: liveShift.net_sales_formatted,
-                        },
-                        {
-                            label: 'Kas masuk / keluar',
-                            value: `${liveShift.cash_in_total_formatted} / ${liveShift.cash_out_total_formatted}`,
-                        },
-                        {
-                            label: 'Kas sistem',
-                            value: liveShift.expected_balance_formatted,
-                        },
-                    ]"
-                    :key="item.label"
-                    class="bg-card px-5 py-4"
-                >
-                    <p class="text-muted-foreground text-xs font-medium">
-                        {{ item.label }}
-                    </p>
-                    <p class="mt-2 text-lg font-semibold tracking-tight">
-                        {{ item.value }}
-                    </p>
+                <div class="grid gap-px border-t sm:grid-cols-2 xl:grid-cols-4">
+                    <div
+                        v-for="item in shiftMetrics(shift)"
+                        :key="item.label"
+                        class="bg-card px-5 py-4"
+                    >
+                        <p class="text-muted-foreground text-xs font-medium">
+                            {{ item.label }}
+                        </p>
+                        <p class="mt-2 text-lg font-semibold tracking-tight">
+                            {{ item.value }}
+                        </p>
+                    </div>
                 </div>
-            </div>
-            <div
-                v-if="openShifts.length > 1"
-                class="text-muted-foreground border-t px-5 py-3 text-sm"
-            >
-                {{ openShifts.length }} Shift sedang berjalan.
             </div>
         </section>
 
@@ -246,22 +251,22 @@ defineOptions({
                     <div>
                         <h2 class="font-semibold">
                             {{
-                                canSuperviseShifts && liveShift
+                                canSuperviseShifts && hasOpenShift
                                     ? 'Transaksi Shift'
                                     : 'Transaksi terbaru hari ini'
                             }}
                         </h2>
                         <p class="text-muted-foreground mt-1 text-sm">
                             {{
-                                canSuperviseShifts && liveShift
-                                    ? `${liveShift.sale_count} transaksi pada Shift berjalan.`
+                                canSuperviseShifts && hasOpenShift
+                                    ? `${openShiftSaleCount} transaksi pada Shift berjalan.`
                                     : 'Enam pembayaran terakhir yang masih diperhitungkan.'
                             }}
                         </p>
                     </div>
                     <Link
                         :href="
-                            canSuperviseShifts && liveShift
+                            canSuperviseShifts && hasOpenShift
                                 ? '/shifts'
                                 : '/sales'
                         "
@@ -310,7 +315,7 @@ defineOptions({
                     <ReceiptText class="text-muted-foreground size-7" />
                     <h3 class="mt-3 font-semibold">
                         {{
-                            canSuperviseShifts && liveShift
+                            canSuperviseShifts && hasOpenShift
                                 ? 'Belum ada transaksi Shift'
                                 : 'Belum ada transaksi hari ini'
                         }}
@@ -383,8 +388,8 @@ defineOptions({
     </main>
     <ShiftForceStopDialog
         v-model:open="stopDialogOpen"
-        :shift-id="liveShift?.id ?? null"
-        :cashier-name="liveShift?.cashier_name"
-        :machine-name="liveShift?.pos_machine_name"
+        :shift-id="shiftToStop?.id ?? null"
+        :cashier-name="shiftToStop?.cashier_name"
+        :machine-name="shiftToStop?.pos_machine_name"
     />
 </template>

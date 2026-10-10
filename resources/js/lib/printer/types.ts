@@ -1,8 +1,8 @@
-import type { PaperWidth } from "@/lib/printer/paper";
+import type { PaperWidth } from '@/lib/printer/paper';
 
 export type { PaperWidth };
 
-export type PrinterTransport = "bluetooth" | "serial";
+export type PrinterTransport = 'bluetooth' | 'serial';
 
 export type PrinterPreferences = {
     paperWidth: PaperWidth;
@@ -23,7 +23,6 @@ export type ReceiptItem = {
     discount_formatted: string;
     /** "5%" when the cashier entered a percentage; null for a nominal discount. */
     discount_percentage_label: string | null;
-    returned_quantity?: number;
 };
 
 export type ReceiptSale = {
@@ -43,8 +42,6 @@ export type ReceiptSale = {
     receipt_discount_formatted: string;
     receipt_discount_percentage_label: string | null;
     total_formatted: string;
-    refunded_amount?: number;
-    refunded_amount_formatted?: string;
     amount_paid_formatted: string;
     change_amount_formatted: string;
     items: ReceiptItem[];

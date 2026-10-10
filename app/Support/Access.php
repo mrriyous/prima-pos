@@ -67,6 +67,7 @@ final class Access
             self::MANAGE_INVENTORY,
             self::VIEW_STOCK_RECEIVING, self::CREATE_STOCK_RECEIVING, self::COMPLETE_STOCK_RECEIVING,
             self::MANAGE_CUSTOMERS, self::VIEW_REPORTS,
+            self::MANAGE_RETURNS,
             self::MANAGE_TEAM, self::MANAGE_POS_MACHINES, self::MANAGE_STORE, self::MANAGE_BRANCHES,
             self::MANAGE_SUPPLIERS,
             self::PRINT_LABELS,
@@ -100,7 +101,7 @@ final class Access
         return [
             User::ROLE_CASHIER => ['Kasir & checkout', 'Shift sendiri', 'Riwayat penjualan'],
             User::ROLE_MANAGER => ['Pantau penjualan', 'Produk & Inventory', 'Retur & pembatalan', 'Laporan', 'Pemasok'],
-            User::ROLE_ADMIN => ['Data master', 'Kelola staf', 'Mesin POS', 'Cabang & konfigurasi', 'Laporan'],
+            User::ROLE_ADMIN => ['Data master', 'Kelola staf', 'Mesin POS', 'Cabang & konfigurasi', 'Retur', 'Laporan'],
         ];
     }
 }

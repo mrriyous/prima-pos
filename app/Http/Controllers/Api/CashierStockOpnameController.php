@@ -117,6 +117,7 @@ class CashierStockOpnameController extends Controller
     {
         return [
             'id' => $assignment->id,
+            'campaign_number' => $assignment->locationRun->stockOpname->number,
             'campaign_name' => $assignment->locationRun->stockOpname->name,
             'location_name' => $assignment->locationRun->storeLocation->name,
             'round_number' => $assignment->round_number,

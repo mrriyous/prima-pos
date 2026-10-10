@@ -1,5 +1,11 @@
 # Project Lessons
 
+- A refund is its own financial document. The original sale keeps its original total and receipt presentation; do not display a refund deduction there. Refunds belong in the dedicated **Transaksi → Riwayat Refund** list/detail flow; never add refund-number subrows beneath invoice numbers in **Riwayat Transaksi**. A source sale detail or printed reprint may carry a refund reference for audit, while refund amounts, payment details, and returned lines stay on the refund record.
+- Any management page linked from a sale detail must be granted to every management role that can encounter that link. `returns.manage` belongs to both managers and admins; verify the shared Inertia permission payload as well as the route response so sidebar visibility and direct navigation cannot diverge.
+- Persist `sale_returns.original_invoice_number` as an immutable snapshot when creating every refund or void. Refund resources, history, and receipts must read this stored field rather than deriving the source invoice through the mutable `sale` relation.
+- Return documents use the compact independent daily sequence `R-{locationCode}{posCode}{yymmdd}{####}`. Never build a return number by embedding the original sale invoice or appending the `sale_returns` database id.
+- Cashier return approval is enforced by the tablet's existing Supervisor Mode, not by resubmitting manager credentials to the return API. Record `approval_method = supervisor_mode`, keep the cashier as processor, and leave `approved_by` empty unless a specific authenticated approver account performed the action.
+- Sales returns are server-only, idempotent transactions. Store immutable return, line, payment, cashier, approval, machine, location, and local-time snapshots; keep condition and reason per line; permit split conditions for one sale item while validating their combined quantity and refundable value.
 - Product selection for large catalogs must use search, a bounded paginated result list, a persistent selected-count view, and bulk actions. Never render the entire product catalog as an inline checkbox wall. Manual Stock Opname assignment should expose one owner per product so overlap is impossible by construction, rather than repeating the full catalog under every cashier.
 - Creation/edit forms should follow the Product form composition: one `app-card divide-y` container, multiple `app-card-body` sections with a heading and optional description, then a final in-card action footer. Do not stack a separate card for every section of one form.
 - Never run Laravel tests while a local optimized/config cache may be active. `php artisan optimize` can leave `bootstrap/cache/config.php` pinned to the real MySQL database, causing PHPUnit environment overrides to be ignored and `RefreshDatabase` to drop live local data. Before every test run, use an isolated nonexistent `APP_CONFIG_CACHE` path (for example under `/tmp`) and verify the effective connection/database is SQLite; never trust `phpunit.xml` alone when cached configuration exists.
@@ -218,7 +224,37 @@
 - In the admin portal a Stock Opname is a **Campaign**: Buat/Edit Campaign Stock Opname, Simpan Campaign, Edit Campaign, Publikasikan. Never show "draft" on admin campaign pages; that word belongs to the cashier's count submission flow. The `StockOpname::STATUS_DRAFT` value is internal — render `status_label` (an unpublished campaign is "Belum Dipublikasikan"), never the raw status.
 - When copy comes from an earlier flow, check which actor owns the concept now before reusing its wording.
 
+## 2026-10-10 — Forms are one card with several sections
+
+- A page form is a single `app-card divide-y`. Each group of fields is a `<section class="app-card-body flex flex-col gap-5">` with an `h2.font-semibold` title, an optional `text-muted-foreground mt-1 text-sm` description, and a `grid gap-5` of `app-form-field`s. The actions are the card's last `app-card-body` row (right-aligned). Never split one form into several cards or leave the buttons outside the card. Reference: `pages/products/Form.vue`.
+- When a form has a long line list (receiving), keep the action row inside the card and make it `sticky bottom-0` with `bg-card rounded-b-xl`; do not use a viewport-wide `fixed inset-x-0` bar that covers the sidebar.
+
+## 2026-10-10 — Document detail pages stack full width
+
+- A document detail page (penerimaan, penyesuaian, transaksi, and similar) is stacked vertically: header with number and status, a full-width summary card whose fields sit in a `grid sm:grid-cols-2 lg:grid-cols-4`, then the line-item table at full width, then related records. Never put the metadata in a narrow side column that squeezes the line table into the remaining two thirds; the line items are the main content.
+- Line tables with costs show a per-line Subtotal and a Total row so the owner can check them against the supplier invoice. Hide the total while any line lacks a cost instead of showing a partial sum.
+- A page header with actions is `app-page-header gap-4 sm:flex-row sm:items-center sm:justify-between`. `app-page-header` is a column flexbox, so a bare `items-center` centers the title horizontally; the title must stay left-aligned.
+
+## 2026-10-10 — Inventory operation lists share one column order
+
+- Every inventory operation list (Penerimaan Stok, Penyesuaian Stok, and any new document type with a number, one location, and product lines) uses these columns in this order: **Nomor** (document number, always first, links to the detail page) | **Lokasi** (name, code below in muted `text-xs`) | **Alasan** | **Jumlah Produk** (right-aligned) | **Status** (pill) | **User** (creator name, no avatar) | **Dibuat Pada** (date `d M Y`, time `H:i` below in muted `text-xs`).
+- When the user picks the document's date manually (Penerimaan Stok `received_at`), show it as **Tanggal** (`d M Y`) right after Nomor. That picked date is the business date: sort and date-filter the list by it. Without a picked date, sort and filter by `created_at`.
+- Send `location_name`, `location_code`, `created_date_formatted`, and `created_time_formatted` from a `*ListResource`; the date and time are model accessors.
+- Every inventory document gets a sequential daily number from `DocumentNumberService` (`SR-`, `SO-`, … `-YYYYMMDD-0001`), assigned inside the saving transaction. The number is the page title and the movement `Referensi`; a descriptive name (Stock Opname campaign) goes under it. Stock Opname spans several locations, so its Lokasi shows the name and code for one location, or "n lokasi" with the names below.
+
+## 2026-10-10 — Old columns in the browser mean a stale build, not a code bug
+
+- When the browser shows headings or fields that no longer exist in the source, check `public/hot` first. Without it Laravel serves `public/build`, and an old bundle reading renamed props renders blank cells. Confirm Vite is listening (`lsof` on `VITE_DEV_PORT`), restore `public/hot` with Vite's `server.origin` (`http://192.168.1.5:5175`), and run `npm run build` so the fallback bundle is current too.
+
 ## 2026-10-09 — LAN access must not break localhost
 
 - When exposing the dev server on the LAN, keep `localhost` working on the host machine. Vite's `server.cors.origin` in `vite.config.ts` allows `APP_URL` plus `localhost` and `127.0.0.1` on the same port; never narrow it to a single origin, and never tell the user to "just use the IP" instead of fixing the config.
 - Verify CORS with `curl -H "Origin: …"` against `@vite/client` for every origin the user will actually open, not only the new one.
+
+## 2026-10-10 — Re-run tests after Pint
+
+- Pint's `fully_qualified_strict_types` can shorten `\Carbon\Carbon::parse` to `Carbon::parse` without adding the `use` line. A test that passed before Pint then dies with "Class Tests\…\Carbon not found". Always run the touched tests again after Pint, not only before it.
+
+## 2026-10-10 — No Prettier in this project
+
+- The repo has no Prettier config or dependency. Never run `npx prettier` on Vue files: it pulls a global copy with default settings and rewrites single quotes to double quotes. Format by hand to match the neighbouring page and verify with `vue-tsc`.

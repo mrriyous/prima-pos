@@ -20,7 +20,10 @@ use Illuminate\Validation\ValidationException;
 
 class StockOpnameService
 {
-    public function __construct(private readonly InventoryService $inventory) {}
+    public function __construct(
+        private readonly InventoryService $inventory,
+        private readonly DocumentNumberService $numbers,
+    ) {}
 
     /** @param array<string, mixed> $data */
     public function saveDraft(User $actor, array $data, ?StockOpname $opname = null): StockOpname
@@ -55,6 +58,7 @@ class StockOpnameService
 
             if ($opname === null) {
                 $values['created_by'] = $actor->id;
+                $values['number'] = $this->numbers->next(StockOpname::query(), 'SO');
                 $opname = StockOpname::create($values);
                 $action = 'created';
             } else {

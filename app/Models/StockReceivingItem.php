@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\NumberFormat;
 use App\Traits\AppActivityLog;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Collection;
@@ -23,6 +24,13 @@ use Illuminate\Database\Eloquent\SoftDeletes;
  * @property Product $product
  * @property ProductUnit $unit
  * @property-read Collection<int, ProductUnit> $unit_options
+ * @property-read string $quantity_label
+ * @property-read string $base_quantity_label
+ * @property-read string|null $old_stock_label
+ * @property-read string|null $new_stock_label
+ * @property-read string|null $unit_cost_label
+ * @property-read float|null $subtotal
+ * @property-read string|null $subtotal_label
  */
 #[Fillable([
     'stock_receiving_id',
@@ -72,5 +80,41 @@ class StockReceivingItem extends Model
     public function getUnitOptionsAttribute(): Collection
     {
         return $this->product->units->where('is_active', true)->values();
+    }
+
+    public function getQuantityLabelAttribute(): string
+    {
+        return NumberFormat::quantity($this->quantity).' '.$this->unit->name;
+    }
+
+    public function getBaseQuantityLabelAttribute(): string
+    {
+        return NumberFormat::quantity($this->base_quantity).' '.$this->product->unit;
+    }
+
+    public function getOldStockLabelAttribute(): ?string
+    {
+        return $this->old_stock === null ? null : NumberFormat::quantity($this->old_stock);
+    }
+
+    public function getNewStockLabelAttribute(): ?string
+    {
+        return $this->new_stock === null ? null : NumberFormat::quantity($this->new_stock);
+    }
+
+    public function getUnitCostLabelAttribute(): ?string
+    {
+        return $this->unit_cost === null ? null : CashierShift::formatRupiah($this->unit_cost);
+    }
+
+    /** Cost of the line in the purchase unit, as on the supplier invoice. */
+    public function getSubtotalAttribute(): ?float
+    {
+        return $this->unit_cost === null ? null : round((float) $this->quantity * (float) $this->unit_cost, 2);
+    }
+
+    public function getSubtotalLabelAttribute(): ?string
+    {
+        return $this->subtotal === null ? null : CashierShift::formatRupiah($this->subtotal);
     }
 }

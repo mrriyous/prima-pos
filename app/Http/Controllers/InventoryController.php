@@ -12,10 +12,16 @@ use App\Models\InventoryBalance;
 use App\Models\InventoryTransaction;
 use App\Models\Product;
 use App\Models\ProductCategory;
+use App\Models\SaleReturn;
+use App\Models\Scopes\LocationScope;
+use App\Models\StockOpnameLocation;
 use App\Services\Inventory\InventoryExportService;
 use App\Services\Inventory\InventoryOverviewService;
+use App\Services\Inventory\InventoryService;
+use Illuminate\Database\Eloquent\Relations\MorphTo;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -25,6 +31,7 @@ class InventoryController extends Controller
     public function __construct(
         private readonly InventoryOverviewService $overview,
         private readonly InventoryExportService $export,
+        private readonly InventoryService $inventory,
     ) {}
 
     public function index(InventoryIndexRequest $request): Response
@@ -65,7 +72,15 @@ class InventoryController extends Controller
         $type = $filters['type'] ?? 'all';
 
         $paginator = InventoryTransaction::query()
-            ->with(['lines.product', 'lines.productUnit', 'user'])
+            ->with([
+                'lines.product',
+                'lines.productUnit',
+                'user',
+                'reference' => fn (MorphTo $reference) => $reference->withTrashed()->morphWith([
+                    SaleReturn::class => ['sale'],
+                    StockOpnameLocation::class => ['stockOpname'],
+                ]),
+            ])
             ->search($filters['search'] ?? null)
             ->inFilter($type)
             ->localDateBetween('occurred_at', $filters['from'] ?? null, $filters['to'] ?? null)
@@ -90,10 +105,23 @@ class InventoryController extends Controller
     {
         $data = $request->validate([
             'q' => ['nullable', 'string', 'max:100'],
+            'location_id' => ['nullable', 'integer', Rule::in($request->user()->postableLocations()->modelKeys())],
+            'ids' => ['nullable', 'array', 'max:200'],
+            'ids.*' => ['integer'],
         ]);
 
         $term = trim((string) ($data['q'] ?? ''));
-        $products = $term === '' ? [] : Product::query()->stockPicker()->search($term)->limit(8)->get();
+        $ids = $data['ids'] ?? [];
+        $query = Product::query()->stockPicker();
+        if (isset($data['location_id'])) {
+            $stockLocationId = $this->inventory->locationFor((int) $data['location_id'])->id;
+            $query->with(['inventoryBalance' => fn ($balance) => $balance->withoutGlobalScope(LocationScope::class)->where('inventory_location_id', $stockLocationId)]);
+        }
+        $products = match (true) {
+            $ids !== [] => $query->whereKey($ids)->get(),
+            $term !== '' => $query->search($term)->limit(8)->get(),
+            default => [],
+        };
 
         return response()->json(['data' => InventoryProductResource::collection($products)->resolve($request)]);
     }

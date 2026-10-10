@@ -48,6 +48,15 @@ class ProfileUpdateTest extends TestCase
             ->assertRedirect('/settings');
     }
 
+    public function test_printer_settings_are_not_available_on_the_web(): void
+    {
+        $user = User::factory()->create();
+
+        $this->actingAs($user)
+            ->get('/settings/printer')
+            ->assertNotFound();
+    }
+
     public function test_legacy_profile_mutation_routes_are_inaccessible(): void
     {
         $user = User::factory()->create();

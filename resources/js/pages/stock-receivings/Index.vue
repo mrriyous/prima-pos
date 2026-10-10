@@ -17,15 +17,16 @@ import { Label } from '@/components/ui/label';
 type ReceivingRow = {
     id: number;
     number: string;
-    received_at: string;
-    recorded_at: string;
-    branch: string;
+    received_date_formatted: string;
+    location_name: string;
+    location_code: string;
     reason_label: string;
-    supplier_name: string | null;
     items_count: number;
     status: string;
     status_label: string;
     created_by: string;
+    created_date_formatted: string;
+    created_time_formatted: string;
 };
 
 type LinkItem = { url: string | null; label: string; active: boolean };
@@ -85,29 +86,28 @@ defineOptions({
     layout: {
         breadcrumbs: [
             { title: 'Stok', href: '/inventory' },
-            { title: 'Penerimaan Stok', href: '/stock-receivings' },
+            { title: 'Stock Receiving', href: '/stock-receivings' },
         ],
     },
 });
 </script>
 
 <template>
-    <Head title="Penerimaan Stok" />
+    <Head title="Stock Receiving" />
     <main class="app-page">
         <header
             class="app-page-header flex flex-wrap items-start justify-between gap-4"
         >
             <div>
-                <h1 class="app-page-title">Penerimaan Stok</h1>
-                <p class="text-muted-foreground">
-                    Catat penerimaan banyak produk sekaligus dan selesaikan
-                    untuk menambah stok.
+                <h1 class="app-page-title">Stock Receiving</h1>
+                <p class="text-muted-foreground mt-2 max-w-2xl">
+                    Catat penerimaan barang untuk menambah stok barang.
                 </p>
             </div>
             <Button v-if="can.create" as-child>
                 <Link href="/stock-receivings/create">
                     <Plus class="size-4" />
-                    Buat Penerimaan
+                    Buat Penerimaan Barang
                 </Link>
             </Button>
         </header>
@@ -157,13 +157,30 @@ defineOptions({
                 <table class="w-full min-w-220 text-sm">
                     <thead class="bg-muted/50 text-muted-foreground">
                         <tr>
-                            <th class="px-5 py-3 text-left">Nomor</th>
-                            <th class="px-5 py-3 text-left">Tanggal</th>
-                            <th class="px-5 py-3 text-left">Cabang</th>
-                            <th class="px-5 py-3 text-left">Alasan</th>
-                            <th class="px-5 py-3 text-right">Produk</th>
-                            <th class="px-5 py-3 text-left">Status</th>
-                            <th class="px-5 py-3 text-left">Dibuat oleh</th>
+                            <th class="px-5 py-3 text-left font-medium">
+                                Nomor
+                            </th>
+                            <th class="px-5 py-3 text-left font-medium">
+                                Tanggal
+                            </th>
+                            <th class="px-5 py-3 text-left font-medium">
+                                Lokasi
+                            </th>
+                            <th class="px-5 py-3 text-left font-medium">
+                                Alasan
+                            </th>
+                            <th class="px-5 py-3 text-right font-medium">
+                                Jumlah Produk
+                            </th>
+                            <th class="px-5 py-3 text-left font-medium">
+                                Status
+                            </th>
+                            <th class="px-5 py-3 text-left font-medium">
+                                User
+                            </th>
+                            <th class="px-5 py-3 text-left font-medium">
+                                Dibuat Pada
+                            </th>
                         </tr>
                     </thead>
                     <tbody>
@@ -176,31 +193,29 @@ defineOptions({
                                 <Link
                                     :href="
                                         row.status === 'draft'
-                                            ? `/stock-receivings/${row.id}/edit`
-                                            : `/stock-receivings/${row.id}`
+                                            ? `/stock-receivings/${row.number}/edit`
+                                            : `/stock-receivings/${row.number}`
                                     "
                                     class="text-primary font-semibold hover:underline"
                                 >
                                     {{ row.number }}
                                 </Link>
                             </td>
+                            <td class="px-5 py-4 whitespace-nowrap">
+                                {{ row.received_date_formatted }}
+                            </td>
                             <td class="px-5 py-4">
-                                <p>{{ row.received_at }}</p>
-                                <p class="text-muted-foreground mt-1 text-xs">
-                                    {{ row.recorded_at }}
+                                <p class="font-medium">
+                                    {{ row.location_name }}
+                                </p>
+                                <p class="text-muted-foreground text-xs">
+                                    {{ row.location_code }}
                                 </p>
                             </td>
-                            <td class="px-5 py-4">{{ row.branch }}</td>
-                            <td class="px-5 py-4">
-                                <p>{{ row.reason_label }}</p>
-                                <p
-                                    v-if="row.supplier_name"
-                                    class="text-muted-foreground mt-1 text-xs"
-                                >
-                                    {{ row.supplier_name }}
-                                </p>
-                            </td>
-                            <td class="px-5 py-4 text-right font-medium">
+                            <td class="px-5 py-4">{{ row.reason_label }}</td>
+                            <td
+                                class="px-5 py-4 text-right font-medium tabular-nums"
+                            >
                                 {{ row.items_count }}
                             </td>
                             <td class="px-5 py-4">
@@ -216,9 +231,15 @@ defineOptions({
                                 </span>
                             </td>
                             <td class="px-5 py-4">{{ row.created_by }}</td>
+                            <td class="px-5 py-4 whitespace-nowrap">
+                                <p>{{ row.created_date_formatted }}</p>
+                                <p class="text-muted-foreground text-xs">
+                                    {{ row.created_time_formatted }}
+                                </p>
+                            </td>
                         </tr>
                         <tr v-if="!receivings.data.length">
-                            <td colspan="7" class="px-5 py-16 text-center">
+                            <td colspan="8" class="px-5 py-16 text-center">
                                 <PackagePlus
                                     class="text-muted-foreground mx-auto size-8"
                                 />

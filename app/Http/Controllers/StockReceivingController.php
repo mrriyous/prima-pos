@@ -86,7 +86,7 @@ class StockReceivingController extends Controller
             return $this->completeAndRedirect($request, $receiving);
         }
 
-        Inertia::flash('toast', ['type' => 'success', 'message' => 'Draft penerimaan stok disimpan.']);
+        Inertia::flash('toast', ['type' => 'success', 'message' => 'Draft Stock Receiving disimpan.']);
 
         return to_route('stock-receivings.edit', $receiving);
     }
@@ -118,7 +118,7 @@ class StockReceivingController extends Controller
             return $this->completeAndRedirect($request, $receiving);
         }
 
-        Inertia::flash('toast', ['type' => 'success', 'message' => 'Draft penerimaan stok diperbarui.']);
+        Inertia::flash('toast', ['type' => 'success', 'message' => 'Draft Stock Receiving diperbarui.']);
 
         return to_route('stock-receivings.edit', $receiving);
     }
@@ -142,7 +142,7 @@ class StockReceivingController extends Controller
         abort_unless($request->user()->can(Access::COMPLETE_STOCK_RECEIVING), 403);
 
         $receiving = $this->receivings->complete($request->user(), $stockReceiving);
-        Inertia::flash('toast', ['type' => 'success', 'message' => 'Penerimaan berhasil diselesaikan']);
+        Inertia::flash('toast', ['type' => 'success', 'message' => 'Stock Receiving berhasil diselesaikan']);
 
         return to_route('stock-receivings.show', $receiving);
     }
@@ -171,7 +171,7 @@ class StockReceivingController extends Controller
     {
         abort_unless($request->user()->can(Access::COMPLETE_STOCK_RECEIVING), 403);
         $completed = $this->receivings->complete($request->user(), $receiving);
-        Inertia::flash('toast', ['type' => 'success', 'message' => 'Penerimaan berhasil diselesaikan']);
+        Inertia::flash('toast', ['type' => 'success', 'message' => 'Stock Receiving berhasil diselesaikan']);
 
         return to_route('stock-receivings.show', $completed);
     }

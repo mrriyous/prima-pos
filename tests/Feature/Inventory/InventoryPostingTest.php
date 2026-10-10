@@ -47,8 +47,8 @@ class InventoryPostingTest extends TestCase
         $this->artisan('sales:process-stock')->assertSuccessful();
 
         $this->actingAs($manager)->post(route('sales.returns.store', $sale), [
-            'reason' => 'Barang dikembalikan pelanggan.',
-            'items' => [['sale_item_id' => $sale->items()->value('id'), 'quantity' => 1, 'disposition' => 'sellable']],
+            'notes' => 'Barang dikembalikan pelanggan.',
+            'items' => [['sale_item_id' => $sale->items()->value('id'), 'quantity' => 1, 'disposition' => 'sellable', 'reason' => 'customer_request']],
         ])->assertSessionHasNoErrors();
 
         $this->assertSame(9.0, $this->quantity($product, $branchStock));
@@ -100,6 +100,44 @@ class InventoryPostingTest extends TestCase
         $this->assertSame(0.0, $this->quantity($product, $branchStock));
         $this->assertSame(10.0, (float) $completed->items->first()->old_stock);
         $this->assertSame(7.0, (float) $completed->items->first()->new_stock);
+    }
+
+    public function test_movement_history_links_each_movement_to_its_source_document(): void
+    {
+        $manager = User::factory()->manager()->create();
+        $cashier = User::factory()->create(['business_id' => $manager->business_id, 'location_id' => $manager->location_id]);
+        $product = $this->product(0, 5000);
+        app(TenantContext::class)->set($manager->business, $manager->location, false);
+        $receivings = app(StockReceivingService::class);
+        $receiving = $receivings->complete($manager, $receivings->createDraft($manager, [
+            'received_at' => now()->toDateTimeString(), 'reason' => StockReceiving::REASON_SUPPLIER_PURCHASE, 'notes' => null,
+            'items' => [['product_id' => $product->id, 'unit_id' => $product->units()->value('id'), 'quantity' => 10, 'unit_cost' => 5000]],
+        ]));
+        $this->travel(1)->minutes();
+        $sale = $this->checkout($this->openShift($cashier), $product, 2, 30000);
+        $this->artisan('sales:process-stock')->assertSuccessful();
+        $this->travel(1)->minutes();
+        $this->actingAs($manager)->post(route('sales.returns.store', $sale), [
+            'notes' => 'Barang dikembalikan pelanggan.',
+            'items' => [['sale_item_id' => $sale->items()->value('id'), 'quantity' => 1, 'disposition' => 'sellable', 'reason' => 'customer_request']],
+        ])->assertSessionHasNoErrors();
+
+        $this->actingAs($manager)->get(route('inventory.movements'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->has('movements.data', 3)
+                ->where('movements.data.0.type', 'sale_return')
+                ->where('movements.data.0.reference_url', "/sales/{$sale->invoice_number}")
+                ->where('movements.data.1.type', 'sale')
+                ->where('movements.data.1.reference_number', $sale->invoice_number)
+                ->where('movements.data.1.reference_url', "/sales/{$sale->invoice_number}")
+                ->where('movements.data.1.lines.0.base_quantity', -2)
+                ->where('movements.data.1.lines.0.quantity_label', '2 '.$product->units()->value('name'))
+                ->where('movements.data.1.lines.0.total_cost_label', 'Rp 10.000')
+                ->where('movements.data.2.reference_number', $receiving->number)
+                ->where('movements.data.2.reference_url', "/stock-receivings/{$receiving->number}")
+                ->where('movements.data.2.lines.0.balance_quantity_after_label', '10 pcs')
+                ->where('movements.data.2.lines.0.total_cost_label', 'Rp 50.000'));
     }
 
     public function test_checkout_records_cost_and_a_later_receiving_does_not_change_it(): void

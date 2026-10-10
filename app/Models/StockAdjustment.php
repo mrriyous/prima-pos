@@ -7,12 +7,15 @@ use App\Traits\BelongsToBusiness;
 use App\Traits\BelongsToLocation;
 use App\Traits\HasTimezoneConversion;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\MorphMany;
+use Illuminate\Support\Carbon;
 
-#[Fillable(['business_id', 'location_id', 'number', 'reason', 'status', 'notes', 'created_by', 'completed_at'])]
+/** @property Carbon|null $adjusted_at @property-read string $adjusted_date_formatted */
+#[Fillable(['business_id', 'location_id', 'number', 'reason', 'adjusted_at', 'status', 'notes', 'created_by', 'completed_at'])]
 class StockAdjustment extends Model
 {
     use AppActivityLog, BelongsToBusiness, BelongsToLocation, HasTimezoneConversion;
@@ -58,17 +61,75 @@ class StockAdjustment extends Model
 
     protected function casts(): array
     {
-        return ['completed_at' => 'datetime'];
+        return ['adjusted_at' => 'datetime', 'completed_at' => 'datetime'];
     }
 
-    public function getCompletedAtLabelAttribute(): string
+    public function getAdjustedDateFormattedAttribute(): string
     {
-        return (string) $this->getLocalTime('completed_at', format: 'd/m/Y H:i');
+        return (string) $this->formatLocalTime('adjusted_at', 'd M Y', false);
+    }
+
+    public function getCompletedAtLabelAttribute(): ?string
+    {
+        return $this->getLocalTime('completed_at', format: 'd/m/Y H:i');
+    }
+
+    public function getCreatedAtLabelAttribute(): string
+    {
+        return (string) $this->getLocalTime('created_at', format: 'd/m/Y H:i');
+    }
+
+    public function getCreatedDateFormattedAttribute(): string
+    {
+        return (string) $this->formatLocalTime('created_at', 'd M Y', false);
+    }
+
+    public function getCreatedTimeFormattedAttribute(): string
+    {
+        return (string) $this->formatLocalTime('created_at', 'H:i', false);
     }
 
     public function getStatusLabelAttribute(): string
     {
         return $this->isDraft() ? 'Draft' : 'Selesai';
+    }
+
+    public function getReasonLabelAttribute(): string
+    {
+        return self::reasonLabel((string) $this->reason);
+    }
+
+    /** @param  Builder<static>  $query */
+    public function scopeSearch(Builder $query, ?string $term): void
+    {
+        if (blank($term)) {
+            return;
+        }
+
+        $like = '%'.addcslashes($term, '%_\\').'%';
+        $reasons = array_values(array_filter(
+            self::reasons(),
+            fn (string $reason): bool => str_contains(mb_strtolower(self::reasonLabel($reason)), mb_strtolower($term)),
+        ));
+        $query->where(fn (Builder $inner) => $inner
+            ->where('number', 'like', $like)
+            ->orWhereIn('reason', $reasons)
+            ->orWhere('notes', 'like', $like)
+            ->orWhereHas('creator', fn (Builder $user) => $user->where('name', 'like', $like))
+            ->orWhereHas('items.product', fn (Builder $product) => $product
+                ->where('name', 'like', $like)
+                ->orWhere('sku', 'like', $like)));
+    }
+
+    /**
+     * @param  Builder<static>  $query
+     * @param  string|null  $status  A status, or "all"/null for every status.
+     */
+    public function scopeWithStatus(Builder $query, ?string $status): void
+    {
+        if (in_array($status, [self::STATUS_DRAFT, self::STATUS_COMPLETED], true)) {
+            $query->where('status', $status);
+        }
     }
 
     public function isDraft(): bool

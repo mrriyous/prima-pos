@@ -2,8 +2,10 @@
 
 namespace Tests\Feature\StockReceiving;
 
+use App\Models\Business;
 use App\Models\InventoryBalance;
 use App\Models\InventoryTransaction;
+use App\Models\Location;
 use App\Models\Product;
 use App\Models\ProductCategory;
 use App\Models\ProductUnit;
@@ -88,6 +90,15 @@ class StockReceivingTest extends TestCase
         );
         $this->assertNotSame(8000.0, (float) $first->average_cost_price);
         $this->assertSame(2, InventoryTransaction::query()->where('reference_type', $receiving->getMorphClass())->count());
+
+        $this->actingAs($user)->get(route('stock-receivings.show', $receiving))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('receiving.items.0.old_stock_label', '10')
+                ->where('receiving.items.0.new_stock_label', '15')
+                ->where('receiving.items.0.unit_cost_label', 'Rp 10.000')
+                ->where('receiving.items.0.subtotal_label', 'Rp 50.000')
+                ->where('receiving.total_cost_label', 'Rp 62.000'));
     }
 
     public function test_blank_line_cost_uses_the_product_default_and_keeps_it(): void
@@ -404,6 +415,40 @@ class StockReceivingTest extends TestCase
 
         $this->assertNull($receiving->fresh()->deleted_at);
         $this->assertSame(3.0, (float) InventoryBalance::query()->where('product_id', $product->id)->value('quantity'));
+    }
+
+    public function test_detail_page_is_addressed_by_number_within_the_current_business(): void
+    {
+        $user = User::factory()->admin()->create();
+        $own = $this->createReceiving($user, 'SR-20261010-0001');
+
+        $otherBusiness = Business::query()->create(['name' => 'Toko Lain', 'slug' => 'toko-lain-receiving', 'status' => Business::STATUS_ACTIVE]);
+        $otherLocation = Location::withoutGlobalScopes()->create([
+            'business_id' => $otherBusiness->id, 'name' => 'Toko Lain', 'code' => 'LAIN',
+            'timezone' => 'Asia/Jakarta', 'timezone_offset' => 420, 'is_active' => true,
+        ]);
+        $otherUser = User::factory()->admin()->create(['business_id' => $otherBusiness->id, 'location_id' => $otherLocation->id]);
+        $this->createReceiving($otherUser, 'SR-20261010-0001');
+
+        $this->assertSame('/stock-receivings/SR-20261010-0001', route('stock-receivings.show', $own, false));
+        $this->actingAs($user)->get('/stock-receivings/SR-20261010-0001')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page->where('receiving.id', $own->id));
+        $this->actingAs($user)->get('/stock-receivings/'.$own->id)->assertNotFound();
+    }
+
+    private function createReceiving(User $user, string $number): StockReceiving
+    {
+        return StockReceiving::withoutGlobalScopes()->create([
+            'business_id' => $user->business_id,
+            'location_id' => $user->location_id,
+            'number' => $number,
+            'received_at' => now(),
+            'reason' => StockReceiving::REASON_OTHER,
+            'status' => StockReceiving::STATUS_COMPLETED,
+            'completed_at' => now(),
+            'created_by' => $user->id,
+        ]);
     }
 
     private function createProduct(int $stock, float $cost, string $name = 'Biskuit Kelapa'): Product

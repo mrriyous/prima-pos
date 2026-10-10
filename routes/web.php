@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Auth\RegisterController;
+use App\Http\Controllers\CashMovementController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\InventoryController;
 use App\Http\Controllers\InventoryOperationController;
@@ -14,6 +15,7 @@ use App\Http\Controllers\ProductCategoryController;
 use App\Http\Controllers\ProductController;
 use App\Http\Controllers\ProductPriceController;
 use App\Http\Controllers\ProductUnitController;
+use App\Http\Controllers\ReportsController;
 use App\Http\Controllers\SaleController;
 use App\Http\Controllers\SaleReturnController;
 use App\Http\Controllers\ShiftReportController;
@@ -45,7 +47,12 @@ Route::middleware(['auth', 'verified', 'active', 'tenant', 'store.ready'])->grou
         Route::get('shifts', [ShiftReportController::class, 'index'])->middleware('can:'.Access::SUPERVISE_SHIFTS)->name('shifts.index');
         Route::get('shifts/{shift}', [ShiftReportController::class, 'show'])->middleware('can:'.Access::SUPERVISE_SHIFTS)->whereNumber('shift')->name('shifts.show');
         Route::post('shifts/{shift}/stop', [ShiftReportController::class, 'stop'])->middleware('can:'.Access::SUPERVISE_SHIFTS)->name('shifts.stop');
-        Route::inertia('reports', 'reports/Index')->middleware('can:'.Access::VIEW_REPORTS)->name('reports.index');
+        Route::get('cash-movements', [CashMovementController::class, 'index'])->middleware('can:'.Access::SUPERVISE_SHIFTS)->name('cash-movements.index');
+        Route::prefix('reports')->middleware('can:'.Access::VIEW_REPORTS)->name('reports.')->group(function (): void {
+            Route::get('/', [ReportsController::class, 'index'])->name('index');
+            Route::get('{reportSlug}/export/csv', [ReportsController::class, 'export'])->name('export');
+            Route::get('{reportSlug}', [ReportsController::class, 'show'])->name('show');
+        });
         Route::middleware('can:'.Access::MANAGE_CATALOG)->group(function () {
             Route::get('products', [ProductController::class, 'index'])->name('products.index');
             Route::get('products/create', [ProductController::class, 'create'])->name('products.create');
@@ -88,14 +95,15 @@ Route::middleware(['auth', 'verified', 'active', 'tenant', 'store.ready'])->grou
             Route::get('inventory/adjustments', [InventoryOperationController::class, 'adjustments'])->name('inventory.adjustments.index');
             Route::get('inventory/adjustments/create', [InventoryOperationController::class, 'createAdjustment'])->name('inventory.adjustments.create');
             Route::post('inventory/adjustments', [InventoryOperationController::class, 'storeAdjustment'])->name('inventory.adjustments.store');
+            Route::get('inventory/adjustments/{stockAdjustment:number}', [InventoryOperationController::class, 'showAdjustment'])->name('inventory.adjustments.show');
             Route::get('inventory/stock-opnames', [StockOpnameController::class, 'index'])->name('inventory.opnames.index');
             Route::get('inventory/stock-opnames/create', [StockOpnameController::class, 'create'])->name('inventory.opnames.create');
             Route::post('inventory/stock-opnames', [StockOpnameController::class, 'store'])->name('inventory.opnames.store');
-            Route::get('inventory/stock-opnames/{stockOpname}', [StockOpnameController::class, 'show'])->name('inventory.opnames.show');
-            Route::get('inventory/stock-opnames/{stockOpname}/edit', [StockOpnameController::class, 'edit'])->name('inventory.opnames.edit');
-            Route::put('inventory/stock-opnames/{stockOpname}', [StockOpnameController::class, 'update'])->name('inventory.opnames.update');
-            Route::post('inventory/stock-opnames/{stockOpname}/publish', [StockOpnameController::class, 'publish'])->name('inventory.opnames.publish');
-            Route::post('inventory/stock-opnames/{stockOpname}/cancel', [StockOpnameController::class, 'cancel'])->name('inventory.opnames.cancel');
+            Route::get('inventory/stock-opnames/{stockOpname:number}', [StockOpnameController::class, 'show'])->name('inventory.opnames.show');
+            Route::get('inventory/stock-opnames/{stockOpname:number}/edit', [StockOpnameController::class, 'edit'])->name('inventory.opnames.edit');
+            Route::put('inventory/stock-opnames/{stockOpname:number}', [StockOpnameController::class, 'update'])->name('inventory.opnames.update');
+            Route::post('inventory/stock-opnames/{stockOpname:number}/publish', [StockOpnameController::class, 'publish'])->name('inventory.opnames.publish');
+            Route::post('inventory/stock-opnames/{stockOpname:number}/cancel', [StockOpnameController::class, 'cancel'])->name('inventory.opnames.cancel');
             Route::post('inventory/stock-opname-locations/{locationRun}/recount', [StockOpnameController::class, 'recount'])->name('inventory.opnames.recount');
             Route::post('inventory/stock-opname-locations/{locationRun}/approve', [StockOpnameController::class, 'approve'])->name('inventory.opnames.approve');
             Route::post('inventory/stock-opname-locations/{locationRun}/cancel', [StockOpnameController::class, 'cancelLocation'])->name('inventory.opnames.location.cancel');
@@ -115,19 +123,19 @@ Route::middleware(['auth', 'verified', 'active', 'tenant', 'store.ready'])->grou
             Route::get('/products', [StockReceivingController::class, 'searchProducts'])
                 ->middleware('can:'.Access::CREATE_STOCK_RECEIVING)
                 ->name('products.search');
-            Route::get('/{stockReceiving}', [StockReceivingController::class, 'show'])
+            Route::get('/{stockReceiving:number}', [StockReceivingController::class, 'show'])
                 ->middleware('can:'.Access::VIEW_STOCK_RECEIVING)
                 ->name('show');
-            Route::get('/{stockReceiving}/edit', [StockReceivingController::class, 'edit'])
+            Route::get('/{stockReceiving:number}/edit', [StockReceivingController::class, 'edit'])
                 ->middleware('can:'.Access::CREATE_STOCK_RECEIVING)
                 ->name('edit');
-            Route::put('/{stockReceiving}', [StockReceivingController::class, 'update'])
+            Route::put('/{stockReceiving:number}', [StockReceivingController::class, 'update'])
                 ->middleware('can:'.Access::CREATE_STOCK_RECEIVING)
                 ->name('update');
-            Route::post('/{stockReceiving}/complete', [StockReceivingController::class, 'complete'])
+            Route::post('/{stockReceiving:number}/complete', [StockReceivingController::class, 'complete'])
                 ->middleware('can:'.Access::COMPLETE_STOCK_RECEIVING)
                 ->name('complete');
-            Route::delete('/{stockReceiving}', [StockReceivingController::class, 'destroy'])
+            Route::delete('/{stockReceiving:number}', [StockReceivingController::class, 'destroy'])
                 ->middleware('can:'.Access::CREATE_STOCK_RECEIVING)
                 ->name('destroy');
         });
@@ -158,8 +166,6 @@ Route::middleware(['auth', 'verified', 'active', 'tenant', 'store.ready'])->grou
 
         $modules = [
             'customers' => ['customers.index', Access::MANAGE_CUSTOMERS, 'Pelanggan', 'Segera hadir. Profil pelanggan, riwayat belanja, dan catatan akan ada di sini.', 'Sementara itu, transaksi tetap tercatat tanpa data pelanggan.'],
-            'returns' => ['returns.index', Access::MANAGE_RETURNS, 'Retur & Refund', 'Daftar retur dan refund segera hadir.', 'Untuk sekarang, buka transaksi di Riwayat Transaksi, lalu proses retur dari detail penjualan.'],
-            'cash-movements' => ['cash-movements.index', Access::SUPERVISE_SHIFTS, 'Kas Masuk & Keluar', 'Riwayat kas masuk dan kas keluar segera hadir.', 'Kas dicatat di aplikasi kasir saat Shift berjalan. Jumlahnya bisa dicek di Riwayat Shift.'],
             'suppliers' => ['suppliers.index', Access::MANAGE_SUPPLIERS, 'Pemasok', 'Ruang yang disiapkan untuk pemasok, pesanan pembelian, dan penerimaan barang.', 'Tambahkan pemasok setelah alur pergerakan stok tersedia.'],
         ];
 
@@ -172,8 +178,10 @@ Route::middleware(['auth', 'verified', 'active', 'tenant', 'store.ready'])->grou
             Route::get('sales/{sale:invoice_number}', [SaleController::class, 'show'])->name('sales.show');
         });
         Route::middleware('can:'.Access::MANAGE_RETURNS)->group(function () {
-            Route::post('sales/{sale}/returns', [SaleReturnController::class, 'store'])->name('sales.returns.store');
-            Route::post('sales/{sale}/void', [SaleReturnController::class, 'void'])->name('sales.void');
+            Route::get('returns', [SaleReturnController::class, 'index'])->name('returns.index');
+            Route::get('returns/{saleReturn:receipt_number}', [SaleReturnController::class, 'show'])->name('returns.show');
+            Route::post('sales/{sale:invoice_number}/returns', [SaleReturnController::class, 'store'])->name('sales.returns.store');
+            Route::post('sales/{sale:invoice_number}/void', [SaleReturnController::class, 'void'])->name('sales.void');
         });
     });
 });

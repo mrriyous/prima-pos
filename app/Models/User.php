@@ -202,6 +202,21 @@ class User extends Authenticatable
         return $query->where('locations.is_active', true)->orderBy('locations.name')->get();
     }
 
+    /**
+     * Outlets a document form may target. Staff limited to some outlets only see
+     * records of their active outlet, so they may only post there.
+     *
+     * @return Collection<int, Location>
+     */
+    public function postableLocations(): Collection
+    {
+        $locations = $this->accessibleLocations();
+
+        return $this->coversAllLocations()
+            ? $locations
+            : $locations->where('id', $this->location_id)->values();
+    }
+
     public function getAvatarUrlAttribute(): ?string
     {
         return $this->avatar ? Storage::disk('public')->url($this->avatar) : null;

@@ -2,9 +2,12 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Facades\Timezone;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\InventoryProductResource;
 use App\Http\Resources\ProductUnitOptionResource;
+use App\Http\Resources\StockAdjustmentItemResource;
+use App\Http\Resources\StockReceivingItemResource;
 use App\Models\Product;
 use App\Models\ProductUnit;
 use App\Models\StockAdjustment;
@@ -35,7 +38,8 @@ class CashierInventoryController extends Controller
             'receiving' => StockReceiving::query()
                 ->where('created_by', $userId)
                 ->when($search !== '', fn ($query) => $query->search($search))
-                ->withCount('items')->latest()->paginate(20),
+                ->with(['items:id,stock_receiving_id,quantity,unit_cost', 'location', 'creator'])
+                ->withCount('items')->latest('received_at')->latest('id')->paginate(20),
             'adjustment' => StockAdjustment::query()
                 ->where('created_by', $userId)
                 ->when($search !== '', fn ($query) => $query->where(fn ($inner) => $inner
@@ -43,20 +47,13 @@ class CashierInventoryController extends Controller
                     ->orWhere('reason', 'like', $like)
                     ->orWhere('notes', 'like', $like)
                     ->orWhereHas('items.product', fn ($product) => $product->where('name', 'like', $like)->orWhere('sku', 'like', $like))))
-                ->withCount('items')->latest()->paginate(20),
+                ->with(['location', 'creator'])
+                ->withCount('items')->latest('adjusted_at')->latest('id')->paginate(20),
         };
 
         $operations = $rows->getCollection()->map(fn ($row): array => match ($type) {
-            'receiving' => [
-                'id' => $row->id, 'type' => 'receiving', 'number' => $row->number, 'status' => $row->status,
-                'status_label' => $row->status_label, 'reason_label' => $row->supplier_name ?: $row->reason_label,
-                'item_count' => $row->items_count, 'created_at' => $row->created_at->toIso8601String(),
-            ],
-            'adjustment' => [
-                'id' => $row->id, 'type' => 'adjustment', 'number' => $row->number, 'status' => $row->status,
-                'status_label' => $row->status_label, 'reason_label' => StockAdjustment::reasonLabel($row->reason),
-                'item_count' => $row->items_count, 'created_at' => $row->created_at->toIso8601String(),
-            ],
+            'receiving' => $this->receiving($row),
+            'adjustment' => $this->adjustment($row),
         })->values();
 
         return response()->json([
@@ -107,6 +104,11 @@ class CashierInventoryController extends Controller
     public function showReceiving(Request $request, StockReceiving $stockReceiving): JsonResponse
     {
         $this->assertCreator($request, $stockReceiving->created_by);
+        $lines = $stockReceiving->items()->with(['product', 'unit'])->orderBy('id')->get();
+        $stockReceiving->setRelation('items', $lines);
+        $stockReceiving->load(['location', 'creator', 'completedBy']);
+        $displayLines = StockReceivingItemResource::collection($lines)->resolve($request);
+        $totalCostLabel = $stockReceiving->total_cost_label;
         $stockReceiving->load([
             'items' => fn ($items) => $items->orderBy('id'),
             'items.product' => fn ($product) => $product->stockPicker(),
@@ -115,7 +117,17 @@ class CashierInventoryController extends Controller
         return response()->json(['draft' => [
             'id' => $stockReceiving->id, 'type' => 'receiving', 'number' => $stockReceiving->number,
             'status' => $stockReceiving->status, 'supplier_name' => $stockReceiving->supplier_name,
-            'notes' => $stockReceiving->notes, 'reason' => null,
+            'status_label' => $stockReceiving->status_label, 'notes' => $stockReceiving->notes,
+            'reason' => $stockReceiving->reason, 'reason_label' => $stockReceiving->reason_label,
+            'received_at' => $stockReceiving->received_at->toIso8601String(),
+            'received_at_display' => $stockReceiving->getLocalTime('received_at', format: 'd/m/Y H:i'),
+            'received_date_formatted' => $stockReceiving->received_date_formatted,
+            'location_name' => $stockReceiving->location?->name,
+            'created_by' => $stockReceiving->creator?->name,
+            'completed_by' => $stockReceiving->completedBy?->name,
+            'completed_at_label' => $stockReceiving->completed_at_label,
+            'total_cost_label' => $totalCostLabel,
+            'lines' => $displayLines,
             'items' => $this->draftItems($request, $stockReceiving->items->map(fn ($item): array => [
                 'product' => $item->product, 'product_unit_id' => $item->unit_id, 'quantity' => (float) $item->quantity,
                 'unit_cost' => $item->unit_cost === null ? null : (float) $item->unit_cost,
@@ -160,6 +172,10 @@ class CashierInventoryController extends Controller
     public function showAdjustment(Request $request, StockAdjustment $stockAdjustment): JsonResponse
     {
         $this->assertCreator($request, $stockAdjustment->created_by);
+        $stockAdjustment->load(['location', 'creator']);
+        $displayLines = StockAdjustmentItemResource::collection(
+            $stockAdjustment->items()->with(['product', 'unit'])->orderBy('id')->get(),
+        )->resolve($request);
         $stockAdjustment->load([
             'items' => fn ($items) => $items->orderBy('id'),
             'items.product' => fn ($product) => $product->stockPicker(),
@@ -167,11 +183,19 @@ class CashierInventoryController extends Controller
 
         return response()->json(['draft' => [
             'id' => $stockAdjustment->id, 'type' => 'adjustment', 'number' => $stockAdjustment->number,
-            'status' => $stockAdjustment->status, 'supplier_name' => null,
-            'notes' => $stockAdjustment->notes, 'reason' => $stockAdjustment->reason,
+            'status' => $stockAdjustment->status, 'status_label' => $stockAdjustment->status_label,
+            'supplier_name' => null, 'notes' => $stockAdjustment->notes,
+            'reason' => $stockAdjustment->reason, 'reason_label' => $stockAdjustment->reason_label,
+            'adjusted_at' => $stockAdjustment->getLocalTime('adjusted_at', format: 'Y-m-d'),
+            'adjusted_date_formatted' => $stockAdjustment->adjusted_date_formatted,
+            'location_name' => $stockAdjustment->location?->name,
+            'created_by' => $stockAdjustment->creator?->name,
+            'created_at_label' => $stockAdjustment->created_at_label,
+            'completed_at_label' => $stockAdjustment->completed_at_label,
+            'lines' => $displayLines,
             'items' => $this->draftItems($request, $stockAdjustment->items->map(fn ($item): array => [
                 'product' => $item->product, 'product_unit_id' => $item->product_unit_id,
-                'quantity' => (float) $item->quantity, 'unit_cost' => null,
+                'quantity' => (float) $item->quantity, 'unit_cost' => null, 'new_quantity' => $item->target_quantity,
             ])->all()),
         ]]);
     }
@@ -216,7 +240,9 @@ class CashierInventoryController extends Controller
     }
 
     /**
-     * Drafts may leave harga empty; completing requires every value.
+     * Drafts may leave harga empty; completing requires every value. App
+     * versions that predate the reason picker omit `reason`, so it defaults
+     * to a supplier purchase.
      *
      * @return array{received_at: string, reason: string, supplier_name: string|null, notes: string|null, items: list<array{product_id: int, unit_id: int, quantity: float|int|string, unit_cost: float|int|string|null}>}
      */
@@ -225,6 +251,7 @@ class CashierInventoryController extends Controller
         $complete = $request->boolean('complete', true);
         $data = $request->validate([
             'complete' => ['sometimes', 'boolean'],
+            'reason' => ['sometimes', 'string', Rule::in(StockReceiving::reasons())],
             'supplier_name' => ['nullable', 'string', 'max:150'],
             'notes' => ['nullable', 'string', 'max:2000'],
             'items' => ['required', 'array', 'min:1'],
@@ -236,7 +263,7 @@ class CashierInventoryController extends Controller
 
         return [
             'received_at' => now()->toDateTimeString(),
-            'reason' => StockReceiving::REASON_SUPPLIER_PURCHASE,
+            'reason' => $data['reason'] ?? StockReceiving::REASON_SUPPLIER_PURCHASE,
             'supplier_name' => $data['supplier_name'] ?? null,
             'notes' => $data['notes'] ?? null,
             'items' => collect($data['items'])->map(fn (array $item): array => [
@@ -259,23 +286,35 @@ class CashierInventoryController extends Controller
     }
 
     /**
-     * Draft lines may still have a zero quantity; completing rejects them.
+     * Lines send the counted stock as `new_quantity`; app builds that predate it
+     * send a signed `quantity` change, which may still be zero on a draft. The
+     * date is a local calendar day and defaults to now when omitted.
      *
-     * @return array{reason: string, notes?: string|null, items: list<array{product_id: int, product_unit_id: int, quantity: float|int|string}>}
+     * @return array{adjusted_at?: string, reason: string, notes?: string|null, items: list<array{product_id: int, product_unit_id: int, quantity?: float|int|string, new_quantity?: float|int|string}>}
      */
     private function adjustmentInput(Request $request): array
     {
         $complete = $request->boolean('complete', true);
-
-        return $request->validate([
+        $today = Timezone::convertToLocalTime(now(), Timezone::getCurrentBusinessTimeoffset(), 'Y-m-d');
+        $data = $request->validate([
             'complete' => ['sometimes', 'boolean'],
+            'adjusted_at' => ['sometimes', 'date_format:Y-m-d', 'before_or_equal:'.$today],
             'reason' => ['required', Rule::in(StockAdjustment::reasons())],
             'notes' => ['nullable', 'string', 'max:2000'],
             'items' => ['required', 'array', 'min:1'],
             'items.*.product_id' => ['required', 'integer'],
             'items.*.product_unit_id' => ['required', 'integer'],
-            'items.*.quantity' => $complete ? ['required', 'numeric', 'not_in:0'] : ['required', 'numeric'],
-        ]);
+            'items.*.new_quantity' => ['sometimes', 'numeric', 'min:0'],
+            'items.*.quantity' => $complete
+                ? ['required_without:items.*.new_quantity', 'numeric', 'not_in:0']
+                : ['required_without:items.*.new_quantity', 'numeric'],
+        ], ['adjusted_at.before_or_equal' => 'Tanggal penyesuaian tidak boleh melewati hari ini.']);
+        unset($data['complete']);
+        if (isset($data['adjusted_at'])) {
+            $data['adjusted_at'] = Timezone::localDayToUtcRange($data['adjusted_at'])[0]->toDateTimeString();
+        }
+
+        return $data;
     }
 
     private function finishAdjustment(Request $request, StockAdjustmentService $adjustments, StockAdjustment $adjustment): StockAdjustment
@@ -311,7 +350,7 @@ class CashierInventoryController extends Controller
     /**
      * Lines whose product is no longer available are left out.
      *
-     * @param  list<array{product: Product|null, product_unit_id: int, quantity: float, unit_cost: float|null}>  $lines
+     * @param  list<array{product: Product|null, product_unit_id: int, quantity: float, unit_cost: float|null, new_quantity?: float|null}>  $lines
      * @return list<array<string, mixed>>
      */
     private function draftItems(Request $request, array $lines): array
@@ -326,6 +365,7 @@ class CashierInventoryController extends Controller
                 'product_unit_id' => $line['product_unit_id'],
                 'quantity' => $line['quantity'],
                 'unit_cost' => $line['unit_cost'],
+                ...(array_key_exists('new_quantity', $line) ? ['new_quantity' => $line['new_quantity']] : []),
             ])
             ->values()
             ->all();
@@ -334,12 +374,58 @@ class CashierInventoryController extends Controller
     /** @return array<string, mixed> */
     private function receiving(StockReceiving $row): array
     {
-        return ['id' => $row->id, 'type' => 'receiving', 'number' => $row->number, 'status' => $row->status, 'status_label' => $row->status_label, 'reason_label' => $row->supplier_name ?: $row->reason_label, 'item_count' => $row->items()->count(), 'created_at' => $row->created_at->toIso8601String()];
+        return [
+            'id' => $row->id, 'type' => 'receiving', 'number' => $row->number, 'status' => $row->status,
+            'status_label' => $row->status_label, 'reason_label' => $row->reason_label,
+            'supplier_name' => $row->supplier_name, 'item_count' => $row->items_count ?? $row->items()->count(),
+            'total_price' => $this->receivingTotal($row),
+            'received_at' => $row->received_at->toIso8601String(),
+            'received_at_display' => $row->getLocalTime('received_at', format: 'd/m/Y H:i'),
+            'received_date_formatted' => $row->received_date_formatted,
+            ...$this->listColumns($row),
+        ];
+    }
+
+    /**
+     * The columns every inventory operation list shows, in the web's format.
+     *
+     * @return array<string, mixed>
+     */
+    private function listColumns(StockReceiving|StockAdjustment $row): array
+    {
+        $row->loadMissing(['location', 'creator']);
+
+        return [
+            'location_name' => $row->location?->name,
+            'location_code' => $row->location?->code,
+            'created_by' => $row->creator?->name,
+            'created_at' => $row->created_at->toIso8601String(),
+            'created_date_formatted' => $row->created_date_formatted,
+            'created_time_formatted' => $row->created_time_formatted,
+        ];
+    }
+
+    private function receivingTotal(StockReceiving $row): ?float
+    {
+        $row->loadMissing('items:id,stock_receiving_id,quantity,unit_cost');
+        if ($row->items->contains(fn ($item): bool => $item->unit_cost === null)) {
+            return null;
+        }
+
+        return (float) $row->items->sum(
+            fn ($item): float => (float) $item->quantity * (float) $item->unit_cost,
+        );
     }
 
     /** @return array<string, mixed> */
     private function adjustment(StockAdjustment $row): array
     {
-        return ['id' => $row->id, 'type' => 'adjustment', 'number' => $row->number, 'status' => $row->status, 'status_label' => $row->status_label, 'reason_label' => StockAdjustment::reasonLabel($row->reason), 'item_count' => $row->items()->count(), 'created_at' => $row->created_at->toIso8601String()];
+        return [
+            'id' => $row->id, 'type' => 'adjustment', 'number' => $row->number, 'status' => $row->status,
+            'status_label' => $row->status_label, 'reason_label' => $row->reason_label,
+            'item_count' => $row->items_count ?? $row->items()->count(),
+            'adjusted_date_formatted' => $row->adjusted_date_formatted,
+            ...$this->listColumns($row),
+        ];
     }
 }

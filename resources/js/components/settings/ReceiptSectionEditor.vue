@@ -76,8 +76,8 @@ function trackCaret(index: number, event: Event): void {
 </script>
 
 <template>
-    <section class="app-card">
-        <div class="app-card-header flex items-start justify-between gap-4">
+    <section class="app-card-body flex flex-col gap-5">
+        <div class="flex items-start justify-between gap-4">
             <div>
                 <h2 class="font-semibold">{{ title }}</h2>
                 <p class="text-muted-foreground mt-1 text-sm">
@@ -88,7 +88,7 @@ function trackCaret(index: number, event: Event): void {
                 {{ lines.length }}/{{ maxLines }}
             </span>
         </div>
-        <div class="app-card-body space-y-3">
+        <div class="space-y-3">
             <p
                 v-if="!lines.length"
                 class="text-muted-foreground rounded-lg border border-dashed px-4 py-6 text-center text-sm"

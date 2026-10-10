@@ -20,6 +20,7 @@ type Plan = {
 };
 type Campaign = {
     id: number;
+    number: string;
     name: string;
     notes: string | null;
     scope_type: string;
@@ -256,7 +257,7 @@ function submit(): void {
     })).submit(
         existing ? 'put' : 'post',
         existing
-            ? `/inventory/stock-opnames/${existing.id}`
+            ? `/inventory/stock-opnames/${existing.number}`
             : '/inventory/stock-opnames',
     );
 }
