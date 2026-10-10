@@ -255,6 +255,16 @@
 
 - Pint's `fully_qualified_strict_types` can shorten `\Carbon\Carbon::parse` to `Carbon::parse` without adding the `use` line. A test that passed before Pint then dies with "Class Tests\…\Carbon not found". Always run the touched tests again after Pint, not only before it.
 
+## 2026-10-10 — Client import sheets are the source of truth for prices
+
+- A price list or stock sheet from the client carries the client's prices. Import them as given (rounded up to whole rupiah when a formula leaves fractions); never offer "recalculate from another rule" options in place of the client's numbers. Each unit stores Eceran and Grosir on one price row, so a sheet's grosir and eceran columns land on the same unit, not on separate choices.
+- Before asking how to fill a value the sheet lacks, look at how the owner already entered the same case by hand. The hand-entered Teh Gelas Kotak unit (eceran = grosir = Jual Grosir/Dus) answered the pack-price question without bothering the user.
+- Opening stock goes through `products:import-opening-stock {business} [--dry-run]`, which reads the hardcoded `resource_path('import/stock-october/STOCK-1.xlsx')`: one completed Stock Receiving with reason Stok awal, generated SKUs `{LOCATION}-00001`, products matched by name. A row that cannot be mapped safely (no Isi/dus) is skipped and reported, never guessed, because posted stock locks the base unit; re-running the corrected sheet imports only those rows.
+
 ## 2026-10-10 — No Prettier in this project
 
 - The repo has no Prettier config or dependency. Never run `npx prettier` on Vue files: it pulls a global copy with default settings and rewrites single quotes to double quotes. Format by hand to match the neighbouring page and verify with `vue-tsc`.
+
+## 2026-10-10 — Console provisioning asks only what the store needs
+
+- `user:create` is an operator tool, not the public signup form. Do not carry web-only signup rules (such as the 8–20 digit phone check) into console prompts; ask only for data the business actually needs, and keep every prompt cheap to retype because one late validation error forces the whole sequence again.

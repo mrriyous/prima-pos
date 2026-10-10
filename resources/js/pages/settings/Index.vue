@@ -65,14 +65,14 @@ const sections: { id: TabId; label: string; cards: SettingCard[] }[] = [
                 icon: Wallet,
                 permission: 'store.manage',
             },
-            {
-                title: 'Langganan',
-                description:
-                    'Atur paket langganan dan kelola tagihan toko Anda.',
-                href: '/settings/subscription',
-                icon: CreditCard,
-                permission: 'store.manage',
-            },
+            // {
+            //     title: 'Langganan',
+            //     description:
+            //         'Atur paket langganan dan kelola tagihan toko Anda.',
+            //     href: '/settings/subscription',
+            //     icon: CreditCard,
+            //     permission: 'store.manage',
+            // },
             {
                 title: 'Backup',
                 description:

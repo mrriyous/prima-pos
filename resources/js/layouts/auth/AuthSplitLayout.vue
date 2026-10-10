@@ -43,26 +43,25 @@ import { home } from '@/routes';
                         >
                     </h1>
                     <p class="mb-10 max-w-xl text-lg leading-relaxed text-white/90">
-                        Mulai dalam beberapa menit. Satu tempat untuk transaksi,
-                        stok, dan Shift.
+                        Prima POS membantu pembukuan dan penjualan untuk toko.
                     </p>
                     <div class="flex flex-wrap items-center gap-6 text-sm">
-                        <div class="flex items-center gap-2.5">
+                        <!-- <div class="flex items-center gap-2.5">
                             <div
                                 class="size-1.5 shrink-0 rounded-full bg-emerald-300"
                             />
                             <span class="font-medium text-white"
                                 >Coba gratis 14 hari</span
                             >
-                        </div>
-                        <div class="flex items-center gap-2.5">
+                        </div> -->
+                        <!-- <div class="flex items-center gap-2.5">
                             <div
                                 class="size-1.5 shrink-0 rounded-full bg-emerald-300"
                             />
                             <span class="font-medium text-white"
                                 >Satu mesin POS aktif</span
                             >
-                        </div>
+                        </div> -->
                     </div>
                 </div>
             </div>
