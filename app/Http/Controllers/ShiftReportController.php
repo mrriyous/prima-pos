@@ -7,6 +7,7 @@ use App\Http\Requests\ShiftReportIndexRequest;
 use App\Http\Resources\LocationOptionResource;
 use App\Http\Resources\Paginated;
 use App\Http\Resources\RecentSaleResource;
+use App\Http\Resources\ShiftCashMovementResource;
 use App\Http\Resources\ShiftListResource;
 use App\Http\Resources\ShiftReportResource;
 use App\Models\CashierShift;
@@ -52,11 +53,13 @@ class ShiftReportController extends Controller
             ->latest('completed_at')
             ->limit(50)
             ->get();
+        $movements = $shift->movements()->latest('occurred_at')->get();
 
         return Inertia::render('shifts/Show', [
             'shift' => ShiftReportResource::make($shift)->resolve($request),
             'z_report' => $request->user()->role === User::ROLE_ADMIN ? $shift->z_report : null,
             'sales' => RecentSaleResource::collection($sales)->resolve($request),
+            'movements' => ShiftCashMovementResource::collection($movements)->resolve($request),
         ]);
     }
 

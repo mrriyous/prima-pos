@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\CashierShift;
+use App\Models\CashMovement;
 use App\Models\Location;
 use App\Models\PosMachine;
 use App\Models\Sale;
@@ -97,6 +98,35 @@ class ShiftReportTest extends TestCase
                 ->where('shift.payment_totals.1.code', Sale::PAYMENT_QRIS)
                 ->where('shift.payment_totals.1.total_formatted', 'Rp 10.000')
                 ->has('sales', 2));
+    }
+
+    public function test_shift_detail_lists_its_cash_movements_newest_first(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $shift = $this->openShift(User::factory()->create(), 100000);
+        $otherShift = $this->openShift(User::factory()->create(), 100000, PosMachine::create(['name' => 'POS Lain', 'code' => 'POS-LAIN', 'is_active' => true]));
+        $movement = fn (CashierShift $shift, string $type, int $amount, string $reason, string $occurredAt) => CashMovement::create([
+            'cashier_shift_id' => $shift->id, 'user_id' => $shift->user_id, 'type' => $type,
+            'amount' => $amount, 'reason' => $reason, 'occurred_at' => $occurredAt,
+        ]);
+        $movement($shift, CashMovement::TYPE_CASH_IN, 50000, 'Tambah modal', '2026-09-19 17:30:00');
+        $movement($shift, CashMovement::TYPE_CASH_OUT, 25000, 'Beli galon', '2026-09-19 18:00:00');
+        $movement($shift, CashMovement::TYPE_CASH_OUT, 5000, 'Salah catat', '2026-09-19 18:10:00')->delete();
+        $movement($otherShift, CashMovement::TYPE_CASH_OUT, 10000, 'Shift lain', '2026-09-19 18:20:00');
+
+        $this->actingAs($admin)->get(route('shifts.show', $shift))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('shifts/Show')
+                ->has('movements', 2)
+                ->where('movements.0.reason', 'Beli galon')
+                ->where('movements.0.type', CashMovement::TYPE_CASH_OUT)
+                ->where('movements.0.type_label', 'Kas keluar')
+                ->where('movements.0.amount_formatted', 'Rp 25.000')
+                ->where('movements.1.reason', 'Tambah modal')
+                ->where('movements.1.type_label', 'Kas masuk')
+                ->where('shift.cash_in_total_formatted', 'Rp 50.000')
+                ->where('shift.cash_out_total_formatted', 'Rp 25.000'));
     }
 
     public function test_shift_list_links_each_shift_to_its_detail_page(): void

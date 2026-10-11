@@ -43,6 +43,7 @@ use Illuminate\Support\Carbon;
  * @property-read string|null $closed_date_formatted
  * @property-read string|null $closed_time_formatted
  * @property-read string $report_url
+ * @property-read string $cash_report_url
  * @property PosMachine|null $posMachine
  * @property User|null $cashier
  * @property float|null $cash_in_total
@@ -356,6 +357,11 @@ class CashierShift extends Model
     public function getReportUrlAttribute(): string
     {
         return route('shifts.show', $this);
+    }
+
+    public function getCashReportUrlAttribute(): string
+    {
+        return route('shifts.show', [$this, 'tab' => 'cash']);
     }
 
     public static function formatRupiah(float|string|null $amount): string

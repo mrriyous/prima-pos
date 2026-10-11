@@ -40,7 +40,7 @@ class CashMovementHistoryTest extends TestCase
                 ->where('movements.data.0.occurred_date_formatted', '20 Sep 2026')
                 ->where('movements.data.0.occurred_time_formatted', '00:30')
                 ->where('movements.data.0.cashier_name', 'Kasir Pagi')
-                ->where('movements.data.0.shift_url', route('shifts.show', $shift)));
+                ->where('movements.data.0.shift_url', route('shifts.show', [$shift, 'tab' => 'cash'])));
     }
 
     public function test_list_filters_by_type_text_location_and_local_day(): void

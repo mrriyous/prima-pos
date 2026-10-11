@@ -28,7 +28,7 @@ class CashMovementListResource extends JsonResource
             'pos_machine_code' => $this->shift?->pos_machine_code,
             'location_name' => $this->shift?->location_name,
             'location_code' => $this->shift?->location_code,
-            'shift_url' => $this->shift?->report_url,
+            'shift_url' => $this->shift?->cash_report_url,
         ];
     }
 }
