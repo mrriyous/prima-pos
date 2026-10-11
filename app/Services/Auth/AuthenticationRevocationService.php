@@ -93,6 +93,7 @@ class AuthenticationRevocationService
         $expected = $shift->expected_balance;
         $shift->update([
             'status' => CashierShift::STATUS_CLOSED,
+            'close_method' => CashierShift::CLOSE_ACCESS_REVOKED,
             'active_machine_key' => null,
             'closing_counted_balance' => $expected,
             'expected_closing_balance' => $expected,

@@ -31,12 +31,8 @@ class ShiftReportResource extends JsonResource
             'cash_out_total_formatted' => CashierShift::formatRupiah($this->cash_out_total),
             'net_sales_formatted' => CashierShift::formatRupiah($this->net_sales),
             'expected_balance_formatted' => CashierShift::formatRupiah($this->expected_cash),
-            'closing_counted_balance_formatted' => $this->closing_counted_balance === null
-                ? null
-                : CashierShift::formatRupiah($this->closing_counted_balance),
-            'difference_formatted' => $this->difference === null
-                ? null
-                : CashierShift::formatRupiah($this->difference),
+            'closing_counted_balance_formatted' => $this->closing_counted_balance_formatted,
+            'difference_formatted' => $this->difference_formatted,
             'payment_totals' => $this->payment_totals,
         ];
     }

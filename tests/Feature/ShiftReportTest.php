@@ -145,6 +145,8 @@ class ShiftReportTest extends TestCase
                 ->where('shifts.data.0.report_url', route('shifts.show', $shift))
                 ->where('shifts.data.0.closed_date_formatted', null)
                 ->where('shifts.data.0.closed_time_formatted', null)
+                ->where('shifts.data.0.difference_formatted', null)
+                ->where('shifts.data.0.difference_status', null)
                 ->missing('shifts.data.0.payment_totals')
                 ->missing('sales')
                 ->missing('z_report'));
@@ -191,6 +193,27 @@ class ShiftReportTest extends TestCase
                 ->where('shift.pos_machine_name', 'Kasir Depan'));
 
         $this->assertSame($locationName, $shift->fresh()->location_name);
+    }
+
+    public function test_shift_list_shows_signed_cash_difference_for_closed_shifts(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $machine = PosMachine::create(['name' => 'POS', 'code' => 'POS-SLS', 'is_active' => true]);
+        foreach ([['Kurang', -1500], ['Lebih', 2000], ['Pas', 0.2]] as $i => [$name, $difference]) {
+            CashierShift::create([
+                'pos_machine_id' => $machine->id, 'user_id' => User::factory()->create(['name' => $name])->id,
+                'status' => CashierShift::STATUS_CLOSED, 'opening_balance' => 0, 'expected_closing_balance' => 100000,
+                'closing_counted_balance' => 100000 + $difference, 'difference' => $difference,
+                'opened_at' => now()->subHours(10 - $i), 'closed_at' => now()->subHours(9 - $i),
+            ]);
+        }
+
+        $rows = collect($this->actingAs($admin)->get(route('shifts.index'))->assertOk()->viewData('page')['props']['shifts']['data'])
+            ->keyBy('cashier_name');
+
+        $this->assertSame(['-Rp 1.500', 'short'], [$rows['Kurang']['difference_formatted'], $rows['Kurang']['difference_status']]);
+        $this->assertSame(['+Rp 2.000', 'over'], [$rows['Lebih']['difference_formatted'], $rows['Lebih']['difference_status']]);
+        $this->assertSame(['Rp 0', 'even'], [$rows['Pas']['difference_formatted'], $rows['Pas']['difference_status']]);
     }
 
     public function test_shift_list_shows_and_filters_by_location(): void

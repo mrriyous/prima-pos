@@ -180,6 +180,7 @@ class CashierDeviceApiTest extends TestCase
             'id' => $shiftId,
             'user_id' => $cashier->id,
             'status' => CashierShift::STATUS_CLOSED,
+            'close_method' => CashierShift::CLOSE_ACCESS_REVOKED,
             'closing_notes' => 'Akses perangkat Mesin POS dicabut oleh admin.',
         ]);
         $this->assertNotNull(CashierApiSession::query()->where('token_hash', hash('sha256', $sessionToken))->value('revoked_at'));
@@ -767,6 +768,73 @@ class CashierDeviceApiTest extends TestCase
             'client_receipt_id' => 'UTAMAPOS012610100003',
             'invoice_number' => 'UTAMAPOS012610100003',
         ])->assertUnprocessable()->assertJsonValidationErrors(['gross_subtotal']);
+    }
+
+    public function test_offline_sale_sync_after_a_force_stop_updates_system_cash_without_inventing_a_difference(): void
+    {
+        $admin = User::factory()->admin()->create();
+        [$machine, $deviceToken] = $this->configuredMachine();
+        $cashier = User::factory()->create(['username' => 'Kasir01']);
+        $product = $this->product();
+        $unit = $product->units()->firstOrFail();
+        $shiftId = $this->withHeaders([
+            ...$this->deviceHeaders($machine, $deviceToken),
+            'Authorization' => 'Bearer '.$this->login($machine, $deviceToken),
+        ])->postJson('/api/cashier/shifts/open', ['opening_balance' => 100000])->assertOk()->json('shift.id');
+        $this->actingAs($admin)->post(route('shifts.stop', $shiftId), ['notes' => 'Kasir pulang.'])->assertRedirect();
+
+        $this->withHeaders($this->deviceHeaders($machine, $deviceToken))->postJson('/api/cashier/sales/sync', [
+            'snapshot_version' => 1,
+            'client_receipt_id' => 'UTAMAPOS012609220077',
+            'invoice_number' => 'UTAMAPOS012609220077',
+            'shift_id' => $shiftId,
+            'cashier_id' => $cashier->id,
+            'occurred_at' => now()->subHour()->toIso8601String(),
+            'local_date' => now()->toDateString(),
+            'local_time' => now()->format('H:i:s'),
+            'items' => [[
+                'product_id' => $product->id,
+                'product_unit_id' => $unit->id,
+                'product_name' => 'Biskuit Kelapa',
+                'sku' => 'BSK-001',
+                'barcode' => '8991001001',
+                'unit' => 'pcs',
+                'unit_price' => 12500,
+                'quantity' => 2,
+                'unit_conversion' => 1,
+                'quantity_in_base_unit' => 2,
+                'gross_subtotal' => 25000,
+                'discount_mode' => 'amount',
+                'discount_value' => 1000,
+                'discount_amount' => 1000,
+                'discount_reason' => 'Promo offline',
+                'receipt_discount_amount' => 2000,
+                'total_discount_amount' => 3000,
+                'net_subtotal' => 22000,
+            ]],
+            'subtotal' => 25000,
+            'item_discount' => 1000,
+            'discount' => ['mode' => 'amount', 'value' => 2000, 'amount' => 2000, 'reason' => 'Voucher offline'],
+            'payments' => [[
+                'method' => 'cash',
+                'name' => 'Tunai',
+                'affects_cash_drawer' => true,
+                'fields' => [],
+                'field_snapshot' => [],
+                'amount' => 22000,
+                'amount_received' => 25000,
+                'change' => 3000,
+            ]],
+            'total' => 22000,
+            'receipt_text' => "Prima Mart\nTOTAL Rp22.000",
+        ])->assertOk();
+
+        $this->assertDatabaseHas('cashier_shifts', [
+            'id' => $shiftId,
+            'close_method' => CashierShift::CLOSE_FORCE_STOPPED,
+            'expected_closing_balance' => 122000,
+            'difference' => 0,
+        ]);
     }
 
     public function test_offline_sale_sync_after_shift_close_preserves_the_device_snapshot(): void

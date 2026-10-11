@@ -28,6 +28,7 @@ use Illuminate\Support\Carbon;
  * @property string|null $cashier_name
  * @property string|null $cashier_username
  * @property string $status
+ * @property string|null $close_method
  * @property string $opening_balance
  * @property string|null $closing_counted_balance
  * @property string|null $expected_closing_balance
@@ -42,6 +43,9 @@ use Illuminate\Support\Carbon;
  * @property-read string $opened_time_formatted
  * @property-read string|null $closed_date_formatted
  * @property-read string|null $closed_time_formatted
+ * @property-read string|null $closing_counted_balance_formatted
+ * @property-read string|null $difference_formatted
+ * @property-read string|null $difference_status
  * @property-read string $report_url
  * @property-read string $cash_report_url
  * @property PosMachine|null $posMachine
@@ -60,7 +64,7 @@ use Illuminate\Support\Carbon;
  */
 #[Fillable([
     'business_id', 'location_id', 'location_name', 'location_code', 'pos_machine_id', 'pos_machine_name', 'pos_machine_code',
-    'user_id', 'cashier_name', 'cashier_username', 'status', 'active_machine_key', 'opening_balance', 'opened_at',
+    'user_id', 'cashier_name', 'cashier_username', 'status', 'close_method', 'active_machine_key', 'opening_balance', 'opened_at',
     'closing_counted_balance', 'expected_closing_balance', 'difference',
     'closing_notes', 'closed_at',
 ])]
@@ -71,6 +75,14 @@ class CashierShift extends Model
     public const STATUS_OPEN = 'open';
 
     public const STATUS_CLOSED = 'closed';
+
+    public const CLOSE_COUNTED = 'counted';
+
+    /** A manager used Hentikan Shift; nobody counted the cash. */
+    public const CLOSE_FORCE_STOPPED = 'force_stopped';
+
+    /** Device or staff access was revoked; nobody counted the cash. */
+    public const CLOSE_ACCESS_REVOKED = 'access_revoked';
 
     /** Names and codes are frozen when the Shift opens so later renames or deletions do not rewrite history. */
     protected static function booted(): void
@@ -322,6 +334,60 @@ class CashierShift extends Model
     public function getStatusLabelAttribute(): string
     {
         return $this->status === self::STATUS_OPEN ? 'Sedang berjalan' : 'Sudah ditutup';
+    }
+
+    /** The stored counted balance and difference of these Shifts are placeholders, not a count. */
+    public function isCashUncounted(): bool
+    {
+        return in_array($this->close_method, [self::CLOSE_FORCE_STOPPED, self::CLOSE_ACCESS_REVOKED], true);
+    }
+
+    public function getClosingCountedBalanceFormattedAttribute(): ?string
+    {
+        if ($this->closing_counted_balance === null) {
+            return null;
+        }
+
+        return $this->isCashUncounted() ? 'Tidak dihitung' : self::formatRupiah($this->closing_counted_balance);
+    }
+
+    /** Signed like the Z-Report: "+Rp 5.000" over, "-Rp 5.000" short. */
+    public function getDifferenceFormattedAttribute(): ?string
+    {
+        if ($this->status === self::STATUS_OPEN || $this->difference === null) {
+            return null;
+        }
+        if ($this->isCashUncounted()) {
+            return 'Tidak dihitung';
+        }
+
+        $rounded = (int) round((float) $this->difference);
+        $amount = self::formatRupiah(abs($rounded));
+
+        return match (true) {
+            $rounded > 0 => '+'.$amount,
+            $rounded < 0 => '-'.$amount,
+            default => $amount,
+        };
+    }
+
+    /** "short", "over", "even", or "uncounted"; null until the Shift is closed. */
+    public function getDifferenceStatusAttribute(): ?string
+    {
+        if ($this->status === self::STATUS_OPEN || $this->difference === null) {
+            return null;
+        }
+        if ($this->isCashUncounted()) {
+            return 'uncounted';
+        }
+
+        $rounded = (int) round((float) $this->difference);
+
+        return match (true) {
+            $rounded > 0 => 'over',
+            $rounded < 0 => 'short',
+            default => 'even',
+        };
     }
 
     public function getOpenedAtFormattedAttribute(): string

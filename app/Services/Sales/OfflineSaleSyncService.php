@@ -131,7 +131,7 @@ class OfflineSaleSyncService
                     $expected = $shift->expected_balance;
                     $shift->update([
                         'expected_closing_balance' => $expected,
-                        'difference' => (float) $shift->closing_counted_balance - $expected,
+                        ...($shift->isCashUncounted() ? [] : ['difference' => (float) $shift->closing_counted_balance - $expected]),
                     ]);
                 }
 

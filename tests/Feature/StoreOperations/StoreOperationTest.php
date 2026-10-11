@@ -80,6 +80,7 @@ class StoreOperationTest extends TestCase
         $this->assertDatabaseHas('cash_movements', ['user_id' => $user->id, 'type' => CashMovement::TYPE_CASH_OUT, 'amount' => 25000]);
         $this->assertDatabaseHas('cashier_shifts', [
             'status' => CashierShift::STATUS_CLOSED,
+            'close_method' => CashierShift::CLOSE_COUNTED,
             'active_machine_key' => null,
             'expected_closing_balance' => 575000,
             'closing_counted_balance' => 570000,

@@ -101,6 +101,7 @@ class StoreOperationService
             $expected = $locked->expected_balance;
             $locked->update([
                 'status' => CashierShift::STATUS_CLOSED,
+                'close_method' => CashierShift::CLOSE_FORCE_STOPPED,
                 'active_machine_key' => null,
                 'closing_counted_balance' => $expected,
                 'expected_closing_balance' => $expected,
@@ -139,6 +140,7 @@ class StoreOperationService
 
             $shift->update([
                 'status' => CashierShift::STATUS_CLOSED,
+                'close_method' => CashierShift::CLOSE_COUNTED,
                 'active_machine_key' => null,
                 'closing_counted_balance' => $countedBalance,
                 'expected_closing_balance' => $expected,
