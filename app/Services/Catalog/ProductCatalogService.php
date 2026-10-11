@@ -16,7 +16,7 @@ class ProductCatalogService
         private readonly ProductBarcodeService $barcodes,
     ) {}
 
-    /** @param array{name: string, sku: string, cost_price: int|float|string, product_category_id?: int|null, minimum_stock: int|float|string, is_active: bool, image?: UploadedFile|null, image_crop?: array{left: float, top: float, width: float, height: float}|null, unit_name: string, unit_abbreviation: string, price: int|float|string, price_wholesale: int|float|string, barcode?: string|null} $data */
+    /** @param array{name: string, sku: string, cost_price: int|float|string, product_category_id?: int|null, minimum_stock: int|float|string, is_active: bool, image?: UploadedFile|null, image_crop?: array{left: float, top: float, width: float, height: float}|null, unit_name: string, unit_abbreviation: string, price: int|float|string, price_wholesale: int|float|string, allows_decimal_quantity?: bool, barcode?: string|null} $data */
     public function create(array $data): Product
     {
         $imageKey = null;
@@ -40,6 +40,7 @@ class ProductCatalogService
                 $base = $this->units->createBase($product, [
                     'name' => $data['unit_name'], 'abbreviation' => $data['unit_abbreviation'],
                     'price' => $data['price'], 'price_wholesale' => $data['price_wholesale'],
+                    'allows_decimal_quantity' => $data['allows_decimal_quantity'] ?? false,
                 ]);
                 if (filled($data['barcode'] ?? null)) {
                     $this->barcodes->create($base, ['barcode' => (string) $data['barcode']]);

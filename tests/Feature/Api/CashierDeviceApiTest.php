@@ -17,6 +17,7 @@ use App\Models\ProductCategory;
 use App\Models\ProductPrice;
 use App\Models\ProductUnit;
 use App\Models\Sale;
+use App\Models\SaleItem;
 use App\Models\SaleReceipt;
 use App\Models\SaleReturnItem;
 use App\Models\StockAdjustment;
@@ -768,6 +769,177 @@ class CashierDeviceApiTest extends TestCase
             'client_receipt_id' => 'UTAMAPOS012610100003',
             'invoice_number' => 'UTAMAPOS012610100003',
         ])->assertUnprocessable()->assertJsonValidationErrors(['gross_subtotal']);
+    }
+
+    public function test_weighed_product_syncs_a_decimal_quantity_and_moves_exact_stock(): void
+    {
+        $manager = User::factory()->manager()->create();
+        [$machine, $deviceToken] = $this->configuredMachine();
+        $cashier = User::factory()->create(['username' => 'Kasir01']);
+        $product = $this->product();
+        $unit = $product->units()->firstOrFail();
+        $unit->update(['allows_decimal_quantity' => true]);
+        $headers = [...$this->deviceHeaders($machine, $deviceToken), 'Authorization' => 'Bearer '.$this->login($machine, $deviceToken)];
+        $shiftId = $this->withHeaders($headers)->postJson('/api/cashier/shifts/open', ['opening_balance' => 100000])->json('shift.id');
+        $payload = [
+            'snapshot_version' => 2,
+            'client_receipt_id' => 'UTAMAPOS012610110001',
+            'invoice_number' => 'UTAMAPOS012610110001',
+            'shift_id' => $shiftId,
+            'cashier_id' => $cashier->id,
+            'occurred_at' => now()->subMinute()->toIso8601String(),
+            'items' => [[
+                'product_id' => $product->id, 'product_unit_id' => $unit->id, 'product_name' => 'Biskuit Kelapa',
+                'sku' => 'BSK-001', 'unit' => 'pcs', 'unit_price' => 12500, 'quantity' => 1.333, 'unit_conversion' => 1,
+                'quantity_in_base_unit' => 1.333, 'gross_subtotal' => 16663, 'discount_mode' => 'amount', 'discount_value' => 0,
+                'discount_amount' => 0, 'receipt_discount_amount' => 0, 'total_discount_amount' => 0, 'net_subtotal' => 16663,
+            ]],
+            'gross_subtotal' => 16663,
+            'subtotal' => 16663,
+            'item_discount' => 0,
+            'discount' => ['mode' => 'amount', 'value' => 0, 'amount' => 0],
+            'payments' => [['method' => 'cash', 'name' => 'Tunai', 'affects_cash_drawer' => true, 'field_snapshot' => [], 'amount' => 16663, 'amount_received' => 20000, 'change' => 3337]],
+            'total' => 16663,
+            'receipt_text' => 'TOTAL Rp 16.663',
+        ];
+
+        $saleId = $this->withHeaders($headers)->postJson('/api/cashier/sales/sync', $payload)->assertOk()->json('sale_id');
+        $this->withHeaders($headers)->postJson('/api/cashier/sales/sync', $payload)->assertOk()->assertJsonPath('sale_id', $saleId);
+        $item = Sale::query()->findOrFail($saleId)->items()->sole();
+        $this->assertSame(1.333, (float) $item->quantity);
+        $this->assertSame(1.333, (float) $item->quantity_in_base_unit);
+        $this->assertSame(16663.0, (float) $item->subtotal);
+
+        $this->withHeaders($headers)->postJson('/api/cashier/sales/sync', [
+            ...$payload,
+            'client_receipt_id' => 'UTAMAPOS012610110002',
+            'invoice_number' => 'UTAMAPOS012610110002',
+            'items' => [[...$payload['items'][0], 'quantity' => 1.2345]],
+        ])->assertUnprocessable()->assertJsonValidationErrors(['items.0.quantity']);
+
+        $this->artisan('sales:process-stock')->assertSuccessful();
+        $this->assertSame(8.667, $product->fresh()->stock_on_hand);
+        $this->withHeaders($headers)->getJson('/api/cashier/products/lookup?query=BSK-001')
+            ->assertOk()
+            ->assertJsonPath('product.allows_decimal_quantity', true)
+            ->assertJsonPath('product.stock', 8.667);
+
+        app(SaleReturnService::class)->refund($manager, $item->sale, [
+            ['sale_item_id' => $item->id, 'quantity' => 0.5, 'disposition' => SaleReturnItem::DISPOSITION_SELLABLE],
+        ], 'Salah timbang');
+
+        $this->assertSame(0.833, $item->fresh()->returnable_quantity);
+        $this->assertSame(9.167, $product->fresh()->stock_on_hand);
+    }
+
+    public function test_online_checkout_accepts_a_decimal_quantity_only_for_a_weighed_unit(): void
+    {
+        [$machine, $deviceToken] = $this->configuredMachine();
+        $cashier = User::factory()->create(['username' => 'Kasir01']);
+        $product = $this->product();
+        $unit = $product->units()->firstOrFail();
+        $headers = [...$this->deviceHeaders($machine, $deviceToken), 'Authorization' => 'Bearer '.$this->login($machine, $deviceToken)];
+        $shiftId = $this->withHeaders($headers)->postJson('/api/cashier/shifts/open', ['opening_balance' => 100000])->json('shift.id');
+        $payload = [
+            'client_receipt_id' => 'UTAMAPOS012610110003',
+            'invoice_number' => 'UTAMAPOS012610110003',
+            'shift_id' => $shiftId,
+            'cashier_id' => $cashier->id,
+            'occurred_at' => now()->subMinute()->toIso8601String(),
+            'items' => [['product_id' => $product->id, 'product_unit_id' => $unit->id, 'quantity' => 1.5]],
+            'payments' => [['method' => 'cash', 'amount_received' => 20000]],
+        ];
+
+        $this->withHeaders($headers)->postJson('/api/cashier/sales/sync', $payload)
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['items.0.quantity' => 'Jumlah Biskuit Kelapa (pcs) harus bilangan bulat.']);
+        $this->assertSame(0, Sale::query()->count());
+
+        $unit->update(['allows_decimal_quantity' => true]);
+        $saleId = $this->withHeaders($headers)->postJson('/api/cashier/sales/sync', $payload)->assertOk()->json('sale_id');
+
+        $this->assertDatabaseHas('sales', ['id' => $saleId, 'total' => 18750]);
+        $this->assertSame(1.5, (float) Sale::query()->findOrFail($saleId)->items()->sole()->quantity);
+    }
+
+    public function test_whole_quantity_receipts_keep_their_sync_fingerprint(): void
+    {
+        $this->assertSame(2, SaleItem::normalizeQuantity(2.0));
+        $this->assertSame(2, SaleItem::normalizeQuantity('2.000'));
+        $this->assertSame(2.5, SaleItem::normalizeQuantity('2.5'));
+        $this->assertSame(1.235, SaleItem::normalizeQuantity(1.2345));
+        $this->assertSame(25000.0, SaleItem::grossFor(12500, 2));
+        $this->assertSame(16663.0, SaleItem::grossFor(12500, 1.333));
+
+        [$machine, $deviceToken] = $this->configuredMachine();
+        $cashier = User::factory()->create(['username' => 'Kasir01']);
+        $product = $this->product();
+        $unit = $product->units()->firstOrFail();
+        $headers = [...$this->deviceHeaders($machine, $deviceToken), 'Authorization' => 'Bearer '.$this->login($machine, $deviceToken)];
+        $shiftId = $this->withHeaders($headers)->postJson('/api/cashier/shifts/open', ['opening_balance' => 100000])->json('shift.id');
+        $item = [
+            'product_id' => $product->id, 'product_unit_id' => $unit->id, 'product_name' => 'Biskuit Kelapa',
+            'sku' => 'BSK-001', 'unit' => 'pcs', 'unit_price' => 12500, 'quantity' => 2, 'unit_conversion' => 1,
+            'quantity_in_base_unit' => 2, 'gross_subtotal' => 25000, 'discount_mode' => 'amount', 'discount_value' => 0,
+            'discount_amount' => 0, 'receipt_discount_amount' => 0, 'total_discount_amount' => 0, 'net_subtotal' => 25000,
+        ];
+        $payload = [
+            'snapshot_version' => 2,
+            'client_receipt_id' => 'UTAMAPOS012610110004',
+            'invoice_number' => 'UTAMAPOS012610110004',
+            'shift_id' => $shiftId,
+            'cashier_id' => $cashier->id,
+            'occurred_at' => now()->subMinute()->toIso8601String(),
+            'items' => [$item],
+            'gross_subtotal' => 25000,
+            'subtotal' => 25000,
+            'item_discount' => 0,
+            'discount' => ['mode' => 'amount', 'value' => 0, 'amount' => 0],
+            'payments' => [['method' => 'cash', 'name' => 'Tunai', 'affects_cash_drawer' => true, 'field_snapshot' => [], 'amount' => 25000, 'amount_received' => 25000, 'change' => 0]],
+            'total' => 25000,
+            'receipt_text' => 'TOTAL Rp 25.000',
+        ];
+
+        $saleId = $this->withHeaders($headers)->postJson('/api/cashier/sales/sync', $payload)->assertOk()->json('sale_id');
+        $this->withHeaders($headers)->postJson('/api/cashier/sales/sync', [
+            ...$payload,
+            'items' => [[...$item, 'quantity' => 2.0, 'quantity_in_base_unit' => 2.0]],
+        ])->assertOk()->assertJsonPath('sale_id', $saleId);
+        $this->assertSame(1, Sale::query()->count());
+    }
+
+    public function test_held_cart_keeps_a_weighed_line_and_counts_it_as_one_item(): void
+    {
+        [$machine, $deviceToken] = $this->configuredMachine();
+        User::factory()->create(['username' => 'Kasir01']);
+        $product = $this->product();
+        $unit = $product->units()->firstOrFail();
+        $headers = [...$this->deviceHeaders($machine, $deviceToken), 'Authorization' => 'Bearer '.$this->login($machine, $deviceToken)];
+        $this->withHeaders($headers)->postJson('/api/cashier/shifts/open', ['opening_balance' => 100000])->assertOk();
+        $snapshot = [
+            'product_id' => $product->id, 'product_unit_id' => $unit->id, 'name' => 'Biskuit Kelapa', 'sku' => 'BSK-001',
+            'unit_name' => 'Pcs', 'unit_abbreviation' => 'pcs', 'barcode' => '8991001001', 'price' => 12500, 'wholesale_price' => 12500,
+            'stock' => 10, 'updated_at' => '2026-10-11T00:00:00Z', 'unit_conversion' => 1,
+        ];
+        $line = ['discount_mode' => 'amount', 'discount_value' => 0, 'discount_reason' => null];
+
+        $held = $this->withHeaders($headers)->postJson('/api/cashier/held-transactions', [
+            'client_hold_id' => 'hold-weighed-0001',
+            'items' => [
+                ['product' => [...$snapshot, 'allows_decimal_quantity' => true], 'quantity' => 1.5, ...$line],
+                ['product' => $snapshot, 'quantity' => 3, ...$line],
+            ],
+            'receipt_discount' => ['mode' => 'amount', 'value' => 0, 'reason' => null],
+        ])->assertCreated()
+            ->assertJsonPath('held_transaction.item_count', 4)
+            ->assertJsonPath('held_transaction.total', 56250);
+
+        $this->withHeaders($headers)->postJson('/api/cashier/held-transactions/'.$held->json('held_transaction.id').'/recall')
+            ->assertOk()
+            ->assertJsonPath('held_transaction.cart_state.items.0.quantity', 1.5)
+            ->assertJsonPath('held_transaction.cart_state.items.0.product.allows_decimal_quantity', true)
+            ->assertJsonPath('held_transaction.cart_state.items.1.quantity', 3)
+            ->assertJsonMissingPath('held_transaction.cart_state.items.1.product.allows_decimal_quantity');
     }
 
     public function test_offline_sale_sync_after_a_force_stop_updates_system_cash_without_inventing_a_difference(): void

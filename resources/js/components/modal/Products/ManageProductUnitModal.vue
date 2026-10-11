@@ -34,6 +34,7 @@ const form = useForm({
     price_wholesale: null as number | null,
     is_default_sale_unit: false,
     is_default_purchase_unit: false,
+    allows_decimal_quantity: false,
     barcode: '',
 });
 
@@ -48,6 +49,7 @@ watch([() => open.value, () => props.unit?.id], ([isOpen]) => {
         price_wholesale: props.unit?.price_wholesale ?? null,
         is_default_sale_unit: props.unit?.is_default_sale_unit ?? false,
         is_default_purchase_unit: props.unit?.is_default_purchase_unit ?? false,
+        allows_decimal_quantity: props.unit?.allows_decimal_quantity ?? false,
         barcode: '',
     });
     form.reset();
@@ -227,6 +229,25 @@ function submit(): void {
                                         ? 'Pilih satuan lain sebagai satuan Pembelian Utama untuk memindahkannya.'
                                         : 'Buat sebagai satuan Pembelian Utama.'
                                 }}
+                            </span>
+                        </span>
+                    </label>
+                    <label
+                        class="flex cursor-pointer items-start gap-3 rounded-lg border p-3"
+                    >
+                        <Checkbox
+                            v-model="form.allows_decimal_quantity"
+                            class="mt-0.5"
+                        />
+                        <span>
+                            <span class="block text-sm font-medium"
+                                >Bisa dijual desimal</span
+                            >
+                            <span
+                                class="text-muted-foreground mt-0.5 block text-xs leading-5"
+                            >
+                                Untuk barang timbang seperti beras. Kasir
+                                memasukkan berat, misalnya 2,5.
                             </span>
                         </span>
                     </label>

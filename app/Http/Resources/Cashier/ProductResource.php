@@ -35,6 +35,7 @@ class ProductResource extends JsonResource
             'unit_name' => $this->name,
             'unit_abbreviation' => $this->abbreviation,
             'unit_conversion' => (float) $this->conversion_quantity,
+            'allows_decimal_quantity' => $this->allows_decimal_quantity,
             'is_default_sale_unit' => $this->is_default_sale_unit,
             'barcode' => $this->barcodeMatching(trim((string) $request->query('query'))) ?? $this->activeBarcode()?->barcode,
             'price' => (float) $price->amount,
@@ -47,7 +48,9 @@ class ProductResource extends JsonResource
                     'starts_at' => $period->starts_at?->toIso8601String(),
                     'ends_at' => $period->ends_at?->toIso8601String(),
                 ])->all(),
-            'stock' => floor($baseStock / (float) $this->conversion_quantity),
+            'stock' => $this->allows_decimal_quantity
+                ? round($baseStock / (float) $this->conversion_quantity, ProductUnit::SALE_QUANTITY_DECIMALS)
+                : floor($baseStock / (float) $this->conversion_quantity),
             'image_key' => $product->image_key,
             'image_url' => $thumbnailUrl,
             'image_thumb_url' => $thumbnailUrl,

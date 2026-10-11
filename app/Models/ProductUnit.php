@@ -21,6 +21,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
  * @property string $name
  * @property string $abbreviation
  * @property string $conversion_quantity
+ * @property bool $allows_decimal_quantity
  * @property bool $is_base_unit
  * @property bool $is_default_sale_unit
  * @property bool $is_default_purchase_unit
@@ -33,14 +34,17 @@ use Illuminate\Database\Eloquent\SoftDeletes;
  * @property-read string $price_label
  * @property-read string $type_label
  */
-#[Fillable(['product_id', 'name', 'abbreviation', 'conversion_quantity', 'is_base_unit', 'is_default_sale_unit', 'is_default_purchase_unit', 'is_active'])]
+#[Fillable(['product_id', 'name', 'abbreviation', 'conversion_quantity', 'allows_decimal_quantity', 'is_base_unit', 'is_default_sale_unit', 'is_default_purchase_unit', 'is_active'])]
 class ProductUnit extends Model
 {
     use AppActivityLog, SoftDeletes;
 
+    /** Decimal units are weighed, so a sale line stops at grams for a Kg unit. */
+    public const SALE_QUANTITY_DECIMALS = 3;
+
     protected function casts(): array
     {
-        return ['conversion_quantity' => 'decimal:4', 'is_base_unit' => 'boolean', 'is_default_sale_unit' => 'boolean', 'is_default_purchase_unit' => 'boolean', 'is_active' => 'boolean'];
+        return ['conversion_quantity' => 'decimal:4', 'allows_decimal_quantity' => 'boolean', 'is_base_unit' => 'boolean', 'is_default_sale_unit' => 'boolean', 'is_default_purchase_unit' => 'boolean', 'is_active' => 'boolean'];
     }
 
     /** @return BelongsTo<Product, $this> */

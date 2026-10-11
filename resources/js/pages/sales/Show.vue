@@ -43,7 +43,9 @@ type Item = {
     barcode: string | null;
     unit: string | null;
     quantity: number;
+    quantity_label: string;
     returnable_quantity: number;
+    returnable_quantity_label: string;
     unit_price: number;
     unit_price_formatted: string;
     price_type: 'retail' | 'wholesale';
@@ -492,7 +494,7 @@ function submitVoid(): void {
                                     </td>
                                     <td class="px-3 py-2 text-right">
                                         <p>
-                                            {{ item.quantity }}
+                                            {{ item.quantity_label }}
                                             {{ item.unit || 'pcs' }}
                                         </p>
                                     </td>
@@ -747,7 +749,7 @@ function submitVoid(): void {
                         <div>
                             <p class="font-semibold">{{ item.name }}</p>
                             <p class="text-muted-foreground mt-1 text-xs">
-                                Maksimum {{ item.returnable_quantity }}
+                                Maksimum {{ item.returnable_quantity_label }}
                                 {{ item.unit || 'pcs' }}
                             </p>
                         </div>
@@ -756,7 +758,7 @@ function submitVoid(): void {
                             type="number"
                             min="0"
                             :max="item.returnable_quantity"
-                            step="1"
+                            step="any"
                             :disabled="item.returnable_quantity <= 0"
                             aria-label="Jumlah retur"
                         />

@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Api;
 
+use App\Models\ProductUnit;
 use App\Models\SaleItem;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -32,7 +33,8 @@ class HoldCashierTransactionRequest extends FormRequest
             'items.*.product.stock' => ['required', 'numeric'],
             'items.*.product.updated_at' => ['nullable', 'string', 'max:40'],
             'items.*.product.unit_conversion' => ['nullable', 'numeric', 'gt:0'],
-            'items.*.quantity' => ['required', 'integer', 'min:1', 'max:999'],
+            'items.*.product.allows_decimal_quantity' => ['nullable', 'boolean'],
+            'items.*.quantity' => ['required', 'numeric', 'gt:0', 'max:999', 'decimal:0,'.ProductUnit::SALE_QUANTITY_DECIMALS],
             'items.*.price_type' => ['nullable', Rule::in(SaleItem::PRICE_TYPES)],
             'items.*.price_override' => ['nullable', 'numeric', 'gt:0'],
             'items.*.discount_mode' => ['required', Rule::in(['amount', 'percent'])],

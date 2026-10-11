@@ -90,6 +90,7 @@ class SaleDetailResource extends JsonResource
                 'barcode' => $item->barcode,
                 'unit' => $item->unit_name,
                 'quantity' => (float) $item->quantity,
+                'quantity_label' => $item->quantity_label,
                 'unit_price' => (float) $item->unit_price,
                 'unit_price_formatted' => CashierShift::formatRupiah($item->unit_price),
                 'real_price' => (float) ($item->real_price === null ? $item->unit_price : $item->real_price),
@@ -112,6 +113,7 @@ class SaleDetailResource extends JsonResource
                 'net_total_formatted' => CashierShift::formatRupiah($item->net_subtotal),
                 'returned_quantity' => $item->returned_quantity,
                 'returnable_quantity' => $item->returnable_quantity,
+                'returnable_quantity_label' => $item->returnable_quantity_label,
             ]),
             'returns' => $this->returns->sortByDesc('processed_at')->values()->map(fn (SaleReturn $saleReturn): array => [
                 'id' => $saleReturn->id,
