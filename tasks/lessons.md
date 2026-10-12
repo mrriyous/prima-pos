@@ -1,5 +1,6 @@
 # Project Lessons
 
+- Modal scroll behavior is a shared primitive concern. Keep `DialogContent` bounded by the dynamic viewport and vertically scrollable by default so every standard modal—including Tambah Satuan—inherits short-screen support; reserve per-modal internal scroll regions for specialized fixed-header/fixed-footer layouts.
 - Keep `/settings/import-data` focused on import history. Open the informative upload workflow from an explicit **Upload Data** action, and keep validation errors out of table rows; every import gets a **Lihat detail** action where metadata, results, references, and the complete error list belong.
 - Present the mutually exclusive Product and Opening Stock upload types as large, fully clickable selection cards with clear descriptions and a visible selected indicator, not as a compact dropdown. Keep native radio semantics and keyboard focus even when the requested visual resembles a checkbox.
 - Route spreadsheet imports from their actual sheet name (`Produk` or `Stok Awal`), not only from a UI dropdown whose state can reset to its default. The selected type remains useful for the form, but the uploaded workbook is authoritative; validate the required location again after detecting a Stock Opening workbook.

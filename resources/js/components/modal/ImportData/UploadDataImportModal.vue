@@ -101,16 +101,20 @@ function submit(): void {
 
 <template>
     <Dialog v-model:open="open">
-        <DialogContent class="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
-            <DialogHeader class="text-left">
+        <DialogContent
+            class="flex max-h-[calc(100dvh-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-2xl"
+        >
+            <DialogHeader class="shrink-0 border-b px-6 py-4 pr-12 text-left">
                 <DialogTitle>Upload data</DialogTitle>
                 <DialogDescription>
                     Gunakan template upload data yang sudah disediakan.
                 </DialogDescription>
             </DialogHeader>
 
-            <form class="app-form-stack" @submit.prevent="submit">
-
+            <form
+                class="app-form-stack min-h-0 flex-1 overflow-y-auto px-6 py-5"
+                @submit.prevent="submit"
+            >
                 <Label required>Pilih Tipe Import</Label>
                 <div class="grid gap-3 sm:grid-cols-2">
                     <label
@@ -308,7 +312,9 @@ function submit(): void {
                     <InputError :message="form.errors.file" />
                 </div>
 
-                <DialogFooter class="gap-2">
+                <DialogFooter
+                    class="bg-card sticky bottom-0 z-10 -mx-6 -mb-5 shrink-0 gap-2 border-t px-6 py-4 pb-[max(1rem,env(safe-area-inset-bottom))]"
+                >
                     <Button
                         type="button"
                         variant="outline"
