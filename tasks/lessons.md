@@ -1,5 +1,6 @@
 # Project Lessons
 
+- When the user asks for a PRD or project document without explicitly requesting Word or another office format, create a version-controlled Markdown file under `docs/`. Do not infer `.docx` from the word "document"; confirm the format only when the repository context does not make the expected artifact clear.
 - A refund is its own financial document. The original sale keeps its original total and receipt presentation; do not display a refund deduction there. Refunds belong in the dedicated **Transaksi → Riwayat Refund** list/detail flow; never add refund-number subrows beneath invoice numbers in **Riwayat Transaksi**. A source sale detail or printed reprint may carry a refund reference for audit, while refund amounts, payment details, and returned lines stay on the refund record.
 - Any management page linked from a sale detail must be granted to every management role that can encounter that link. `returns.manage` belongs to both managers and admins; verify the shared Inertia permission payload as well as the route response so sidebar visibility and direct navigation cannot diverge.
 - Persist `sale_returns.original_invoice_number` as an immutable snapshot when creating every refund or void. Refund resources, history, and receipts must read this stored field rather than deriving the source invoice through the mutable `sale` relation.
