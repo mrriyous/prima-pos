@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { Head, Link } from '@inertiajs/vue3';
-import { ReceiptText } from '@lucide/vue';
-import { computed, ref } from 'vue';
+import { Head, Link, router, usePage } from '@inertiajs/vue3';
+import { Banknote, ReceiptText } from '@lucide/vue';
+import { computed, ref, watch } from 'vue';
 import ShiftForceStopDialog from '@/components/modal/Shift/ShiftForceStopDialog.vue';
 import { Button } from '@/components/ui/button';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 
 type Shift = {
     id: number;
@@ -38,13 +39,43 @@ type SaleRow = {
     completed_at_full: string;
     status_label: string;
 };
+type MovementRow = {
+    id: number;
+    type: string;
+    type_label: string;
+    reason: string;
+    amount_formatted: string;
+    occurred_at_formatted: string;
+};
 
 const props = defineProps<{
     shift: Shift;
     z_report: { report_number: string; receipt_text: string } | null;
     sales: SaleRow[];
+    movements: MovementRow[];
 }>();
 const stopDialogOpen = ref(false);
+
+const page = usePage();
+const activeTab = ref(
+    new URLSearchParams(page.url.split('?')[1]).get('tab') === 'cash'
+        ? 'cash'
+        : 'sales',
+);
+
+watch(activeTab, (tab) => {
+    const [path, query] = page.url.split('?');
+    const params = new URLSearchParams(query);
+    if (tab === 'sales') params.delete('tab');
+    else params.set('tab', tab);
+    const search = params.toString();
+
+    router.replace({
+        url: search ? `${path}?${search}` : path,
+        preserveState: true,
+        preserveScroll: true,
+    });
+});
 
 const details = computed(() => [
     { label: 'Kasir', value: props.shift.cashier_name },
@@ -100,7 +131,8 @@ defineOptions({
                     >
                 </div>
                 <p class="text-muted-foreground mt-2">
-                    Saldo kas, metode bayar, dan transaksi selama Shift ini.
+                    Saldo kas, metode bayar, transaksi, serta kas masuk dan
+                    keluar selama Shift ini.
                 </p>
             </div>
             <Button
@@ -191,52 +223,124 @@ defineOptions({
                     </div>
                 </section>
 
-                <section class="app-card overflow-hidden">
-                    <div
-                        class="app-card-header flex items-center justify-between"
-                    >
-                        <div>
-                            <h2 class="font-semibold">Transaksi Shift</h2>
-                            <p class="text-muted-foreground mt-1 text-sm">
-                                {{ sales.length }} transaksi ditampilkan
+                <Tabs
+                    v-model="activeTab"
+                    as="section"
+                    class="app-card gap-0 overflow-hidden"
+                >
+                    <TabsList aria-label="Riwayat Shift" class="px-3">
+                        <TabsTrigger value="sales">
+                            <ReceiptText />Transaksi
+                            <span
+                                class="bg-muted text-muted-foreground rounded-md px-1.5 py-0.5 text-[11px] font-semibold"
+                                >{{ shift.sale_count }}</span
+                            >
+                        </TabsTrigger>
+                        <TabsTrigger value="cash">
+                            <Banknote />Kas Masuk & Keluar
+                            <span
+                                class="bg-muted text-muted-foreground rounded-md px-1.5 py-0.5 text-[11px] font-semibold"
+                                >{{ movements.length }}</span
+                            >
+                        </TabsTrigger>
+                    </TabsList>
+
+                    <TabsContent value="sales">
+                        <div v-if="sales.length" class="divide-y">
+                            <Link
+                                v-for="sale in sales"
+                                :key="sale.id"
+                                :href="`/sales/${sale.invoice_number}`"
+                                class="hover:bg-muted/40 flex items-center gap-4 px-5 py-4"
+                            >
+                                <div class="min-w-0 flex-1">
+                                    <p class="truncate text-sm font-semibold">
+                                        {{ sale.invoice_number }}
+                                    </p>
+                                    <p
+                                        class="text-muted-foreground mt-1 text-xs"
+                                    >
+                                        {{ sale.completed_at_full }} ·
+                                        {{ sale.cashier }} ·
+                                        {{ sale.payment_method }}
+                                    </p>
+                                </div>
+                                <div class="text-right">
+                                    <p class="text-sm font-semibold">
+                                        {{ sale.total }}
+                                    </p>
+                                    <p
+                                        class="text-muted-foreground mt-1 text-xs"
+                                    >
+                                        {{ sale.status_label }}
+                                    </p>
+                                </div>
+                            </Link>
+                            <p
+                                v-if="sales.length < shift.sale_count"
+                                class="text-muted-foreground px-5 py-3 text-xs"
+                            >
+                                Hanya transaksi terbaru yang ditampilkan.
                             </p>
                         </div>
-                        <ReceiptText class="text-primary size-5" />
-                    </div>
-                    <div v-if="sales.length" class="divide-y">
-                        <Link
-                            v-for="sale in sales"
-                            :key="sale.id"
-                            :href="`/sales/${sale.invoice_number}`"
-                            class="hover:bg-muted/40 flex items-center gap-4 px-5 py-4"
+                        <div
+                            v-else
+                            class="text-muted-foreground flex min-h-40 items-center justify-center p-6 text-sm"
                         >
-                            <div class="min-w-0 flex-1">
-                                <p class="truncate text-sm font-semibold">
-                                    {{ sale.invoice_number }}
-                                </p>
-                                <p class="text-muted-foreground mt-1 text-xs">
-                                    {{ sale.completed_at_full }} ·
-                                    {{ sale.cashier }} ·
-                                    {{ sale.payment_method }}
-                                </p>
+                            Belum ada transaksi pada Shift ini.
+                        </div>
+                    </TabsContent>
+
+                    <TabsContent value="cash">
+                        <div v-if="movements.length" class="divide-y">
+                            <div
+                                v-for="movement in movements"
+                                :key="movement.id"
+                                class="flex items-center gap-4 px-5 py-4"
+                            >
+                                <div class="min-w-0 flex-1">
+                                    <p class="truncate text-sm font-semibold">
+                                        {{ movement.reason }}
+                                    </p>
+                                    <p
+                                        class="text-muted-foreground mt-1 text-xs"
+                                    >
+                                        {{ movement.occurred_at_formatted }}
+                                    </p>
+                                </div>
+                                <div
+                                    class="flex flex-col items-end gap-1.5"
+                                >
+                                    <p
+                                        class="text-sm font-semibold"
+                                        :class="
+                                            movement.type === 'cash_out'
+                                                ? 'text-destructive'
+                                                : ''
+                                        "
+                                    >
+                                        {{ movement.amount_formatted }}
+                                    </p>
+                                    <span
+                                        class="rounded-full border px-2 py-0.5 text-xs font-semibold whitespace-nowrap"
+                                        :class="
+                                            movement.type === 'cash_in'
+                                                ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                                                : 'border-red-200 bg-red-50 text-red-700'
+                                        "
+                                        >{{ movement.type_label }}</span
+                                    >
+                                </div>
                             </div>
-                            <div class="text-right">
-                                <p class="text-sm font-semibold">
-                                    {{ sale.total }}
-                                </p>
-                                <p class="text-muted-foreground mt-1 text-xs">
-                                    {{ sale.status_label }}
-                                </p>
-                            </div>
-                        </Link>
-                    </div>
-                    <div
-                        v-else
-                        class="text-muted-foreground flex min-h-40 items-center justify-center p-6 text-sm"
-                    >
-                        Belum ada transaksi pada Shift ini.
-                    </div>
-                </section>
+                        </div>
+                        <div
+                            v-else
+                            class="text-muted-foreground flex min-h-40 items-center justify-center p-6 text-sm"
+                        >
+                            Belum ada kas masuk atau keluar pada Shift ini.
+                        </div>
+                    </TabsContent>
+                </Tabs>
             </div>
 
             <aside

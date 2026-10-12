@@ -83,8 +83,8 @@ final class ShiftCashReport implements ReportContract
                         'cashier' => $shift->cashier_name ?: '—',
                         'machine' => $shift->pos_machine_name ?: $shift->pos_machine_code ?: '—',
                         'expected' => $this->reports->money($shift->expected_closing_balance),
-                        'counted' => $this->reports->money($shift->closing_counted_balance),
-                        'difference' => $this->reports->money($shift->difference),
+                        'counted' => $shift->isCashUncounted() ? 'Tidak dihitung' : $this->reports->money($shift->closing_counted_balance),
+                        'difference' => $shift->isCashUncounted() ? 'Tidak dihitung' : $this->reports->money($shift->difference),
                     ];
                 })->all(),
                 'note' => $shifts->count() >= 100 ? 'Menampilkan 100 Shift terbaru dalam periode.' : null,

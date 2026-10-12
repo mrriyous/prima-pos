@@ -60,11 +60,11 @@ import { dashboard, login } from '@/routes';
                 v-else
                 class="mt-8 flex flex-wrap items-center justify-center gap-3"
             >
-                <Link
+                <!-- <Link
                     href="/register"
                     class="bg-primary hover:bg-primary/90 focus-visible:ring-primary inline-flex h-12 items-center justify-center rounded-xl px-8 text-sm font-semibold text-white shadow-sm focus-visible:ring-2 focus-visible:ring-offset-2"
                     >Coba gratis 14 hari</Link
-                >
+                > -->
                 <Link
                     :href="login()"
                     class="border-input hover:bg-muted focus-visible:ring-primary inline-flex h-12 items-center justify-center rounded-xl border bg-white px-8 text-sm font-semibold text-slate-900 focus-visible:ring-2 focus-visible:ring-offset-2"

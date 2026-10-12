@@ -53,7 +53,7 @@ class CashierHeldTransactionService
                 'client_hold_id' => $clientHoldId,
                 'status' => HeldTransaction::STATUS_HELD,
                 'cart_state' => $state,
-                'item_count' => collect($state['items'])->sum('quantity'),
+                'item_count' => collect($state['items'])->sum(fn (array $item): int => ($item['product']['allows_decimal_quantity'] ?? false) ? 1 : (int) ceil($item['quantity'])),
                 'total' => $state['summary']['total'],
                 'held_at' => now(),
             ]);
@@ -150,8 +150,9 @@ class CashierHeldTransactionService
                     'stock' => (float) $product['stock'],
                     'updated_at' => filled($product['updated_at'] ?? null) ? trim((string) $product['updated_at']) : '',
                     'unit_conversion' => $conversion,
+                    ...(array_key_exists('allows_decimal_quantity', $product) ? ['allows_decimal_quantity' => (bool) $product['allows_decimal_quantity']] : []),
                 ],
-                'quantity' => (int) $item['quantity'],
+                'quantity' => SaleItem::normalizeQuantity($item['quantity']),
                 'price_type' => $item['price_type'] ?? SaleItem::PRICE_RETAIL,
                 'price_override' => isset($item['price_override']) ? (float) $item['price_override'] : null,
                 'discount_mode' => $item['discount_mode'],
@@ -216,7 +217,7 @@ class CashierHeldTransactionService
             if ($item['price_override'] !== null) {
                 $unitPrice = $item['price_override'];
             }
-            $gross = (float) $unitPrice * (int) $item['quantity'];
+            $gross = SaleItem::grossFor((float) $unitPrice, $item['quantity']);
             $value = (float) $item['discount_value'];
             $discount = $item['discount_mode'] === 'percent'
                 ? $gross * min(100, max(0, $value)) / 100

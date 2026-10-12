@@ -1,0 +1,80 @@
+name: primapos
+
+x-php: &php
+  image: thecodingmachine/php:8.4-v5-apache-node22
+  restart: unless-stopped
+  volumes:
+    - ./:/var/www/html
+  environment: &php-env
+    TEMPLATE_PHP_INI: production
+    PHP_EXTENSION_GD: "1"
+    PHP_INI_MEMORY_LIMIT: 512M
+    PHP_INI_UPLOAD_MAX_FILESIZE: 20M
+    PHP_INI_POST_MAX_SIZE: 25M
+    # Code only changes on deploy, and deploy restarts the containers.
+    PHP_INI_OPCACHE__VALIDATE_TIMESTAMPS: "0"
+    PHP_INI_OPCACHE__MAX_ACCELERATED_FILES: "20000"
+
+services:
+  app:
+    <<: *php
+    ports:
+      - "${APP_PORT:-80}:80"
+    environment:
+      <<: *php-env
+      APACHE_DOCUMENT_ROOT: public/
+      STARTUP_COMMAND_1: php artisan migrate --force
+      STARTUP_COMMAND_2: php artisan storage:link
+      STARTUP_COMMAND_3: php artisan optimize
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost/up"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 120s
+    depends_on:
+      mysql:
+        condition: service_healthy
+
+  scheduler:
+    <<: *php
+    command: ["php", "artisan", "schedule:work"]
+    depends_on:
+      app:
+        condition: service_healthy
+
+  queue:
+    <<: *php
+    command: ["php", "artisan", "queue:work", "--tries=3", "--sleep=3"]
+    depends_on:
+      app:
+        condition: service_healthy
+
+  setup:
+    <<: *php
+    profiles: ["setup"]
+    restart: "no"
+    command:
+      - bash
+      - -c
+      - composer install --no-dev --optimize-autoloader --prefer-dist --no-interaction && npm ci --no-audit --no-fund && npm run build
+
+  mysql:
+    image: mysql:8.4
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: ${DB_DATABASE}
+      MYSQL_USER: ${DB_USERNAME}
+      MYSQL_PASSWORD: ${DB_PASSWORD}
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD}
+    volumes:
+      - mysql:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p\"$$MYSQL_ROOT_PASSWORD\" --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 60s
+
+volumes:
+  mysql:

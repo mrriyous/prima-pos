@@ -53,6 +53,7 @@ const form = useForm({
     unit_abbreviation: 'PC',
     price: null as number | null,
     price_wholesale: null as number | null,
+    allows_decimal_quantity: false,
     barcode: '',
 });
 const imageInput = ref<HTMLInputElement | null>(null);
@@ -283,8 +284,10 @@ defineOptions({
                                 Satuan dasar & harga jual
                             </h2>
                             <p class="text-muted-foreground mt-1 text-sm">
-                                Satuan terkecil yang dijual, misalnya Piece atau
-                                Botol. Stok dihitung dalam satuan ini.
+                                Satuan dasar untuk menghitung stok, misalnya
+                                Piece atau Botol. Untuk barang timbang seperti
+                                beras, pakai Kilogram dan centang Bisa dijual
+                                desimal.
                             </p>
                         </div>
                         <div class="grid gap-5 sm:grid-cols-2">
@@ -344,6 +347,16 @@ defineOptions({
                                 />
                                 <InputError :message="form.errors.barcode" />
                             </div>
+                            <label class="flex cursor-pointer items-start gap-3 rounded-lg border p-4 sm:col-span-2">
+                                <Checkbox v-model="form.allows_decimal_quantity" class="mt-0.5"/>
+                                <span>
+                                    <span class="block text-sm font-medium">Bisa dijual desimal</span>
+                                    <span class="text-muted-foreground mt-1 block text-xs leading-5">
+                                        Harga jual dihitung per satuan, misalnya per kg. Kasir
+                                        memasukkan berat dari timbangan, misalnya 2,5.
+                                    </span>
+                                </span>
+                            </label>
                         </div>
                     </section>
                     <section class="app-card-body flex flex-col gap-5">

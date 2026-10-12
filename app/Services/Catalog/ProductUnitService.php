@@ -15,7 +15,7 @@ class ProductUnitService
         private readonly ProductPricingService $pricing,
     ) {}
 
-    /** @param array{name: string, abbreviation: string, price: int|float|string, price_wholesale: int|float|string} $data */
+    /** @param array{name: string, abbreviation: string, price: int|float|string, price_wholesale: int|float|string, allows_decimal_quantity?: bool} $data */
     public function createBase(Product $product, array $data): ProductUnit
     {
         return DB::transaction(function () use ($product, $data): ProductUnit {
@@ -23,6 +23,7 @@ class ProductUnitService
                 'name' => $data['name'],
                 'abbreviation' => $data['abbreviation'],
                 'conversion_quantity' => 1,
+                'allows_decimal_quantity' => $data['allows_decimal_quantity'] ?? false,
                 'is_base_unit' => true,
                 'is_default_sale_unit' => true,
                 'is_default_purchase_unit' => true,
@@ -35,7 +36,7 @@ class ProductUnitService
         });
     }
 
-    /** @param array{name: string, abbreviation: string, conversion_quantity: int|float|string, price: int|float|string, price_wholesale: int|float|string, is_default_sale_unit?: bool, is_default_purchase_unit?: bool, barcode?: string|null} $data */
+    /** @param array{name: string, abbreviation: string, conversion_quantity: int|float|string, price: int|float|string, price_wholesale: int|float|string, is_default_sale_unit?: bool, is_default_purchase_unit?: bool, allows_decimal_quantity?: bool, barcode?: string|null} $data */
     public function create(Product $product, array $data): ProductUnit
     {
         return DB::transaction(function () use ($product, $data): ProductUnit {
@@ -43,6 +44,7 @@ class ProductUnitService
                 'name' => $data['name'],
                 'abbreviation' => $data['abbreviation'],
                 'conversion_quantity' => $data['conversion_quantity'],
+                'allows_decimal_quantity' => $data['allows_decimal_quantity'] ?? false,
                 'is_base_unit' => false,
                 'is_default_sale_unit' => false,
                 'is_default_purchase_unit' => false,
@@ -58,11 +60,15 @@ class ProductUnitService
         });
     }
 
-    /** @param array{name: string, abbreviation: string, conversion_quantity?: int|float|string, price: int|float|string, price_wholesale: int|float|string, is_default_sale_unit?: bool, is_default_purchase_unit?: bool} $data */
+    /** @param array{name: string, abbreviation: string, conversion_quantity?: int|float|string, price: int|float|string, price_wholesale: int|float|string, is_default_sale_unit?: bool, is_default_purchase_unit?: bool, allows_decimal_quantity?: bool} $data */
     public function update(ProductUnit $unit, array $data): ProductUnit
     {
         return DB::transaction(function () use ($unit, $data): ProductUnit {
-            $attributes = ['name' => $data['name'], 'abbreviation' => $data['abbreviation']];
+            $attributes = [
+                'name' => $data['name'],
+                'abbreviation' => $data['abbreviation'],
+                'allows_decimal_quantity' => $data['allows_decimal_quantity'] ?? $unit->allows_decimal_quantity,
+            ];
             if (! $unit->is_base_unit && isset($data['conversion_quantity'])
                 && round((float) $data['conversion_quantity'], 4) !== round((float) $unit->conversion_quantity, 4)) {
                 if ($unit->isUsed()) {

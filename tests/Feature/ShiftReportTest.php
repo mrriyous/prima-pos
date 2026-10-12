@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\CashierShift;
+use App\Models\CashMovement;
 use App\Models\Location;
 use App\Models\PosMachine;
 use App\Models\Sale;
@@ -99,6 +100,35 @@ class ShiftReportTest extends TestCase
                 ->has('sales', 2));
     }
 
+    public function test_shift_detail_lists_its_cash_movements_newest_first(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $shift = $this->openShift(User::factory()->create(), 100000);
+        $otherShift = $this->openShift(User::factory()->create(), 100000, PosMachine::create(['name' => 'POS Lain', 'code' => 'POS-LAIN', 'is_active' => true]));
+        $movement = fn (CashierShift $shift, string $type, int $amount, string $reason, string $occurredAt) => CashMovement::create([
+            'cashier_shift_id' => $shift->id, 'user_id' => $shift->user_id, 'type' => $type,
+            'amount' => $amount, 'reason' => $reason, 'occurred_at' => $occurredAt,
+        ]);
+        $movement($shift, CashMovement::TYPE_CASH_IN, 50000, 'Tambah modal', '2026-09-19 17:30:00');
+        $movement($shift, CashMovement::TYPE_CASH_OUT, 25000, 'Beli galon', '2026-09-19 18:00:00');
+        $movement($shift, CashMovement::TYPE_CASH_OUT, 5000, 'Salah catat', '2026-09-19 18:10:00')->delete();
+        $movement($otherShift, CashMovement::TYPE_CASH_OUT, 10000, 'Shift lain', '2026-09-19 18:20:00');
+
+        $this->actingAs($admin)->get(route('shifts.show', $shift))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('shifts/Show')
+                ->has('movements', 2)
+                ->where('movements.0.reason', 'Beli galon')
+                ->where('movements.0.type', CashMovement::TYPE_CASH_OUT)
+                ->where('movements.0.type_label', 'Kas keluar')
+                ->where('movements.0.amount_formatted', 'Rp 25.000')
+                ->where('movements.1.reason', 'Tambah modal')
+                ->where('movements.1.type_label', 'Kas masuk')
+                ->where('shift.cash_in_total_formatted', 'Rp 50.000')
+                ->where('shift.cash_out_total_formatted', 'Rp 25.000'));
+    }
+
     public function test_shift_list_links_each_shift_to_its_detail_page(): void
     {
         $admin = User::factory()->admin()->create();
@@ -115,6 +145,8 @@ class ShiftReportTest extends TestCase
                 ->where('shifts.data.0.report_url', route('shifts.show', $shift))
                 ->where('shifts.data.0.closed_date_formatted', null)
                 ->where('shifts.data.0.closed_time_formatted', null)
+                ->where('shifts.data.0.difference_formatted', null)
+                ->where('shifts.data.0.difference_status', null)
                 ->missing('shifts.data.0.payment_totals')
                 ->missing('sales')
                 ->missing('z_report'));
@@ -161,6 +193,27 @@ class ShiftReportTest extends TestCase
                 ->where('shift.pos_machine_name', 'Kasir Depan'));
 
         $this->assertSame($locationName, $shift->fresh()->location_name);
+    }
+
+    public function test_shift_list_shows_signed_cash_difference_for_closed_shifts(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $machine = PosMachine::create(['name' => 'POS', 'code' => 'POS-SLS', 'is_active' => true]);
+        foreach ([['Kurang', -1500], ['Lebih', 2000], ['Pas', 0.2]] as $i => [$name, $difference]) {
+            CashierShift::create([
+                'pos_machine_id' => $machine->id, 'user_id' => User::factory()->create(['name' => $name])->id,
+                'status' => CashierShift::STATUS_CLOSED, 'opening_balance' => 0, 'expected_closing_balance' => 100000,
+                'closing_counted_balance' => 100000 + $difference, 'difference' => $difference,
+                'opened_at' => now()->subHours(10 - $i), 'closed_at' => now()->subHours(9 - $i),
+            ]);
+        }
+
+        $rows = collect($this->actingAs($admin)->get(route('shifts.index'))->assertOk()->viewData('page')['props']['shifts']['data'])
+            ->keyBy('cashier_name');
+
+        $this->assertSame(['-Rp 1.500', 'short'], [$rows['Kurang']['difference_formatted'], $rows['Kurang']['difference_status']]);
+        $this->assertSame(['+Rp 2.000', 'over'], [$rows['Lebih']['difference_formatted'], $rows['Lebih']['difference_status']]);
+        $this->assertSame(['Rp 0', 'even'], [$rows['Pas']['difference_formatted'], $rows['Pas']['difference_status']]);
     }
 
     public function test_shift_list_shows_and_filters_by_location(): void

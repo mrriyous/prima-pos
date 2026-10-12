@@ -44,6 +44,7 @@ class ProductUnitResource extends JsonResource
             'option_label' => $this->option_label,
             'conversion_quantity' => (float) $this->conversion_quantity,
             'conversion_label' => $this->conversion_label,
+            'allows_decimal_quantity' => $this->allows_decimal_quantity,
             'type_label' => $this->type_label,
             'main_price_id' => $main?->id,
             'price' => (float) $main?->amount,

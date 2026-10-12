@@ -35,7 +35,7 @@ defineProps<{
                 <h1 class="text-2xl font-bold tracking-tight">
                     Masuk ke PrimaPOS
                 </h1>
-                <p class="text-muted-foreground text-sm">
+                <!-- <p class="text-muted-foreground text-sm">
                     Belum punya akun?
                     <TextLink
                         href="/register"
@@ -43,7 +43,7 @@ defineProps<{
                     >
                         Daftar
                     </TextLink>
-                </p>
+                </p> -->
             </div>
 
             <div
@@ -71,13 +71,13 @@ defineProps<{
                 <div class="app-form-field">
                     <div class="flex items-center justify-between">
                         <Label for="password" required>Password</Label>
-                        <TextLink
+                        <!-- <TextLink
                             v-if="canResetPassword"
                             :href="request()"
                             class="text-sm"
                         >
                             Lupa password?
-                        </TextLink>
+                        </TextLink> -->
                     </div>
                     <PasswordInput
                         id="password"

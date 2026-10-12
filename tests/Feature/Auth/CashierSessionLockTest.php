@@ -5,6 +5,7 @@ namespace Tests\Feature\Auth;
 use App\Models\CashierShift;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Inertia\Testing\AssertableInertia as Assert;
 use Tests\Concerns\OperatesCashierShifts;
 use Tests\TestCase;
 
@@ -30,11 +31,22 @@ class CashierSessionLockTest extends TestCase
         $this->assertDatabaseHas('cashier_shifts', [
             'id' => $shift->id,
             'status' => CashierShift::STATUS_CLOSED,
+            'close_method' => CashierShift::CLOSE_FORCE_STOPPED,
             'difference' => 0,
             'closing_notes' => 'Kasir meninggalkan mesin.',
         ]);
         $this->assertDatabaseHas('activity_log', ['subject_type' => CashierShift::class, 'subject_id' => $shift->id, 'event' => 'updated', 'causer_id' => $admin->id]);
 
+        $this->actingAs($admin)->get(route('shifts.index'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('shifts.data.0.difference_formatted', 'Tidak dihitung')
+                ->where('shifts.data.0.difference_status', 'uncounted'));
+        $this->actingAs($admin)->get(route('shifts.show', $shift))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('shift.closing_counted_balance_formatted', 'Tidak dihitung')
+                ->where('shift.difference_formatted', 'Tidak dihitung'));
     }
 
     public function test_manager_can_stop_an_open_shift(): void

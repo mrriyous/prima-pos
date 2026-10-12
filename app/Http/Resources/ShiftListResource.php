@@ -31,6 +31,8 @@ class ShiftListResource extends JsonResource
             'closed_time_formatted' => $this->closed_time_formatted,
             'sale_count' => (int) $this->sale_count,
             'expected_balance_formatted' => CashierShift::formatRupiah($this->expected_cash),
+            'difference_formatted' => $this->difference_formatted,
+            'difference_status' => $this->difference_status,
             'report_url' => $this->report_url,
         ];
     }

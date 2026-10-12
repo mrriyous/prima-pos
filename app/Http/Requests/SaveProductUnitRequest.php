@@ -23,6 +23,7 @@ class SaveProductUnitRequest extends FormRequest
             'price_wholesale' => ['required', 'numeric', 'min:0'],
             'is_default_sale_unit' => ['sometimes', 'boolean'],
             'is_default_purchase_unit' => ['sometimes', 'boolean'],
+            'allows_decimal_quantity' => ['sometimes', 'boolean'],
             'barcode' => $this->editedUnit()
                 ? ['prohibited']
                 : ['nullable', 'string', 'max:100', 'regex:/^\S+$/', new AvailableBarcode($product instanceof Product ? (int) $product->getKey() : null)],
@@ -78,7 +79,7 @@ class SaveProductUnitRequest extends FormRequest
         ];
     }
 
-    /** @return array{name: string, abbreviation: string, conversion_quantity?: float, price: float, price_wholesale: float, is_default_sale_unit: bool, is_default_purchase_unit: bool, barcode?: string|null} */
+    /** @return array{name: string, abbreviation: string, conversion_quantity?: float, price: float, price_wholesale: float, is_default_sale_unit: bool, is_default_purchase_unit: bool, allows_decimal_quantity: bool, barcode?: string|null} */
     public function unitData(): array
     {
         $validated = $this->validated();
@@ -89,6 +90,7 @@ class SaveProductUnitRequest extends FormRequest
             'price_wholesale' => (float) $validated['price_wholesale'],
             'is_default_sale_unit' => $this->boolean('is_default_sale_unit'),
             'is_default_purchase_unit' => $this->boolean('is_default_purchase_unit'),
+            'allows_decimal_quantity' => $this->boolean('allows_decimal_quantity'),
         ];
         if (isset($validated['conversion_quantity'])) {
             $data['conversion_quantity'] = (float) $validated['conversion_quantity'];

@@ -18,12 +18,12 @@ class CreateNewUser implements CreatesNewUsers
      *
      * @param  array<string, string>  $input
      */
-    public function create(array $input): User
+    public function create(array $input, bool $requirePhone = true): User
     {
         $validated = Validator::make($input, [
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'string', 'email', 'max:255', Rule::unique('users', 'email')->whereNull('deleted_at')],
-            'phone' => ['required', 'string', 'regex:/^[0-9]{8,20}$/'],
+            'phone' => [$requirePhone ? 'required' : 'nullable', 'string', 'regex:/^[0-9]{8,20}$/'],
             'password' => $this->passwordRules(),
         ], [
             'phone.regex' => 'Nomor telepon tidak valid.',
@@ -35,7 +35,7 @@ class CreateNewUser implements CreatesNewUsers
                 'name' => trim($validated['name']),
                 'username' => $this->usernameFromEmail($validated['email']),
                 'email' => Str::lower($validated['email']),
-                'phone' => $validated['phone'],
+                'phone' => $validated['phone'] ?? null,
                 'role' => User::ROLE_ADMIN,
                 'assigned_to_all_locations' => true,
                 'is_active' => true,

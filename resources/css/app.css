@@ -4,6 +4,7 @@
 @import 'vue-sonner/style.css';
 @import '@vuepic/vue-datepicker/dist/main.css';
 @import './date-picker.css';
+@import './fonts.css';
 
 @source '../../vendor/laravel/framework/src/Illuminate/Pagination/resources/views/*.blade.php';
 @source '../../storage/framework/views/*.php';

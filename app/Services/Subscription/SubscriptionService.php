@@ -246,6 +246,24 @@ class SubscriptionService
         ]);
     }
 
+    /** Open-ended active plan for self-hosted stores provisioned from the console. */
+    public function activateManually(Business $business, int $seats): Subscription
+    {
+        $subscription = $this->current($business) ?? $this->startTrial($business);
+
+        $subscription->forceFill([
+            'status' => Subscription::STATUS_ACTIVE,
+            'seat_quantity' => max(1, $seats),
+            'trial_ends_at' => null,
+            'current_period_starts_at' => now(),
+            'current_period_ends_at' => null,
+            'grace_ends_at' => null,
+            'provider' => 'manual',
+        ])->save();
+
+        return $subscription;
+    }
+
     public function permitsPosOperations(Business $business): bool
     {
         return $this->current($business)?->permitsPosOperations() ?? false;

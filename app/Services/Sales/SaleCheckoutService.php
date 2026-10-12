@@ -30,7 +30,7 @@ class SaleCheckoutService
     ) {}
 
     /**
-     * @param  array<int, array{product_id: int, product_unit_id?: int|null, barcode?: string|null, expected_unit_price?: float|int|null, is_price_override?: bool, override_unit_price?: float|int|null, quantity: int, discount?: float|int|null, discount_percentage?: float|int|null, discount_reason?: string|null, price_type?: string}>  $items
+     * @param  array<int, array{product_id: int, product_unit_id?: int|null, barcode?: string|null, expected_unit_price?: float|int|null, is_price_override?: bool, override_unit_price?: float|int|null, quantity: int|float, discount?: float|int|null, discount_percentage?: float|int|null, discount_reason?: string|null, price_type?: string}>  $items
      * @param  list<array{method: string, reference: string|null, fields: array<string, string>, amount_received: float}>  $payments  as submitted by the device
      */
     public function checkout(User $user, CashierShift $shift, string $idempotencyKey, array $items, float $discount, ?float $discountPercentage, ?string $discountReason, array $payments, Carbon $completedAt, ?string $invoiceNumber = null, ?string $localDate = null, ?string $localTime = null): Sale
@@ -91,6 +91,11 @@ class SaleCheckoutService
                     if (! $product instanceof Product || ! $unit instanceof ProductUnit || ! $unit->is_active) {
                         throw ValidationException::withMessages(['items' => 'Satuan produk tidak tersedia.']);
                     }
+                    if (! is_int(SaleItem::normalizeQuantity($item['quantity'])) && ! $unit->allows_decimal_quantity) {
+                        throw ValidationException::withMessages([
+                            "items.$index.quantity" => "Jumlah {$product->name} ({$unit->abbreviation}) harus bilangan bulat.",
+                        ]);
+                    }
                     $activePrice = $unit->retailPriceForLocation((int) $shift->location_id);
                     if ($activePrice === null) {
                         throw ValidationException::withMessages(['items' => 'Harga jual satuan tidak tersedia.']);
@@ -115,7 +120,7 @@ class SaleCheckoutService
                     $barcode = isset($item['barcode']) ? trim((string) $item['barcode']) : '';
                     $discountReason = isset($item['discount_reason']) ? trim((string) $item['discount_reason']) : '';
                     $discountPercentage = isset($item['discount_percentage']) ? (float) $item['discount_percentage'] : null;
-                    $subtotal = $chargedPrice * $item['quantity'];
+                    $subtotal = SaleItem::grossFor($chargedPrice, $item['quantity']);
                     $discountAmount = $discountPercentage === null
                         ? (float) $item['discount']
                         : round($subtotal * $discountPercentage / 100);

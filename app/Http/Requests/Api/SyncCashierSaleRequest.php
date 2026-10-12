@@ -4,6 +4,7 @@ namespace App\Http\Requests\Api;
 
 use App\Models\CashierShift;
 use App\Models\PosMachine;
+use App\Models\ProductUnit;
 use App\Models\SaleItem;
 use App\Models\User;
 use Illuminate\Foundation\Http\FormRequest;
@@ -96,7 +97,7 @@ class SyncCashierSaleRequest extends FormRequest
             'items.*.real_price' => ['required_if:items.*.is_price_override,true', 'nullable', 'numeric', 'min:0'],
             'items.*.is_price_override' => ['nullable', 'boolean'],
             'items.*.price_type' => ['nullable', Rule::in(SaleItem::PRICE_TYPES)],
-            'items.*.quantity' => ['required', 'integer', 'min:1', 'max:999'],
+            'items.*.quantity' => ['required', 'numeric', 'gt:0', 'max:999', 'decimal:0,'.ProductUnit::SALE_QUANTITY_DECIMALS],
             'items.*.unit_conversion' => ['required_with:snapshot_version', 'nullable', 'numeric', 'gt:0'],
             'items.*.quantity_in_base_unit' => ['required_with:snapshot_version', 'nullable', 'numeric', 'gt:0'],
             'items.*.gross_subtotal' => ['required_with:snapshot_version', 'numeric', 'min:0'],
@@ -185,7 +186,7 @@ class SyncCashierSaleRequest extends FormRequest
      * Cart lines in the shape SaleCheckoutService expects, for receipts queued
      * by app versions predating the immutable offline snapshot contract.
      *
-     * @return array<int, array{product_id: int, product_unit_id: int, barcode: string|null, expected_unit_price: float|null, quantity: int, discount: float|int, discount_percentage: float|null, discount_reason: string|null, price_type?: string}>
+     * @return array<int, array{product_id: int, product_unit_id: int, barcode: string|null, expected_unit_price: float|null, quantity: int|float, discount: float|int, discount_percentage: float|null, discount_reason: string|null, price_type?: string}>
      */
     public function checkoutItems(): array
     {
@@ -221,7 +222,7 @@ class SyncCashierSaleRequest extends FormRequest
      *   receipt_text: string|null,
      *   local_date: string|null,
      *   local_time: string|null,
-     *   items: list<array{product_id: int, product_unit_id: int, product_name: string|null, sku: string|null, unit: string|null, barcode: string|null, unit_price: float|null, quantity: int, unit_conversion: float|null, quantity_in_base_unit: float|null, gross_subtotal: float|null, discount_mode: string, discount_value: float, discount_amount: float|null, discount_reason: string|null, receipt_discount_amount: float|null, total_discount_amount: float|null, net_subtotal: float|null, price_type?: string}>,
+     *   items: list<array{product_id: int, product_unit_id: int, product_name: string|null, sku: string|null, unit: string|null, barcode: string|null, unit_price: float|null, quantity: int|float, unit_conversion: float|null, quantity_in_base_unit: float|null, gross_subtotal: float|null, discount_mode: string, discount_value: float, discount_amount: float|null, discount_reason: string|null, receipt_discount_amount: float|null, total_discount_amount: float|null, net_subtotal: float|null, price_type?: string}>,
      *   discount: array{mode: string, value: float, reason: string|null},
      *   payments: list<array{method: string, name: string|null, affects_cash_drawer: bool|null, reference: string|null, fields: array<string, string>, field_snapshot: array<int, mixed>|null, amount: float|null, amount_received: float, change: float|null}>,
      *   snapshot: array{version?: int, gross_subtotal?: float, subtotal: float, item_discount: float, receipt_discount: float, total: float}|null
@@ -243,7 +244,7 @@ class SyncCashierSaleRequest extends FormRequest
                 // Only when sent, so receipts queued before overrides keep their sync fingerprint.
                 ...(array_key_exists('real_price', $item) ? ['real_price' => (float) $item['real_price']] : []),
                 ...(array_key_exists('is_price_override', $item) ? ['is_price_override' => (bool) $item['is_price_override']] : []),
-                'quantity' => (int) $item['quantity'],
+                'quantity' => SaleItem::normalizeQuantity($item['quantity']),
                 'unit_conversion' => isset($item['unit_conversion']) ? (float) $item['unit_conversion'] : null,
                 'quantity_in_base_unit' => isset($item['quantity_in_base_unit']) ? (float) $item['quantity_in_base_unit'] : null,
                 'gross_subtotal' => isset($item['gross_subtotal']) ? (float) $item['gross_subtotal'] : null,

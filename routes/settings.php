@@ -16,15 +16,15 @@ Route::middleware(['auth', 'tenant'])->group(function () {
     Route::redirect('settings/profile', '/settings');
     Route::redirect('settings/appearance', '/settings')->name('appearance.edit');
 
-    Route::get('settings/subscription', [SubscriptionController::class, 'edit'])
-        ->middleware('can:'.Access::MANAGE_STORE)
-        ->name('subscription.edit');
-    Route::get('settings/subscription/quote', [SubscriptionController::class, 'quote'])
-        ->middleware('can:'.Access::MANAGE_STORE)
-        ->name('subscription.quote');
-    Route::post('settings/subscription', [SubscriptionController::class, 'checkout'])
-        ->middleware('can:'.Access::MANAGE_STORE)
-        ->name('subscription.checkout');
+    // Route::get('settings/subscription', [SubscriptionController::class, 'edit'])
+    //     ->middleware('can:'.Access::MANAGE_STORE)
+    //     ->name('subscription.edit');
+    // Route::get('settings/subscription/quote', [SubscriptionController::class, 'quote'])
+    //     ->middleware('can:'.Access::MANAGE_STORE)
+    //     ->name('subscription.quote');
+    // Route::post('settings/subscription', [SubscriptionController::class, 'checkout'])
+    //     ->middleware('can:'.Access::MANAGE_STORE)
+    //     ->name('subscription.checkout');
     Route::get('settings/subscription/purchase/{transactionNumber}', [SubscriptionController::class, 'purchase'])
         ->middleware('can:'.Access::MANAGE_STORE)
         ->name('subscription.purchase');

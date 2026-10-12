@@ -384,6 +384,43 @@ class ProductManagementTest extends TestCase
         $this->assertSame(6000.0, (float) $base->fresh()->activeRetailPrice()?->amount);
     }
 
+    public function test_product_can_be_created_with_a_base_unit_sold_by_weight(): void
+    {
+        $user = User::factory()->manager()->create();
+
+        $this->actingAs($user)->post(route('products.store'), [
+            ...$this->payload(),
+            'sku' => 'BRS-001', 'unit_name' => 'Kilogram', 'unit_abbreviation' => 'kg', 'barcode' => null, 'allows_decimal_quantity' => true,
+        ])->assertSessionHasNoErrors();
+        $this->actingAs($user)->post(route('products.store'), $this->payload())->assertSessionHasNoErrors();
+
+        $rice = Product::query()->where('sku', 'BRS-001')->firstOrFail()->units()->sole();
+        $this->assertTrue($rice->allows_decimal_quantity);
+        $this->assertTrue($rice->is_base_unit);
+        $this->assertFalse(Product::query()->where('sku', 'KOPI-001')->firstOrFail()->units()->sole()->allows_decimal_quantity);
+    }
+
+    public function test_unit_can_be_marked_as_sold_by_weight(): void
+    {
+        $user = User::factory()->manager()->create();
+        $product = $this->createKopi($user);
+        $base = $product->units()->where('is_base_unit', true)->firstOrFail();
+        $unit = ['name' => 'Pcs', 'abbreviation' => 'pcs', 'price' => 5000, 'price_wholesale' => 5000];
+
+        $this->assertFalse($base->allows_decimal_quantity);
+
+        $this->actingAs($user)->put(route('products.units.update', [$product, $base]), [...$unit, 'allows_decimal_quantity' => true])
+            ->assertSessionHasNoErrors();
+        $this->assertTrue($base->fresh()->allows_decimal_quantity);
+
+        $this->actingAs($user)->get(route('products.edit', $product))
+            ->assertInertia(fn (Assert $page) => $page->where('units.0.allows_decimal_quantity', true));
+
+        $this->actingAs($user)->put(route('products.units.update', [$product, $base]), [...$unit, 'allows_decimal_quantity' => false])
+            ->assertSessionHasNoErrors();
+        $this->assertFalse($base->fresh()->allows_decimal_quantity);
+    }
+
     public function test_renaming_the_base_unit_updates_the_product_base_unit_label(): void
     {
         $user = User::factory()->manager()->create();

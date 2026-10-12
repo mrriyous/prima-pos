@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\NumberFormat;
 use App\Traits\AppActivityLog;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Collection;
@@ -40,6 +41,8 @@ use Illuminate\Support\Carbon;
  * @property Collection<int, SaleReturnItem> $returnItems
  * @property-read float $returned_quantity
  * @property-read float $returnable_quantity
+ * @property-read string $quantity_label
+ * @property-read string $returnable_quantity_label
  * @property-read float $line_total
  */
 #[Fillable(['sale_id', 'product_id', 'product_unit_id', 'product_price_id', 'price_type', 'product_name', 'product_sku', 'barcode', 'unit_name', 'unit_conversion', 'unit_price', 'real_price', 'is_price_override', 'quantity', 'quantity_in_base_unit', 'subtotal', 'gross_subtotal', 'discount_percentage', 'discount_amount', 'manual_discount_amount', 'discount_reason', 'receipt_discount_amount', 'total_discount_amount', 'net_subtotal', 'unit_cost', 'cost_total', 'gross_profit', 'stock_processed', 'stock_processed_at'])]
@@ -52,6 +55,31 @@ class SaleItem extends Model
     public const PRICE_WHOLESALE = 'wholesale';
 
     public const PRICE_TYPES = [self::PRICE_RETAIL, self::PRICE_WHOLESALE];
+
+    /** Whole quantities stay integers, so receipts queued before decimal sales keep their sync fingerprint. */
+    public static function normalizeQuantity(float|int|string $quantity): int|float
+    {
+        $rounded = round((float) $quantity, ProductUnit::SALE_QUANTITY_DECIMALS);
+
+        return floor($rounded) === $rounded ? (int) $rounded : $rounded;
+    }
+
+    /**
+     * A weighed line is rounded half up to whole rupiah; whole quantities keep the exact price times quantity.
+     * The weighed path uses integer cents and thousandths so the cashier app reproduces it bit for bit.
+     */
+    public static function grossFor(float $unitPrice, float|int|string $quantity): float
+    {
+        $quantity = self::normalizeQuantity($quantity);
+        if (is_int($quantity)) {
+            return round($unitPrice * $quantity, 2);
+        }
+
+        $cents = (int) round($unitPrice * 100);
+        $thousandths = (int) round($quantity * 1000);
+
+        return (float) intdiv($cents * $thousandths + 50_000, 100_000);
+    }
 
     /** @return array{unit_cost: float, cost_total: float, gross_profit: float} */
     public static function costSnapshot(float $baseQuantity, float $baseUnitCost, float $netSubtotal): array
@@ -98,6 +126,16 @@ class SaleItem extends Model
     public function getReturnableQuantityAttribute(): float
     {
         return round((float) $this->quantity - $this->returned_quantity, 4);
+    }
+
+    public function getQuantityLabelAttribute(): string
+    {
+        return NumberFormat::quantity($this->quantity);
+    }
+
+    public function getReturnableQuantityLabelAttribute(): string
+    {
+        return NumberFormat::quantity($this->returnable_quantity);
     }
 
     /** Line total after the item discount, before the share of the receipt discount. */

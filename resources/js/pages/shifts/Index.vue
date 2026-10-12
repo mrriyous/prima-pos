@@ -23,6 +23,8 @@ type ShiftRow = {
     closed_time_formatted: string | null;
     sale_count: number;
     expected_balance_formatted: string;
+    difference_formatted: string | null;
+    difference_status: 'short' | 'over' | 'even' | 'uncounted' | null;
     report_url: string;
 };
 type LinkItem = { url: string | null; label: string; active: boolean };
@@ -160,7 +162,7 @@ defineOptions({
                 </div>
             </form>
             <div class="overflow-x-auto">
-                <table class="w-full min-w-240 text-sm">
+                <table class="w-full min-w-264 text-sm">
                     <thead class="bg-muted/50 text-muted-foreground">
                         <tr>
                             <th class="px-5 py-3 text-left">Kasir</th>
@@ -171,6 +173,7 @@ defineOptions({
                             <th class="px-5 py-3 text-left">Status</th>
                             <th class="px-5 py-3 text-right">Transaksi</th>
                             <th class="px-5 py-3 text-right">Kas sistem</th>
+                            <th class="px-5 py-3 text-right">Selisih</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -243,9 +246,23 @@ defineOptions({
                             >
                                 {{ shift.expected_balance_formatted }}
                             </td>
+                            <td
+                                class="px-5 py-4 text-right font-semibold whitespace-nowrap"
+                                :class="{
+                                    'text-destructive':
+                                        shift.difference_status === 'short',
+                                    'text-amber-700':
+                                        shift.difference_status === 'over',
+                                    'text-muted-foreground':
+                                        shift.difference_status === null ||
+                                        shift.difference_status === 'uncounted',
+                                }"
+                            >
+                                {{ shift.difference_formatted ?? '—' }}
+                            </td>
                         </tr>
                         <tr v-if="!shifts.data.length">
-                            <td colspan="8" class="px-5 py-16 text-center">
+                            <td colspan="9" class="px-5 py-16 text-center">
                                 <WalletCards
                                     class="text-muted-foreground mx-auto size-8"
                                 />

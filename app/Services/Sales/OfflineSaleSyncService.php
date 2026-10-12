@@ -131,7 +131,7 @@ class OfflineSaleSyncService
                     $expected = $shift->expected_balance;
                     $shift->update([
                         'expected_closing_balance' => $expected,
-                        'difference' => (float) $shift->closing_counted_balance - $expected,
+                        ...($shift->isCashUncounted() ? [] : ['difference' => (float) $shift->closing_counted_balance - $expected]),
                     ]);
                 }
 
@@ -186,8 +186,8 @@ class OfflineSaleSyncService
                 ? $this->money($gross * min(100, (float) $item['discount_value']) / 100)
                 : $this->money(min($gross, (float) $item['discount_value']));
 
-            $this->assertAmount("items.$index.gross_subtotal", $gross, $unitPrice * (int) $item['quantity']);
-            $this->assertQuantity("items.$index.quantity_in_base_unit", (float) $item['quantity_in_base_unit'], (int) $item['quantity'] * (float) $item['unit_conversion']);
+            $this->assertAmount("items.$index.gross_subtotal", $gross, SaleItem::grossFor($unitPrice, $item['quantity']));
+            $this->assertQuantity("items.$index.quantity_in_base_unit", (float) $item['quantity_in_base_unit'], (float) $item['quantity'] * (float) $item['unit_conversion']);
             $this->assertAmount("items.$index.discount_amount", $itemDiscount, $expectedItemDiscount);
             $this->assertAmount("items.$index.total_discount_amount", $totalDiscount, $itemDiscount + $receiptDiscount);
             $this->assertAmount("items.$index.net_subtotal", (float) $item['net_subtotal'], $gross - $totalDiscount);

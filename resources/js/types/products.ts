@@ -17,6 +17,7 @@ export type ProductUnitRow = {
     option_label: string;
     conversion_quantity: number;
     conversion_label: string;
+    allows_decimal_quantity: boolean;
     type_label: string;
     main_price_id: number | null;
     price: number;
