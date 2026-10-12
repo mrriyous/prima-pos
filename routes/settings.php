@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Settings\BackupController;
 use App\Http\Controllers\Settings\BusinessSettingsController;
+use App\Http\Controllers\Settings\DataImportController;
 use App\Http\Controllers\Settings\PaymentMethodController;
 use App\Http\Controllers\Settings\SecurityController;
 use App\Http\Controllers\Settings\SubscriptionController;
@@ -65,6 +66,18 @@ Route::middleware(['auth', 'tenant'])->group(function () {
     Route::get('settings/backup/download', [BackupController::class, 'download'])
         ->middleware(['can:'.Access::MANAGE_STORE, RequirePassword::class, 'throttle:3,1'])
         ->name('backup.download');
+    Route::get('settings/import-data', [DataImportController::class, 'index'])
+        ->middleware('can:'.Access::MANAGE_STORE)
+        ->name('data-imports.index');
+    Route::post('settings/import-data', [DataImportController::class, 'store'])
+        ->middleware(['can:'.Access::MANAGE_STORE, 'throttle:10,1'])
+        ->name('data-imports.store');
+    Route::get('settings/import-data/templates/products', [DataImportController::class, 'productTemplate'])
+        ->middleware('can:'.Access::MANAGE_STORE)
+        ->name('data-imports.templates.products');
+    Route::get('settings/import-data/templates/opening-stock', [DataImportController::class, 'openingStockTemplate'])
+        ->middleware('can:'.Access::MANAGE_STORE)
+        ->name('data-imports.templates.opening-stock');
 });
 
 Route::middleware(['auth', 'verified', 'tenant'])->group(function () {

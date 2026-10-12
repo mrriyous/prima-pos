@@ -39,7 +39,7 @@ class ProductController extends Controller
             ->search($filters['search'] ?? null)
             ->inCategory($filters['category'] ?? null)
             ->withStatus($filters['status'] ?? null)
-            ->orderBy('name')
+            ->orderBy('created_at', 'desc')
             ->paginate(50)
             ->withQueryString();
 
