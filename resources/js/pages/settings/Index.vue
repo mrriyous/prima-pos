@@ -1,18 +1,19 @@
 <script setup lang="ts">
-import { Head, Link, usePage } from '@inertiajs/vue3';
-import type { LucideIcon } from '@lucide/vue';
+import { Head, Link, usePage } from "@inertiajs/vue3";
+import type { LucideIcon } from "@lucide/vue";
 import {
     ChevronRight,
     CreditCard,
     DatabaseBackup,
+    FileUp,
     Lock,
     ReceiptText,
     Store,
     Wallet,
-} from '@lucide/vue';
-import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
+} from "@lucide/vue";
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
 
-type TabId = 'general-settings' | 'account';
+type TabId = "general-settings" | "account";
 
 type SettingCard = {
     title: string;
@@ -24,46 +25,42 @@ type SettingCard = {
 
 const page = usePage();
 const canManageStore = computed(() =>
-    (page.props.auth?.permissions ?? []).includes('store.manage'),
+    (page.props.auth?.permissions ?? []).includes("store.manage"),
 );
-const storeName = computed(
-    () => page.props.saas?.business?.name || page.props.business.name,
-);
+const storeName = computed(() => page.props.saas?.business?.name || page.props.business.name);
 
 defineOptions({
     layout: {
-        breadcrumbs: [{ title: 'Pengaturan', href: '/settings' }],
+        breadcrumbs: [{ title: "Pengaturan", href: "/settings" }],
     },
 });
 
 const sections: { id: TabId; label: string; cards: SettingCard[] }[] = [
     {
-        id: 'general-settings',
-        label: 'Pengaturan Umum',
+        id: "general-settings",
+        label: "Pengaturan Umum",
         cards: [
             {
-                title: 'Pengaturan Bisnis',
+                title: "Pengaturan Bisnis",
                 description:
-                    'Kelola informasi bisnis dan atur, tambah, atau ubah lokasi toko Anda.',
-                href: '/settings/business',
+                    "Kelola informasi bisnis dan atur, tambah, atau ubah lokasi toko Anda.",
+                href: "/settings/business",
                 icon: Store,
-                permission: 'store.manage',
+                permission: "store.manage",
             },
             {
-                title: 'Struk',
-                description:
-                    'Sesuaikan pesan dan detail yang akan dicetak di struk pelanggan.',
-                href: '/settings/receipt',
+                title: "Struk",
+                description: "Sesuaikan pesan dan detail yang akan dicetak di struk pelanggan.",
+                href: "/settings/receipt",
                 icon: ReceiptText,
-                permission: 'store.manage',
+                permission: "store.manage",
             },
             {
-                title: 'Pembayaran',
-                description:
-                    'Kelola metode pembayaran seperti tunai, QRIS, dan transfer bank.',
-                href: '/settings/payment-methods',
+                title: "Pembayaran",
+                description: "Kelola metode pembayaran seperti tunai, QRIS, dan transfer bank.",
+                href: "/settings/payment-methods",
                 icon: Wallet,
-                permission: 'store.manage',
+                permission: "store.manage",
             },
             // {
             //     title: 'Langganan',
@@ -74,23 +71,30 @@ const sections: { id: TabId; label: string; cards: SettingCard[] }[] = [
             //     permission: 'store.manage',
             // },
             {
-                title: 'Backup',
+                title: "Import Data",
                 description:
-                    'Unduh salinan lengkap database dalam format SQL.',
-                href: '/settings/backup',
+                    "Import produk baru dan stok awal dari file Excel, lalu pantau hasilnya.",
+                href: "/settings/import-data",
+                icon: FileUp,
+                permission: "store.manage",
+            },
+            {
+                title: "Backup",
+                description: "Unduh salinan lengkap database dalam format SQL.",
+                href: "/settings/backup",
                 icon: DatabaseBackup,
-                permission: 'store.manage',
+                permission: "store.manage",
             },
         ],
     },
     {
-        id: 'account',
-        label: 'Akun',
+        id: "account",
+        label: "Akun",
         cards: [
             {
-                title: 'Keamanan',
-                description: 'Perbarui kata sandi akun Anda.',
-                href: '/settings/security',
+                title: "Keamanan",
+                description: "Perbarui kata sandi akun Anda.",
+                href: "/settings/security",
                 icon: Lock,
             },
         ],
@@ -101,26 +105,21 @@ const visibleSections = computed(() =>
     sections
         .map((section) => ({
             ...section,
-            cards: section.cards.filter(
-                (card) => !card.permission || canManageStore.value,
-            ),
+            cards: section.cards.filter((card) => !card.permission || canManageStore.value),
         }))
         .filter((section) => section.cards.length > 0),
 );
 
-const activeTab = ref<TabId>('general-settings');
+const activeTab = ref<TabId>("general-settings");
 const sectionRefs = ref<Record<TabId, HTMLElement | null>>({
-    'general-settings': null,
+    "general-settings": null,
     account: null,
 });
 
 watch(
     visibleSections,
     (items) => {
-        if (
-            items.length &&
-            !items.some((section) => section.id === activeTab.value)
-        ) {
+        if (items.length && !items.some((section) => section.id === activeTab.value)) {
             activeTab.value = items[0].id;
         }
     },
@@ -130,8 +129,8 @@ watch(
 function scrollToSection(id: TabId): void {
     activeTab.value = id;
     sectionRefs.value[id]?.scrollIntoView({
-        behavior: 'smooth',
-        block: 'start',
+        behavior: "smooth",
+        block: "start",
     });
 }
 
@@ -143,19 +142,14 @@ function attachSectionObserver(): void {
         (entries) => {
             for (const entry of entries) {
                 if (!entry.isIntersecting) continue;
-                const id = entry.target.getAttribute(
-                    'data-section-id',
-                ) as TabId | null;
-                if (
-                    id &&
-                    visibleSections.value.some((section) => section.id === id)
-                ) {
+                const id = entry.target.getAttribute("data-section-id") as TabId | null;
+                if (id && visibleSections.value.some((section) => section.id === id)) {
                     activeTab.value = id;
                 }
                 break;
             }
         },
-        { rootMargin: '-120px 0px -60% 0px', threshold: 0 },
+        { rootMargin: "-120px 0px -60% 0px", threshold: 0 },
     );
     nextTick(() => {
         for (const section of visibleSections.value) {
@@ -166,7 +160,7 @@ function attachSectionObserver(): void {
 }
 
 onMounted(attachSectionObserver);
-watch(visibleSections, () => attachSectionObserver(), { flush: 'post' });
+watch(visibleSections, () => attachSectionObserver(), { flush: "post" });
 onUnmounted(() => observer?.disconnect());
 </script>
 
@@ -176,9 +170,7 @@ onUnmounted(() => observer?.disconnect());
     <div class="app-page mx-auto w-full max-w-7xl">
         <div>
             <h1 class="text-2xl font-bold tracking-tight">Pengaturan</h1>
-            <p class="text-muted-foreground mt-1 text-sm">
-                Kelola pengaturan {{ storeName }}.
-            </p>
+            <p class="text-muted-foreground mt-1 text-sm">Kelola pengaturan {{ storeName }}.</p>
         </div>
 
         <nav
@@ -212,8 +204,7 @@ onUnmounted(() => observer?.disconnect());
                 :key="section.id"
                 :ref="
                     (element) => {
-                        sectionRefs[section.id] =
-                            (element as HTMLElement) ?? null;
+                        sectionRefs[section.id] = (element as HTMLElement) ?? null;
                     }
                 "
                 :data-section-id="section.id"
@@ -230,10 +221,7 @@ onUnmounted(() => observer?.disconnect());
                         <div
                             class="settings-card-icon bg-muted flex size-11 items-center justify-center rounded-xl"
                         >
-                            <component
-                                :is="card.icon"
-                                class="text-muted-foreground size-5"
-                            />
+                            <component :is="card.icon" class="text-muted-foreground size-5" />
                         </div>
                         <h3 class="mt-4 text-base font-semibold">
                             {{ card.title }}

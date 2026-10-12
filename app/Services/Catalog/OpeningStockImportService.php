@@ -82,7 +82,7 @@ class OpeningStockImportService
     {
         return DB::transaction(function () use ($admin, $rows, $source): array {
             $location = app(TenantContext::class)->location();
-            $skuPrefix = (string) $location?->code;
+            $skuPrefix = rtrim((string) $location?->code, '-').'-';
             $lastSku = $this->lastSkuNumber($skuPrefix);
             $results = [];
             $stockLines = [];
