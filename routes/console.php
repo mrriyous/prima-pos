@@ -30,7 +30,7 @@ Schedule::command('sales:process-stock')
     ->name('process-sale-stock')
     ->withoutOverlapping();
 
-Schedule::command('payments:process-mayar-webhook')
-    ->everyMinute()
-    ->name('process-mayar-webhooks')
-    ->withoutOverlapping();
+// Schedule::command('payments:process-mayar-webhook')
+//     ->everyMinute()
+//     ->name('process-mayar-webhooks')
+//     ->withoutOverlapping();
