@@ -12,10 +12,13 @@ class SaleItemResource extends JsonResource
     /** @return array<string, mixed> */
     public function toArray(Request $request): array
     {
+        $productUnit = $this->productUnit;
+
         return [
             'id' => $this->id,
             'name' => $this->product_name,
             'unit' => $this->unit_name,
+            'is_default_sale_unit' => $productUnit !== null && $productUnit->is_default_sale_unit,
             'quantity' => (float) $this->quantity,
             'returned_quantity' => $this->returned_quantity,
             'returnable_quantity' => $this->returnable_quantity,

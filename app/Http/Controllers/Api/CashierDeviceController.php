@@ -251,7 +251,7 @@ class CashierDeviceController extends Controller
     public function sales(CashierSaleHistoryRequest $request): JsonResponse
     {
         $sales = Sale::query()
-            ->with(['cashier', 'location', 'shift', 'payments', 'items.returnItems', 'returns'])
+            ->with(['cashier', 'location', 'shift', 'payments', 'items.productUnit', 'items.returnItems', 'returns'])
             ->onMachine($this->machine($request)->id)
             ->invoiceContains($request->validated('invoice_number'))
             ->localDateBetween('completed_at', $request->validated('date_from'), $request->validated('date_to'))
@@ -281,8 +281,8 @@ class CashierDeviceController extends Controller
             (string) $request->validated('idempotency_key'),
             SaleReturn::APPROVAL_SUPERVISOR_MODE,
         );
-        $saleReturn->loadMissing(['sale', 'items', 'payments']);
-        $sale->refresh()->load(['cashier', 'location', 'shift', 'items.returnItems', 'returns']);
+        $saleReturn->loadMissing(['sale', 'items.saleItem.productUnit', 'payments']);
+        $sale->refresh()->load(['cashier', 'location', 'shift', 'items.productUnit', 'items.returnItems', 'returns']);
 
         return response()->json([
             'message' => 'Pengembalian berhasil diproses.',

@@ -27,19 +27,24 @@ class RefundResource extends JsonResource
             'local_date' => $this->local_date?->format('Y-m-d'),
             'local_time' => $this->local_time,
             'notes' => $this->notes,
-            'items' => $this->items->map(fn ($item): array => [
-                'id' => $item->id,
-                'product_name' => $item->product_name,
-                'unit' => $item->unit_name,
-                'quantity' => (float) $item->quantity,
-                'unit_refund_amount' => (float) $item->unit_refund_amount,
-                'refund_amount' => (float) $item->refund_amount,
-                'disposition' => $item->disposition,
-                'disposition_label' => $item->disposition_label,
-                'reason' => $item->reason,
-                'reason_label' => $item->reason_label,
-                'notes' => $item->notes,
-            ])->values(),
+            'items' => $this->items->map(function ($item): array {
+                $productUnit = $item->saleItem?->productUnit;
+
+                return [
+                    'id' => $item->id,
+                    'product_name' => $item->product_name,
+                    'unit' => $item->unit_name,
+                    'is_default_sale_unit' => $productUnit !== null && $productUnit->is_default_sale_unit,
+                    'quantity' => (float) $item->quantity,
+                    'unit_refund_amount' => (float) $item->unit_refund_amount,
+                    'refund_amount' => (float) $item->refund_amount,
+                    'disposition' => $item->disposition,
+                    'disposition_label' => $item->disposition_label,
+                    'reason' => $item->reason,
+                    'reason_label' => $item->reason_label,
+                    'notes' => $item->notes,
+                ];
+            })->values(),
         ];
     }
 }
