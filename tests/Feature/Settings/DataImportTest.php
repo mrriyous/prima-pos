@@ -193,6 +193,191 @@ class DataImportTest extends TestCase
         $this->assertSame(10000.0, (float) $packBalance->average_cost);
     }
 
+    public function test_opening_stock_import_groups_units_by_sku_and_preserves_each_units_values(): void
+    {
+        Storage::fake('local');
+        Queue::fake();
+        $admin = User::factory()->admin()->create();
+        $path = $this->workbook([
+            'Stok Awal' => [
+                ['SKU', 'NAMA', 'BARCODE', 'SATUAN', 'QTY', 'ISI/SATUAN', 'MODAL/SATUAN', 'JUAL ECER/SATUAN', 'JUAL GROSIR/SATUAN'],
+                ['MULTI001', 'Kopi Multi Unit', '899200000012', 'DUS', 5, 12, 120000, 165000, 150000],
+                ['MULTI001', 'Kopi Multi Unit', '899200000001', 'PCS', 20, 1, 11000, 15000, 14000],
+            ],
+        ]);
+
+        $this->actingAs($admin)->post(route('data-imports.store'), [
+            'type' => DataImport::TYPE_OPENING_STOCK,
+            'location_id' => $admin->location_id,
+            'file' => $this->upload($path, 'stok-multi-unit.xlsx'),
+        ])->assertSessionHasNoErrors();
+        $import = DataImport::query()->sole();
+
+        $this->runJob($import);
+
+        $this->assertSame(DataImport::STATUS_COMPLETED, $import->fresh()->status);
+        $this->assertSame(2, $import->fresh()->success_count);
+        $product = Product::query()->where('sku', 'MULTI001')->with('units.barcodes')->sole();
+        $this->assertSame(11000.0, (float) $product->cost_price);
+        $this->assertCount(2, $product->units);
+        $piece = $product->units->firstWhere('abbreviation', 'PC');
+        $box = $product->units->firstWhere('abbreviation', 'DUS');
+        $this->assertTrue($piece->is_base_unit);
+        $this->assertFalse($piece->is_default_purchase_unit);
+        $this->assertSame('899200000001', $piece->barcodes->sole()->barcode);
+        $this->assertSame(15000.0, (float) $piece->mainRetailPrice()->amount);
+        $this->assertSame(14000.0, (float) $piece->mainRetailPrice()->amount_wholesale);
+        $this->assertSame(12.0, (float) $box->conversion_quantity);
+        $this->assertTrue($box->is_default_purchase_unit);
+        $this->assertSame('899200000012', $box->barcodes->sole()->barcode);
+        $this->assertSame(165000.0, (float) $box->mainRetailPrice()->amount);
+        $this->assertSame(150000.0, (float) $box->mainRetailPrice()->amount_wholesale);
+        $receivingItems = StockReceiving::query()->sole()->items()->with('unit')->get()->keyBy(fn ($item) => $item->unit->abbreviation);
+        $this->assertCount(2, $receivingItems);
+        $this->assertSame(20.0, (float) $receivingItems['PC']->quantity);
+        $this->assertSame(11000.0, (float) $receivingItems['PC']->unit_cost);
+        $this->assertSame(5.0, (float) $receivingItems['DUS']->quantity);
+        $this->assertSame(120000.0, (float) $receivingItems['DUS']->unit_cost);
+
+        $inventoryLocation = InventoryLocation::withoutGlobalScopes()
+            ->where('location_id', $admin->location_id)
+            ->firstOrFail();
+        $balance = InventoryBalance::withoutGlobalScopes()
+            ->where('product_id', $product->id)
+            ->where('inventory_location_id', $inventoryLocation->id)
+            ->sole();
+        $this->assertSame(80.0, (float) $balance->quantity);
+    }
+
+    public function test_opening_stock_import_allows_zero_quantity_to_configure_a_unit_without_receiving_stock(): void
+    {
+        Storage::fake('local');
+        Queue::fake();
+        $admin = User::factory()->admin()->create();
+        $path = $this->workbook([
+            'Stok Awal' => [
+                ['SKU', 'NAMA', 'BARCODE', 'SATUAN', 'QTY', 'ISI/SATUAN', 'MODAL/SATUAN', 'JUAL ECER/SATUAN', 'JUAL GROSIR/SATUAN'],
+                ['PRICE001', 'Produk Harga Per Unit', '899300000001', 'PCS', 0, 1, 11000, 15000, 14000],
+                ['PRICE001', 'Produk Harga Per Unit', '899300000012', 'DUS', 5, 12, 120000, 165000, 150000],
+            ],
+        ]);
+
+        $this->actingAs($admin)->post(route('data-imports.store'), [
+            'type' => DataImport::TYPE_OPENING_STOCK,
+            'location_id' => $admin->location_id,
+            'file' => $this->upload($path, 'stok-unit-tanpa-qty.xlsx'),
+        ])->assertSessionHasNoErrors();
+        $import = DataImport::query()->sole();
+
+        $this->runJob($import);
+
+        $this->assertSame(DataImport::STATUS_COMPLETED, $import->fresh()->status);
+        $this->assertSame(2, $import->fresh()->success_count);
+        $product = Product::query()->where('sku', 'PRICE001')->with('units.barcodes')->sole();
+        $piece = $product->units->firstWhere('abbreviation', 'PC');
+        $box = $product->units->firstWhere('abbreviation', 'DUS');
+        $this->assertSame(15000.0, (float) $piece->mainRetailPrice()->amount);
+        $this->assertSame(14000.0, (float) $piece->mainRetailPrice()->amount_wholesale);
+        $this->assertSame(165000.0, (float) $box->mainRetailPrice()->amount);
+        $this->assertSame(150000.0, (float) $box->mainRetailPrice()->amount_wholesale);
+
+        $receivingItems = StockReceiving::query()->sole()->items()->with('unit')->get();
+        $this->assertCount(1, $receivingItems);
+        $this->assertSame('DUS', $receivingItems->sole()->unit->abbreviation);
+        $this->assertSame(5.0, (float) $receivingItems->sole()->quantity);
+
+        $inventoryLocation = InventoryLocation::withoutGlobalScopes()
+            ->where('location_id', $admin->location_id)
+            ->firstOrFail();
+        $balance = InventoryBalance::withoutGlobalScopes()
+            ->where('product_id', $product->id)
+            ->where('inventory_location_id', $inventoryLocation->id)
+            ->sole();
+        $this->assertSame(60.0, (float) $balance->quantity);
+    }
+
+    public function test_opening_stock_import_requires_at_least_one_positive_quantity(): void
+    {
+        Storage::fake('local');
+        Queue::fake();
+        $admin = User::factory()->admin()->create();
+        $path = $this->workbook([
+            'Stok Awal' => [
+                ['SKU', 'NAMA', 'BARCODE', 'SATUAN', 'QTY', 'ISI/SATUAN', 'MODAL/SATUAN', 'JUAL ECER/SATUAN', 'JUAL GROSIR/SATUAN'],
+                ['NOSTOCK001', 'Produk Tanpa Stok', '', 'PCS', 0, 1, 1000, 2000, 1800],
+            ],
+        ]);
+
+        $this->actingAs($admin)->post(route('data-imports.store'), [
+            'type' => DataImport::TYPE_OPENING_STOCK,
+            'location_id' => $admin->location_id,
+            'file' => $this->upload($path, 'stok-semua-nol.xlsx'),
+        ])->assertSessionHasNoErrors();
+        $this->runJob(DataImport::query()->sole());
+
+        $import = DataImport::query()->sole();
+        $this->assertSame(DataImport::STATUS_FAILED, $import->status);
+        $this->assertContains(
+            'Sheet Stok Awal harus memiliki minimal satu baris dengan QTY lebih dari nol.',
+            $import->errors,
+        );
+        $this->assertFalse(Product::query()->where('sku', 'NOSTOCK001')->exists());
+    }
+
+    public function test_opening_stock_import_rejects_duplicate_units_for_one_sku_atomically(): void
+    {
+        Storage::fake('local');
+        Queue::fake();
+        $admin = User::factory()->admin()->create();
+        $path = $this->workbook([
+            'Stok Awal' => [
+                ['SKU', 'NAMA', 'BARCODE', 'SATUAN', 'QTY', 'ISI/SATUAN', 'MODAL/SATUAN', 'JUAL ECER/SATUAN', 'JUAL GROSIR/SATUAN'],
+                ['VALID001', 'Produk Valid', '', 'PCS', 2, 1, 1000, 2000, 1800],
+                ['DUPUNIT001', 'Produk Duplikat Unit', '', 'PC', 2, 1, 1000, 2000, 1800],
+                ['DUPUNIT001', 'Produk Duplikat Unit', '', 'PCS', 3, 1, 1000, 2000, 1800],
+            ],
+        ]);
+
+        $this->actingAs($admin)->post(route('data-imports.store'), [
+            'type' => DataImport::TYPE_OPENING_STOCK,
+            'location_id' => $admin->location_id,
+            'file' => $this->upload($path, 'stok-unit-ganda.xlsx'),
+        ])->assertSessionHasNoErrors();
+        $this->runJob(DataImport::query()->sole());
+
+        $import = DataImport::query()->sole();
+        $this->assertSame(DataImport::STATUS_FAILED, $import->status);
+        $this->assertContains('Baris 4: satuan PC ganda untuk SKU DUPUNIT001.', $import->errors);
+        $this->assertFalse(Product::query()->whereIn('sku', ['VALID001', 'DUPUNIT001'])->exists());
+        $this->assertFalse(StockReceiving::query()->exists());
+    }
+
+    public function test_opening_stock_import_rejects_inconsistent_names_for_one_sku(): void
+    {
+        Storage::fake('local');
+        Queue::fake();
+        $admin = User::factory()->admin()->create();
+        $path = $this->workbook([
+            'Stok Awal' => [
+                ['SKU', 'NAMA', 'BARCODE', 'SATUAN', 'QTY', 'ISI/SATUAN', 'MODAL/SATUAN', 'JUAL ECER/SATUAN', 'JUAL GROSIR/SATUAN'],
+                ['NAME001', 'Nama Pertama', '', 'PCS', 2, 1, 1000, 2000, 1800],
+                ['NAME001', 'Nama Berbeda', '', 'DUS', 3, 12, 10000, 22000, 21000],
+            ],
+        ]);
+
+        $this->actingAs($admin)->post(route('data-imports.store'), [
+            'type' => DataImport::TYPE_OPENING_STOCK,
+            'location_id' => $admin->location_id,
+            'file' => $this->upload($path, 'stok-nama-berbeda.xlsx'),
+        ])->assertSessionHasNoErrors();
+        $this->runJob(DataImport::query()->sole());
+
+        $import = DataImport::query()->sole();
+        $this->assertSame(DataImport::STATUS_FAILED, $import->status);
+        $this->assertContains('Baris 3: NAMA untuk SKU NAME001 harus sama dengan baris sebelumnya.', $import->errors);
+        $this->assertFalse(Product::query()->where('sku', 'NAME001')->exists());
+    }
+
     public function test_invalid_product_file_fails_without_partial_writes(): void
     {
         Storage::fake('local');
@@ -321,18 +506,21 @@ class DataImportTest extends TestCase
         $this->assertSame(2, ProductCategory::query()->whereIn('code', ['CTH-MIN', 'CTH-SMB'])->count());
     }
 
-    public function test_opening_stock_template_contains_three_new_product_examples(): void
+    public function test_opening_stock_template_demonstrates_multiple_units_for_one_product(): void
     {
         $path = app(DataImportTemplateService::class)->openingStockTemplate();
         $rows = app(SpreadsheetReader::class)->read($path)['Stok Awal'];
 
-        $this->assertCount(4, $rows);
+        $this->assertCount(5, $rows);
         $this->assertSame(
             ['SKU', 'NAMA', 'BARCODE', 'SATUAN', 'QTY', 'ISI/SATUAN', 'MODAL/SATUAN', 'JUAL ECER/SATUAN', 'JUAL GROSIR/SATUAN'],
             $rows[0]['values'],
         );
         $this->assertSame('STOK-001', $rows[1]['values'][0]);
-        $this->assertSame('', $rows[3]['values'][2]);
+        $this->assertSame(0, $rows[1]['values'][4]);
+        $this->assertSame('STOK-001', $rows[2]['values'][0]);
+        $this->assertSame('DUS', $rows[2]['values'][3]);
+        $this->assertSame('', $rows[4]['values'][2]);
     }
 
     private function runJob(DataImport $import): void

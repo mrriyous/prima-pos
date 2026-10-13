@@ -51,6 +51,8 @@ class OpeningStockDataImportService
         $inputRows = [];
         $skus = [];
         $barcodes = [];
+        $productNames = [];
+        $productUnits = [];
         foreach (array_slice($rows, 1) as $row) {
             $values = array_pad($row['values'], count(self::HEADERS), null);
             if (collect($values)->every(fn ($value) => trim((string) $value) === '')) {
@@ -61,23 +63,24 @@ class OpeningStockDataImportService
             $sku = Str::upper(trim((string) $sku));
             $barcode = trim((string) $barcode);
             $unit = Str::upper(trim((string) $unit));
+            $name = trim((string) $name);
             $prefix = "Baris {$row['row']}";
 
             if ($sku === '') {
                 $errors[] = "{$prefix}: SKU wajib diisi.";
-            } elseif (isset($skus[$sku])) {
-                $errors[] = "{$prefix}: SKU {$sku} ganda di file.";
             } elseif (isset($barcodes[$sku]) && $barcodes[$sku] !== $sku) {
                 $errors[] = "{$prefix}: SKU {$sku} sama dengan barcode produk lain di file.";
             }
-            if (trim((string) $name) === '') {
+            if ($name === '') {
                 $errors[] = "{$prefix}: NAMA wajib diisi.";
+            } elseif ($sku !== '' && isset($productNames[$sku]) && $productNames[$sku] !== $name) {
+                $errors[] = "{$prefix}: NAMA untuk SKU {$sku} harus sama dengan baris sebelumnya.";
             }
             if ($unit === '') {
                 $errors[] = "{$prefix}: SATUAN wajib diisi.";
             }
-            if (! is_numeric($quantity) || (float) $quantity <= 0) {
-                $errors[] = "{$prefix}: QTY harus lebih dari nol.";
+            if (! is_numeric($quantity) || (float) $quantity < 0) {
+                $errors[] = "{$prefix}: QTY harus berupa angka nol atau lebih.";
             }
             if (! is_numeric($contents) || (float) $contents < 1) {
                 $errors[] = "{$prefix}: ISI/SATUAN harus berupa angka minimal 1.";
@@ -97,16 +100,31 @@ class OpeningStockDataImportService
                 $errors[] = "{$prefix}: barcode {$barcode} sama dengan SKU produk lain di file.";
             }
 
+            if ($sku !== '' && $name !== '') {
+                $productNames[$sku] ??= $name;
+            }
+            if ($sku !== '' && $unit !== '') {
+                [$unitName, $unitAbbreviation] = $this->unitDefinition($unit);
+                $unitKey = $sku.'|'.$unitAbbreviation;
+                if (isset($productUnits[$unitKey])) {
+                    $errors[] = "{$prefix}: satuan {$unitAbbreviation} ganda untuk SKU {$sku}.";
+                }
+                $productUnits[$unitKey] = true;
+            } else {
+                [$unitName, $unitAbbreviation] = ['', ''];
+            }
+
             $skus[$sku] = $sku;
             if ($barcode !== '') {
                 $barcodes[$barcode] = $sku;
             }
             $inputRows[] = [
                 'sku' => $sku,
-                'name' => trim((string) $name),
+                'name' => $name,
                 'barcode' => $barcode !== '' ? $barcode : null,
                 'quantity' => (float) $quantity,
-                'unit' => $unit,
+                'unit_name' => $unitName,
+                'unit_abbreviation' => $unitAbbreviation,
                 'unit_cost' => (float) $unitCost,
                 'contents' => (float) $contents,
                 'retail_price' => (float) $retailPrice,
@@ -115,6 +133,15 @@ class OpeningStockDataImportService
         }
         if ($inputRows === []) {
             $errors[] = 'Sheet Stok Awal harus memiliki minimal satu produk.';
+        } elseif (! collect($inputRows)->contains(fn (array $row): bool => $row['quantity'] > 0)) {
+            $errors[] = 'Sheet Stok Awal harus memiliki minimal satu baris dengan QTY lebih dari nol.';
+        }
+
+        $products = collect($inputRows)->groupBy('sku');
+        foreach ($products as $sku => $productRows) {
+            if ($productRows->where('contents', 1.0)->count() > 1) {
+                $errors[] = "SKU {$sku} hanya boleh memiliki satu satuan dengan ISI/SATUAN 1.";
+            }
         }
 
         foreach (Product::query()->whereIn('sku', array_keys($skus))->pluck('name', 'sku') as $sku => $name) {
@@ -142,49 +169,58 @@ class OpeningStockDataImportService
             throw ValidationException::withMessages(['file' => array_slice($errors, 0, 100)]);
         }
 
-        return DB::transaction(function () use ($user, $inputRows, $import, $location): array {
+        return DB::transaction(function () use ($user, $inputRows, $products, $import, $location): array {
             $stockLines = [];
-            foreach ($inputRows as $row) {
-                $contents = $row['contents'];
-                $isPack = $contents > 1;
-                [$unitName, $unitAbbreviation] = $this->unitDefinition($row['unit']);
+            foreach ($products as $productRows) {
+                $rows = $productRows->sortBy([
+                    ['contents', 'asc'],
+                    ['unit_abbreviation', 'asc'],
+                ])->values();
+                $baseRow = $rows->firstWhere('contents', 1.0);
+                $priceSource = $baseRow ?? $rows->first();
                 $product = $this->catalog->create([
-                    'name' => $row['name'],
-                    'sku' => $row['sku'],
-                    'cost_price' => round($row['unit_cost'] / $contents, 2),
+                    'name' => $priceSource['name'],
+                    'sku' => $priceSource['sku'],
+                    'cost_price' => round($priceSource['unit_cost'] / $priceSource['contents'], 2),
                     'product_category_id' => null,
                     'minimum_stock' => 0,
                     'is_active' => true,
-                    'unit_name' => $isPack ? 'Piece' : $unitName,
-                    'unit_abbreviation' => $isPack ? 'PC' : $unitAbbreviation,
-                    'price' => round($row['retail_price'] / $contents, 2),
-                    'price_wholesale' => round($row['wholesale_price'] / $contents, 2),
+                    'unit_name' => $baseRow['unit_name'] ?? 'Piece',
+                    'unit_abbreviation' => $baseRow['unit_abbreviation'] ?? 'PC',
+                    'price' => round($priceSource['retail_price'] / $priceSource['contents'], 2),
+                    'price_wholesale' => round($priceSource['wholesale_price'] / $priceSource['contents'], 2),
                     'allows_decimal_quantity' => false,
-                    'barcode' => $isPack ? null : $row['barcode'],
+                    'barcode' => $baseRow['barcode'] ?? null,
                 ]);
 
-                $stockUnit = $product->units->firstWhere('is_base_unit', true);
-                if ($isPack) {
-                    $stockUnit = $this->units->create($product, [
-                        'name' => $unitName,
-                        'abbreviation' => $unitAbbreviation,
-                        'conversion_quantity' => $contents,
-                        'price' => $row['retail_price'],
-                        'price_wholesale' => $row['wholesale_price'],
-                        'is_default_purchase_unit' => true,
-                        'allows_decimal_quantity' => false,
-                        'barcode' => $row['barcode'],
-                    ]);
+                $baseUnit = $product->units->firstWhere('is_base_unit', true);
+                if (! $baseUnit instanceof ProductUnit) {
+                    throw new \RuntimeException("Satuan dasar {$product->name} gagal dibuat.");
                 }
-                if (! $stockUnit instanceof ProductUnit) {
-                    throw new \RuntimeException("Satuan {$product->name} gagal dibuat.");
+
+                $purchaseRow = $rows->sortByDesc('contents')->first();
+                foreach ($rows as $row) {
+                    $stockUnit = $baseRow !== null && $row === $baseRow
+                        ? $baseUnit
+                        : $this->units->create($product, [
+                            'name' => $row['unit_name'],
+                            'abbreviation' => $row['unit_abbreviation'],
+                            'conversion_quantity' => $row['contents'],
+                            'price' => $row['retail_price'],
+                            'price_wholesale' => $row['wholesale_price'],
+                            'is_default_purchase_unit' => $row === $purchaseRow,
+                            'allows_decimal_quantity' => false,
+                            'barcode' => $row['barcode'],
+                        ]);
+                    if ($row['quantity'] > 0) {
+                        $stockLines[] = [
+                            'product_id' => $product->id,
+                            'unit_id' => $stockUnit->id,
+                            'quantity' => $row['quantity'],
+                            'unit_cost' => $row['unit_cost'],
+                        ];
+                    }
                 }
-                $stockLines[] = [
-                    'product_id' => $product->id,
-                    'unit_id' => $stockUnit->id,
-                    'quantity' => $row['quantity'],
-                    'unit_cost' => $row['unit_cost'],
-                ];
             }
 
             $date = $this->timezones->convertToLocalTime(now(), $this->timezones->getLocationTimeoffset($location), 'Y-m-d');

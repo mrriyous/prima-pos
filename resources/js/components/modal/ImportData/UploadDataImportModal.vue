@@ -240,7 +240,10 @@ function submit(): void {
                                 </template>
                                 <template v-else>
                                     Membuat produk sekaligus mencatat stok awal pada lokasi yang
-                                    dipilih. Barcode boleh dikosongkan.
+                                    dipilih. Ulangi SKU pada baris berikutnya untuk menambahkan
+                                    satuan lain dengan harga dan stoknya sendiri. Barcode boleh
+                                    dikosongkan; gunakan QTY 0 jika baris hanya untuk mengatur
+                                    satuan dan harganya.
                                 </template>
                             </p>
                         </div>

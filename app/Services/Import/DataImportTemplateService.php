@@ -30,7 +30,8 @@ class DataImportTemplateService
     ];
 
     private const STOCK_EXAMPLES = [
-        ['STOK-001', 'Kopi Bubuk 200 gr', '899100000001', 'PCS', 20, 1, 18000, 22000, 21000],
+        ['STOK-001', 'Kopi Bubuk 200 gr', '899100000001', 'PCS', 0, 1, 18000, 22000, 21000],
+        ['STOK-001', 'Kopi Bubuk 200 gr', '899100000011', 'DUS', 5, 12, 210000, 250000, 240000],
         ['STOK-002', 'Air Mineral 600 ml', '899100000002', 'DUS', 10, 12, 48000, 60000, 57000],
         ['STOK-003', 'Gula Pasir', '', 'KG', 15, 1, 15000, 17500, 16500],
     ];
