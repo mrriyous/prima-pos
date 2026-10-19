@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="id">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <title>Unduh Aplikasi PrimaPOS</title>
+        <link rel="icon" href="/favicon.png" type="image/png" />
+        <style>
+            :root {
+                --primary: #059669;
+                --primary-dark: #047857;
+                --text: #0f172a;
+                --muted: #64748b;
+                --border: #e2e8f0;
+            }
+
+            * {
+                box-sizing: border-box;
+            }
+
+            body {
+                margin: 0;
+                min-height: 100vh;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                padding: 1.5rem;
+                background: #f8fafc;
+                color: var(--text);
+                font-family:
+                    'Onest', ui-sans-serif, system-ui, -apple-system,
+                    'Segoe UI', Roboto, sans-serif;
+            }
+
+            main {
+                width: 100%;
+                max-width: 28rem;
+                background: #fff;
+                border: 1px solid var(--border);
+                border-radius: 1rem;
+                padding: 2rem 1.5rem;
+                text-align: center;
+            }
+
+            .logo {
+                width: 4.5rem;
+                height: 4.5rem;
+                border-radius: 1rem;
+            }
+
+            h1 {
+                margin: 1rem 0 0.25rem;
+                font-size: 1.5rem;
+            }
+
+            .meta {
+                margin: 0;
+                color: var(--muted);
+                font-size: 0.875rem;
+            }
+
+            .download {
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                gap: 0.5rem;
+                margin-top: 1.5rem;
+                height: 3rem;
+                border-radius: 0.5rem;
+                background: var(--primary);
+                color: #fff;
+                font-weight: 600;
+                text-decoration: none;
+                transition: background 0.2s;
+            }
+
+            .download:hover {
+                background: var(--primary-dark);
+            }
+
+            .download:focus-visible {
+                outline: 3px solid rgb(5 150 105 / 0.4);
+                outline-offset: 2px;
+            }
+
+            .steps {
+                margin-top: 1.75rem;
+                padding-top: 1.25rem;
+                border-top: 1px solid var(--border);
+                text-align: left;
+            }
+
+            .steps h2 {
+                margin: 0 0 0.75rem;
+                font-size: 0.95rem;
+            }
+
+            .steps ol {
+                margin: 0;
+                padding-left: 1.25rem;
+                color: var(--muted);
+                font-size: 0.875rem;
+                line-height: 1.6;
+            }
+
+            @media (prefers-reduced-motion: reduce) {
+                .download {
+                    transition: none;
+                }
+            }
+        </style>
+    </head>
+    <body>
+        <main>
+            <img
+                class="logo"
+                src="/assets/images/prima_pos_logo.png"
+                alt="Logo PrimaPOS"
+            />
+            <h1>PrimaPOS untuk Android</h1>
+            <p class="meta">Versi 1.0.4 &middot; 80 MB</p>
+
+            <a class="download" href="PrimaPOS-1.0.4.apk" download>
+                <svg
+                    width="20"
+                    height="20"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                >
+                    <path d="M12 3v12" />
+                    <path d="m7 10 5 5 5-5" />
+                    <path d="M5 21h14" />
+                </svg>
+                Unduh APK
+            </a>
+
+            <section class="steps">
+                <h2>Cara memasang</h2>
+                <ol>
+                    <li>Ketuk <strong>Unduh APK</strong> dan tunggu sampai selesai.</li>
+                    <li>Buka file <strong>PrimaPOS-1.0.4.apk</strong> dari notifikasi atau folder Download.</li>
+                    <li>Jika muncul peringatan, izinkan <strong>Instal aplikasi tidak dikenal</strong> untuk browser Anda.</li>
+                    <li>Ketuk <strong>Instal</strong>, lalu masuk dengan akun PrimaPOS Anda.</li>
+                </ol>
+            </section>
+        </main>
+    </body>
+</html>

@@ -6,7 +6,7 @@ _Shared retail and restaurant platform with menu recipes orders kitchen workflow
 | --- | --- |
 | Status | Draft for review |
 | Version | 0.1 |
-| Last updated | 12 October 2026 |
+| Last updated | 13 October 2026 |
 | Product | PrimaPOS |
 | Owner | PrimaPOS Product and Engineering |
 | Intended readers | Product engineering design operations finance and QA |
@@ -52,7 +52,7 @@ PrimaPOS will add food and beverage support inside the existing product as a sep
 
 The central product decision is to keep inventory and selling concepts separate. Ingredients remain Products because they are purchased, stocked, costed, received, adjusted, and counted. Menu Items are customer-facing offers. A recipe connects a Menu Item Variant or Modifier Option to one or more Products and specifies the quantity consumed.
 
-The first production release will serve quick-service businesses that take and pay for an order at the counter. It includes menu administration, ingredient products, recipes, modifiers, order capture, payment through the existing sales engine, recipe-based stock deductions, receipts, refunds, and core reports. The data model and APIs must support later activation of kitchen display, table service, pay-later orders, and split billing without replacing the first-release records.
+The first production release will serve quick-service businesses that take and pay for an order at the counter. It includes menu administration, ingredient products, recipes, modifiers, order capture, payment through the existing sales engine, recipe-based stock deductions, receipts, refunds, and core reports. The data model and APIs must support later activation of kitchen display and table service with either pay-first or pay-later settlement. A table visit may contain multiple orders and multiple payments without replacing the first-release records.
 
 ### 1.1 Product Outcome
 
@@ -68,7 +68,7 @@ The first production release will serve quick-service businesses that take and p
 | Foundation | Business vertical capabilities Product usage flags Menu Variants Recipes Modifiers | Admin can configure a complete sellable menu and calculate estimated recipe cost |
 | Quick service | Counter order payment receipt inventory consumption refunds reports | A paid menu order is auditable from order through sale and ingredient ledger |
 | Kitchen operations | Kitchen tickets item status routing preparation timing | Kitchen receives and completes committed order items without duplicate tickets |
-| Table service | Dining areas tables open orders transfer merge split and pay later | A table can carry an auditable open order through final settlement |
+| Table service | Dining areas tables sessions repeat orders transfer pay-first pay-later and optional split settlement | A table session can carry multiple auditable orders and sales from seating through closure |
 
 ## 2 Context and Product Decision
 
@@ -91,7 +91,7 @@ PrimaPOS will remain one product and one modular codebase. The shared core owns 
 
 ### 2.3 Business Vertical and Capabilities
 
-Each Business must have a vertical value of retail fnb or hybrid. The vertical determines onboarding defaults and navigation. Capabilities control individual behaviors such as recipes kitchen display table service and pay-later ordering. Capabilities are required because two FnB businesses may use different operating models and a Hybrid business may sell packaged retail products beside prepared menu items.
+Each Business must have a vertical value of retail fnb or hybrid. The vertical determines onboarding defaults and navigation. Capabilities control individual behaviors such as recipes kitchen display table service and split billing. Capabilities are required because two FnB businesses may use different operating models and a Hybrid business may sell packaged retail products beside prepared menu items. When table service is enabled each location separately chooses pay first pay later or flexible as its default settlement mode.
 
 - Existing businesses migrate to retail with all FnB capabilities disabled.
 - Selecting FnB enables Menu Recipes and counter ordering by default.
@@ -120,7 +120,7 @@ Each Business must have a vertical value of retail fnb or hybrid. The vertical d
 
 | Measure | Initial target | Measurement rule |
 | --- | --- | --- |
-| Order completion reliability | At least 99.9 percent | Orders with one successful sale and no duplicate payment or stock consumption |
+| Order completion reliability | At least 99.9 percent | Payable quantities settled at most once with no duplicate payment or stock consumption |
 | Inventory traceability | 100 percent | Every ingredient deduction references an order item recipe snapshot and location |
 | Price authority | 100 percent | Server resolves every charged base and modifier price at confirmation or checkout |
 | Configuration completeness | At least 95 percent | Active menu variants have a valid price and either a recipe or an explicit no-stock declaration |
@@ -177,6 +177,8 @@ Every query and mutation must remain business-scoped. Location assignment furthe
 | Order | The operational record of requested items before and during fulfillment | Counter order 1042 |
 | Sale | The finalized financial record created through payment | Invoice POSA2610110042 |
 | Kitchen Ticket | A fulfillment instruction generated for committed order items | Bar station ticket |
+| Dining Session | One continuous period in which a table is occupied grouping all related Orders and Sales | Table 08 lunch visit |
+| Settlement Mode | The payment timing policy selected for a Dining Session | Pay first or pay later |
 
 ### 5.1 Product Usage
 
@@ -193,6 +195,8 @@ Ingredients remain in Products. The Product model must support three independent
 A Menu Item owns one or more Variants. Each Variant has an effective selling price and may own a Recipe. A Recipe contains Product references and quantities expressed in valid Product Units. Modifier Groups attach to Menu Items. Modifier Options may add price and may own a Recipe. An Order Item snapshots the chosen Menu Item Variant and Modifier Options. Inventory consumption expands the frozen recipe snapshots into ingredient movements.
 
 The relationship can be read as Menu Item to Variant to Recipe to Product. Modifier Option to Recipe joins the same ingredient path. Order Item records customer intent. Inventory Transaction records physical stock change. Sale Item records financial outcome.
+
+For table service the Table points to its current open Dining Session through application queries rather than owning an Order directly. One Dining Session belongs to one Table at a time and groups one or more Orders and zero or more Sales. Each Sale Item traces back to its source Order Item, allowing one pay-later Sale to settle items from several Orders and allowing several pay-first Sales to remain grouped under the same table visit.
 
 ## 6 Information Architecture
 
@@ -255,6 +259,24 @@ Menu is a separate catalog entry because menu identity category description imag
 ### 7.5 Cancel or Refund
 
 Before payment an authorized operator may remove an unprepared item. Once preparation has started cancellation requires the configured approval and a stock disposition. After payment a financial return follows the existing refund workflow. Ingredients are not automatically returned to stock because prepared food is usually not reusable. A permitted disposition may restore stock only when operations confirms the ingredients remain usable.
+
+### 7.6 Serve a Table with Pay First
+
+1. Operator creates an Order and collects payment through the normal checkout flow.
+2. Operator assigns a vacant Table before payment or immediately afterward. The system opens a Dining Session and links the paid Order and Sale to it.
+3. The Table becomes Terisi even though the first Order has no outstanding balance.
+4. When the guest adds items the operator opens the same Table and selects Tambah Pesanan. The new Order is linked to the existing Dining Session and paid independently.
+5. Each payment creates its own immutable Sale while all Orders Sales kitchen activity and receipts remain visible within the Dining Session.
+6. Operator selects Tutup Meja after service is complete and no active kitchen work remains. Closing the Table is an operational action and is not implied by payment.
+
+### 7.7 Serve a Table with Pay Later
+
+1. Operator selects a vacant Table enters the guest count and opens a Dining Session using Bayar di akhir.
+2. Operator adds and confirms the first Order. Confirmed items may be sent to the kitchen without payment.
+3. Additional requests create new Orders under the same Dining Session so previously confirmed or served items are not rewritten.
+4. The Table workspace shows the combined unpaid balance while retaining order-level and item-level history.
+5. At checkout the operator selects unpaid items and completes settlement. One Sale may contain Sale Items sourced from several Orders.
+6. The system permits Tutup Meja only when the outstanding amount is zero all required kitchen work is resolved and any cancellation exceptions are approved.
 
 ## 8 Functional Requirements
 
@@ -334,13 +356,16 @@ Orders must be separate from Sales. An Order represents operational intent and f
 | preparing | At least one item is being prepared | ready served completed cancelled with approval |
 | ready | All required items are ready | served completed |
 | served | Items handed to customer or table | completed |
-| completed | Operational work and required settlement are complete | Terminal |
+| completed | Operational fulfillment is complete; payment state remains separate | Terminal |
 | cancelled | Order ended without normal completion | Terminal |
 
 - Order Items have their own preparation state so one slow item does not block status detail for the rest.
 - Every mutation requires an idempotency key from the client when network retries could duplicate an action.
 - Held retail transactions remain separate from FnB Orders. Migration may reuse storage primitives only if the domain behavior remains explicit.
 - The order number must be location-scoped human-readable and independent from the final invoice number.
+- A table Dining Session may contain multiple Orders. Adding a request creates a new Order rather than reopening or mutating a completed or paid Order.
+- An Order may exist without a Dining Session for takeaway and counter service. A dine-in Order must link to one Dining Session before it is committed to fulfillment.
+- Fulfillment status and payment status are independent. A pay-later Order may be served or completed while its payable items remain outstanding on the Dining Session.
 
 ### 8.10 Kitchen Workflow Later Phase
 
@@ -353,16 +378,26 @@ Orders must be separate from Sales. An Order represents operational intent and f
 ### 8.11 Table Service Later Phase
 
 - Dining Areas contain ordered Tables with name or number capacity and active status.
-- A Table may have at most one primary open Order unless merge behavior is explicitly used.
-- Authorized staff can open transfer merge and close table Orders with activity history.
-- Split billing operates on remaining payable quantities and amounts without mutating already paid Sale Items.
-- Pay-later orders require clear unpaid state shift handover behavior and manager controls before Shift closure.
+- Table occupancy belongs to a Dining Session rather than to an Order or Sale. A Table may have at most one open Dining Session, enforced transactionally in application code.
+- Dining Session status is open closed or cancelled. Closing and cancellation record actor time and reason and never remove linked Orders Sales or activity history.
+- Each location configures a default settlement mode of pay_first pay_later or flexible. The selected value is copied to the Dining Session so later setting changes do not reinterpret an active visit.
+- In flexible mode the operator selects Bayar di awal or Bayar di akhir when opening the Dining Session. Changing the mode after a committed Order requires authorized exception handling and must not alter existing Sales.
+- A pay-first Dining Session may be opened before checkout or created by assigning a paid Order to a vacant Table immediately after checkout.
+- Payment does not release a pay-first Table. It remains Terisi until an authorized user explicitly selects Tutup Meja after fulfillment is complete.
+- A pay-later Dining Session may commit several Orders before payment. Its outstanding amount is derived from unpaid Order Item quantities less settled and cancelled quantities.
+- Authorized staff can open transfer and close Dining Sessions with activity history. Transfer changes the Table while retaining the same session Orders and Sales.
+- Merging sessions requires an explicit later design because it affects audit history settlement and table occupancy. The source sessions must never disappear.
+- Split billing operates on remaining payable item quantities and amounts without mutating already paid Sale Items. The first table-service release may require full settlement if split billing is not yet enabled.
+- Pay-later sessions require clear unpaid state Shift handover behavior and manager controls before Shift closure.
+- A session can close only when there is no outstanding amount no unresolved kitchen work and no unapproved cancellation. A zero balance alone never auto-closes a Table.
 
 ### 8.12 Payment and Sale Creation
 
 - FnB payment uses the existing Payment Method resolution allocation cash change Shift and invoice services.
-- One fully paid counter Order creates one Sale in the first release. Later split settlement may create multiple Sales linked to one Order.
-- Sale Items snapshot Menu Item Variant Modifier labels prices quantities recipe cost and source Order Item identity.
+- One fully paid counter Order creates one Sale in the first release.
+- A Dining Session may link to many Sales. Under pay first each additional Order normally creates a separate Sale. Under pay later one Sale may settle unpaid items from several Orders.
+- Sale Items snapshot Menu Item Variant Modifier labels prices quantities recipe cost and source Order Item identity. This source link is the settlement allocation and prevents the same payable quantity from being charged twice.
+- A completed Sale is immutable. Adding another table Order creates new payable items and never appends lines to an earlier Sale.
 - Financial totals follow the existing gross subtotal item discount receipt discount payment and refund semantics.
 - The checkout transaction must prevent duplicate Sale payment and inventory consumption under retries or concurrent requests.
 
@@ -439,9 +474,19 @@ The Grup Modifier list shows group name selection rule option count attached men
 
 The kitchen interface is organized by station and preparation state rather than by payment. Tickets show order number age service type item quantity variant modifiers and notes. Actions use Terima Mulai and Siap. Color supports priority but the text and layout remain understandable without color.
 
-### 9.8 Interface Copy
+### 9.8 Table Workspace Later Phase
 
-- Use Menu Varian Resep Bahan Grup Modifier Pilihan Tambahan Pesanan Dapur Meja Bayar and Hapus.
+- The Meja page groups Tables by Dining Area and shows the table name capacity session age settlement mode outstanding amount and fulfillment state.
+- Empty Tables show Kosong and the action Buka Meja. Active Tables show Terisi plus Bayar di awal or Bayar di akhir as text labels rather than color-only indicators.
+- Opening a Table asks for guest count and settlement mode only when the location default is flexible. The default is preselected and visible.
+- The Table detail header shows Table Dining Session number elapsed time guest count assigned operator and settlement mode. Primary actions are Tambah Pesanan Bayar Pindah Meja and Tutup Meja according to state and permission.
+- The activity area groups lines by Order and shows its number time operator fulfillment status payment status and linked receipt. A summary shows total ordered total paid refund and outstanding amount across the Dining Session.
+- For pay first Tambah Pesanan leads to an independent checkout and returns to the same occupied Table. For pay later it adds payable items to the session balance without forcing payment.
+- Tutup Meja is disabled with a clear Indonesian reason when money or fulfillment remains unresolved. The interface must never imply that Lunas means the Table is automatically available.
+
+### 9.9 Interface Copy
+
+- Use Menu Varian Resep Bahan Grup Modifier Pilihan Tambahan Pesanan Dapur Meja Sesi Meja Bayar di awal Bayar di akhir Tambah Pesanan Tutup Meja and Hapus.
 - Keep POS Shift Hold Recall Stock Receiving Stock Adjustment and Stock Opname according to existing product vocabulary.
 - Never expose implementation terms such as polymorphic price recipe snapshot or soft delete to users.
 - Removal actions always use Hapus rather than archive wording.
@@ -455,9 +500,11 @@ The tables below define conceptual records and critical fields. Technical design
 | Record | Proposed fields or relation | Purpose |
 | --- | --- | --- |
 | businesses | vertical | Retail FnB or Hybrid onboarding and navigation default |
-| business settings or capability table | recipes kitchen table_service pay_later | Feature activation without overloading vertical |
+| business settings or capability table | recipes kitchen table_service split_billing | Feature activation without overloading vertical |
+| location FnB settings | default_settlement_mode | Default pay_first pay_later or flexible behavior for new Dining Sessions |
 | products | is_sellable is_ingredient track_inventory | Independent direct-sale recipe and stock behavior |
-| sale_items | source_type source_id menu snapshots recipe_cost | Connect financial line to Retail or FnB source while preserving snapshots |
+| sales | dining_session_id nullable | Group table payments while preserving Sale as the immutable financial document |
+| sale_items | source_type source_id source_order_item_id menu snapshots recipe_cost | Allocate payment to Order Item quantities and preserve financial snapshots |
 | inventory_transactions | FnB order consumption reference type | Trace ingredient deduction to its operational source |
 
 ### 10.2 Menu Catalog Records
@@ -490,12 +537,14 @@ The tables below define conceptual records and critical fields. Technical design
 
 | Record | Critical fields |
 | --- | --- |
-| orders | business_id location_id order_number service_type table_id shift_id operator_id status totals notes opened_at confirmed_at completed_at timestamps deleted_at |
+| dining_areas | business_id location_id name display_order is_active timestamps deleted_at |
+| tables | business_id location_id dining_area_id name code display_order capacity is_active timestamps deleted_at |
+| dining_sessions | business_id location_id table_id session_number settlement_mode status guest_count opened_by opened_at closed_by closed_at timestamps deleted_at |
+| orders | business_id location_id dining_session_id nullable order_number service_type shift_id operator_id status totals notes opened_at confirmed_at completed_at timestamps deleted_at |
 | order_items | order_id menu_item_id variant_id names and price snapshots quantity status notes totals recipe_cost idempotency key timestamps deleted_at |
 | order_item_modifiers | order_item_id group and option references name price quantity and recipe snapshots timestamps deleted_at |
 | kitchen_tickets | business_id location_id station_id order_id sequence status printed_at accepted_at ready_at timestamps deleted_at |
 | kitchen_ticket_items | ticket_id order_item_id quantity status notes event timestamps deleted_at |
-| dining_areas and tables | business_id location_id name code display_order capacity active state timestamps deleted_at |
 
 ### 10.6 Snapshot Requirements
 
@@ -519,6 +568,11 @@ The tables below define conceptual records and critical fields. Technical design
 10. Business and location scope apply to every catalog order sale kitchen inventory and report query.
 11. Soft-deleted records remain visible through historical relationships but cannot be selected for new configuration.
 12. Application services enforce non-deleted uniqueness. Database migrations do not add unique indexes or foreign-key constraints.
+13. A Table is occupied by a Dining Session not by an Order or Sale and may have at most one open Dining Session.
+14. One Dining Session may group many Orders and many Sales while each Sale remains an immutable financial document.
+15. Payment does not close a Dining Session. Pay-first Tables remain occupied until operational closure.
+16. A pay-later Dining Session cannot close while any payable quantity or required fulfillment work remains unresolved.
+17. Additional ordering creates a new Order and never mutates an earlier completed Sale.
 
 ## 12 Integration and API Requirements
 
@@ -530,6 +584,7 @@ The tables below define conceptual records and critical fields. Technical design
 | Menu Pricing Service | Effective Variant and Modifier price resolution by location and time |
 | Recipe Service | Recipe validation versioning cost estimation and frozen snapshots |
 | Order Service | Order lifecycle item choices totals state transitions and idempotency |
+| Dining Session Service | Table occupancy settlement mode repeat ordering transfer closure and outstanding balance |
 | Kitchen Service | Ticket routing event transitions and station views |
 | FnB Inventory Consumption Service | Expand recipe snapshots and post ingredient movements exactly once |
 | Sale Checkout Service | Shared payment allocation financial snapshots invoice and receipt coordination |
@@ -546,8 +601,10 @@ Controllers remain thin. Validated Form Requests own input rules. Services own t
 ### 12.3 Order and Checkout Contracts
 
 - Order requests identify Menu Item Variant selected Modifier Options quantity note expected prices and a client-generated idempotency key.
+- Dine-in Order requests identify the Dining Session. Opening a session identifies Table guest count settlement mode and a client-generated idempotency key.
 - The server returns normalized prices validation messages and a stable Order Item identifier.
-- Checkout accepts the Order identifier payment lines discount data completion time and checkout idempotency key. It revalidates all authoritative values.
+- Checkout accepts one or more payable Order Item quantities payment lines discount data completion time and checkout idempotency key. It revalidates all authoritative values and links every resulting Sale Item to its source Order Item.
+- Table closure uses a separate idempotent command and revalidates outstanding settlement kitchen and cancellation conditions. Checkout must not close a Dining Session implicitly.
 - Conflict responses identify the affected line and reason including price changed unavailable modifier invalid recipe unavailable or Shift invalid.
 - API contract snapshots must cover Retail and FnB payloads so adding one vertical cannot silently remove fields from another.
 
@@ -594,7 +651,7 @@ Controllers remain thin. Validated Form Requests own input rules. Services own t
 | Penggunaan Bahan | Date location Product Menu Item source | Expected base quantity consumed cost and adjustment variance |
 | Penjualan Modifier | Date location group option Menu Item | Selection count additional revenue ingredient cost |
 | Kinerja Dapur | Date location station service type | Ticket count accept time preparation time ready time cancellations |
-| Pesanan Terbuka | Location table Shift operator age | Open amount item count oldest update and unpaid exposure |
+| Pesanan Terbuka | Location table Dining Session settlement mode Shift operator age | Open amount item count order count paid amount oldest update and unpaid exposure |
 
 - Reports use transaction snapshots rather than current menu recipe or ingredient configuration.
 - Recipe variance compares expected consumption with ledger and count outcomes. It must be labeled as expected usage and not presented as confirmed waste without supporting operational data.
@@ -633,7 +690,7 @@ Controllers remain thin. Validated Form Requests own input rules. Services own t
 | 1 Foundation | Vertical capabilities Product usage Menu Variant pricing Recipe Modifier admin UI | Order payment kitchen tables | Admin config creates valid active menu and cost estimate |
 | 2 Quick service | Counter order checkout Sale receipt ingredient consumption refund reports | Kitchen display table service split bills | End-to-end paid order reconciles financial and inventory records |
 | 3 Kitchen | Stations tickets item states elapsed time change events | Tables split billing | No duplicate or lost ticket under retries |
-| 4 Table service | Areas tables open pay-later transfer merge split settlement | Reservations delivery marketplaces | Open-order and Shift settlement scenarios reconcile |
+| 4 Table service | Areas tables Dining Sessions repeat orders pay-first pay-later transfer closure and optional split settlement | Reservations delivery marketplaces | Both settlement modes reconcile Orders Sales table occupancy and Shift totals |
 
 ### 16.1 Engineering Sequence for Phase 1
 
@@ -675,7 +732,19 @@ Controllers remain thin. Validated Form Requests own input rules. Services own t
 - Default refund behavior does not add recipe ingredients back to stock.
 - Any stock restoration occurs through an explicit authorized inventory movement with a reason and source reference.
 
-### 17.5 Verification Suite
+### 17.5 Table Service
+
+- Given a pay-first location a paid Order can be assigned to a vacant Table and opens a Dining Session without creating another Sale.
+- Given a paid Order in an open pay-first Dining Session selecting Tambah Pesanan creates a new Order and a new Sale while the earlier Sale remains unchanged.
+- Given a fully paid pay-first Dining Session its Table remains Terisi until an authorized user explicitly closes it.
+- Given a pay-later location opening a Table creates a Dining Session before payment and several confirmed Orders may be added to it.
+- Paying a pay-later Dining Session may create one Sale whose Sale Items reference unpaid Order Items from more than one Order.
+- Retrying settlement cannot charge an already settled Order Item quantity or create a duplicate Sale.
+- A Dining Session cannot close with an outstanding amount active kitchen work or an unapproved cancellation.
+- Two concurrent attempts to open the same Table result in one open Dining Session and one clear conflict response.
+- Changing the location default settlement mode does not change the mode stored on an active Dining Session.
+
+### 17.6 Verification Suite
 
 - Feature tests cover authorization tenancy location scope soft-deleted dependencies validation and state transitions.
 - Contract tests snapshot Retail and FnB device payloads.
@@ -692,6 +761,8 @@ Controllers remain thin. Validated Form Requests own input rules. Services own t
 | Duplicate network actions | Double charge duplicate ticket or double stock deduction | Idempotency keys unique application checks and transactional source markers |
 | Unit conversion errors | Ingredient balances drift silently | Require Product Units normalize to base quantity and test decimal precision |
 | Pay-later complexity enters too early | First release becomes difficult to reconcile | Ship paid counter orders before table and split workflows |
+| Table occupancy is coupled to payment | Paid guests disappear from the table view or repeat orders mutate old Sales | Model one Dining Session per table visit and keep closure explicit |
+| Repeat orders are combined without source allocation | Duplicate charges and unclear refunds | Link every Sale Item to its source Order Item and settle only remaining quantities |
 | Low stock blocks valid operations | Operators cannot sell while recipe balances lag reality | Start with warning policy and make strict mode an explicit capability |
 | Menu and Product concepts blur | Warehouse and receipt data become misleading | Separate Menu records and keep Ingredients in Products |
 
@@ -707,6 +778,9 @@ Controllers remain thin. Validated Form Requests own input rules. Services own t
 | Modifier price inheritance | Business-wide price first then location override if required by pilot | Modifier implementation |
 | Kitchen connectivity | Online required for first kitchen release | Kitchen pilot |
 | Order numbering | Location and local-date sequence separate from invoice | Quick-service implementation |
+| Default table settlement mode | Configure pay_first pay_later or flexible per location and snapshot the selected mode on each Dining Session | Table-service implementation |
+| Pay-first table assignment timing | Allow Table selection before payment or immediately after successful payment | Table-service interaction design |
+| First table settlement scope | Full settlement first; enable item split only after allocation and refund rules pass review | Table-service implementation |
 
 ## 20 Appendix
 
@@ -736,6 +810,8 @@ For one Regular Café Latte with Extra Shot the frozen recipe consumes 36 g coff
 - Retail API and checkout compatibility tests defined
 - Pilot menu ingredient units costs and expected reports prepared
 - Operational rules for cancellations refunds waste and low stock approved
+- Location defaults and permissions for pay-first pay-later and flexible settlement approved
+- Dining Session closure Shift handover repeat-order and concurrent table-opening scenarios approved
 
 ### 20.4 Implementation Reference
 

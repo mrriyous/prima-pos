@@ -1369,6 +1369,7 @@ class CashierDeviceApiTest extends TestCase
             ->assertJsonPath('sales.0.change', 5000)
             ->assertJsonPath('sales.0.items.0.subtotal', 25000)
             ->assertJsonPath('sales.0.items.0.discount', 0)
+            ->assertJsonPath('sales.0.items.0.is_default_sale_unit', true)
             ->assertJsonPath('sales.0.items.0.returnable_quantity', 2);
         $saleItemId = $history->json('sales.0.items.0.id');
 
@@ -1404,6 +1405,7 @@ class CashierDeviceApiTest extends TestCase
             ->assertJsonPath('refund.invoice_number', 'UTAMAPOS012609220002')
             ->assertJsonPath('refund.cashier', $cashier->name)
             ->assertJsonPath('refund.items.0.product_name', $product->name)
+            ->assertJsonPath('refund.items.0.is_default_sale_unit', true)
             ->assertJsonPath('refund.items.0.disposition_label', 'Layak dijual')
             ->assertJsonPath('refund.items.0.reason_label', 'Salah barang')
             ->assertJsonPath('sale.status', Sale::STATUS_REFUNDED)

@@ -106,6 +106,12 @@ class SaleItem extends Model
         return $this->belongsTo(Product::class);
     }
 
+    /** @return BelongsTo<ProductUnit, $this> */
+    public function productUnit(): BelongsTo
+    {
+        return $this->belongsTo(ProductUnit::class)->withTrashed();
+    }
+
     /** @return BelongsTo<ProductPrice, $this> */
     public function productPrice(): BelongsTo
     {
