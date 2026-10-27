@@ -3,19 +3,20 @@
 namespace App\Http\Controllers\Settings;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Settings\SubmitSubscriptionPaymentRequest;
 use App\Http\Requests\Settings\SubscriptionSeatsRequest;
 use App\Http\Resources\SubscriptionInvoiceResource;
 use App\Http\Resources\SubscriptionPurchaseResource;
 use App\Http\Resources\SubscriptionQuoteResource;
 use App\Models\Business;
 use App\Models\SubscriptionPurchase;
-use App\Services\Mayar\MayarException;
-use App\Services\Mayar\MayarPaymentService;
+use App\Services\Subscription\ManualSubscriptionPaymentService;
 use App\Services\Subscription\SubscriptionService;
 use App\Support\TenantContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Storage;
 use Inertia\Inertia;
 use Inertia\Response as InertiaResponse;
 use Symfony\Component\HttpFoundation\Response;
@@ -33,7 +34,7 @@ class SubscriptionController extends Controller
             'minimumSeats' => max(1, $this->subscriptions->activeSeatCount($business)),
             'billing' => $this->subscriptions->billingContact($business, $request->user()),
             'invoices' => SubscriptionInvoiceResource::collection(
-                SubscriptionPurchase::query()->forBusiness($business->id)->latest('id')->limit(20)->get()
+                SubscriptionPurchase::query()->forBusiness($business->id)->with('manualPayment')->latest('id')->limit(20)->get()
             )->resolve($request),
         ]);
     }
@@ -59,31 +60,27 @@ class SubscriptionController extends Controller
 
     public function purchase(Request $request, string $transactionNumber): InertiaResponse
     {
-        $purchase = $this->findPurchase($transactionNumber)->load('reusablePayment');
+        $purchase = $this->findPurchase($transactionNumber)->load('manualPayment');
 
         return Inertia::render('settings/SubscriptionPurchase', [
             'purchase' => (new SubscriptionPurchaseResource($purchase))->resolve($request),
+            'bank' => ManualSubscriptionPaymentService::BANK,
         ]);
     }
 
-    public function pay(Request $request, string $transactionNumber, MayarPaymentService $mayar): Response|RedirectResponse
+    public function pay(SubmitSubscriptionPaymentRequest $request, string $transactionNumber, ManualSubscriptionPaymentService $payments): RedirectResponse
     {
-        $purchase = $this->findPurchase($transactionNumber);
-        if (! $purchase->isPending()) {
-            return redirect()->route('subscription.edit');
-        }
+        $payments->submit($this->findPurchase($transactionNumber), $request->validated('sender_name'), $request->file('proof'));
 
-        try {
-            $url = $mayar->checkoutLink($purchase, $request->user(), $this->business());
-        } catch (MayarException $exception) {
-            return back()->withErrors([
-                'payment' => $exception->getMessage() === 'Mayar is not configured.'
-                    ? 'Pembayaran belum tersedia.'
-                    : 'Pembayaran belum dapat dibuat. Coba lagi.',
-            ]);
-        }
+        return back()->with('success', 'Bukti transfer terkirim. Pembayaran menunggu verifikasi.');
+    }
 
-        return Inertia::location($url);
+    public function proof(string $transactionNumber): Response
+    {
+        $payment = $this->findPurchase($transactionNumber)->manualPayment;
+        abort_unless($payment?->proof_path && Storage::disk('local')->exists($payment->proof_path), 404);
+
+        return Storage::disk('local')->download($payment->proof_path, 'bukti-transfer.'.pathinfo($payment->proof_path, PATHINFO_EXTENSION), ['Cache-Control' => 'private, no-store']);
     }
 
     private function business(): Business

@@ -20,7 +20,11 @@ use Illuminate\Support\Carbon;
  * @property string $quantity
  * @property string $unit_conversion
  * @property string $quantity_in_base_unit
- * @property string $unit_cost
+ * @property string|null $unit_cost
+ * @property string|null $costing_method
+ * @property string $costing_status
+ * @property string|null $merchandise_cost_total
+ * @property string|null $delivery_cost_total
  * @property string $net_subtotal
  * @property bool $stock_processed
  * @property Carbon|null $stock_processed_at
@@ -45,7 +49,7 @@ use Illuminate\Support\Carbon;
  * @property-read string $returnable_quantity_label
  * @property-read float $line_total
  */
-#[Fillable(['sale_id', 'product_id', 'product_unit_id', 'product_price_id', 'price_type', 'product_name', 'product_sku', 'barcode', 'unit_name', 'unit_conversion', 'unit_price', 'real_price', 'is_price_override', 'quantity', 'quantity_in_base_unit', 'subtotal', 'gross_subtotal', 'discount_percentage', 'discount_amount', 'manual_discount_amount', 'discount_reason', 'receipt_discount_amount', 'total_discount_amount', 'net_subtotal', 'unit_cost', 'cost_total', 'gross_profit', 'stock_processed', 'stock_processed_at'])]
+#[Fillable(['sale_id', 'product_id', 'product_unit_id', 'product_price_id', 'price_type', 'product_name', 'product_sku', 'barcode', 'unit_name', 'unit_conversion', 'unit_price', 'real_price', 'is_price_override', 'quantity', 'quantity_in_base_unit', 'subtotal', 'gross_subtotal', 'discount_percentage', 'discount_amount', 'manual_discount_amount', 'discount_reason', 'receipt_discount_amount', 'total_discount_amount', 'net_subtotal', 'unit_cost', 'cost_total', 'gross_profit', 'stock_processed', 'stock_processed_at', 'inventory_costing_policy_id', 'costing_method', 'costing_status', 'costed_at', 'merchandise_cost_total', 'delivery_cost_total'])]
 class SaleItem extends Model
 {
     use AppActivityLog, SoftDeletes;

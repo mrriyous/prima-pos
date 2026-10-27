@@ -132,18 +132,28 @@ defineOptions({
 <template>
     <Head title="Dashboard" />
     <main class="app-page">
-        <header
-            class="app-page-header sm:flex-row sm:items-end sm:justify-between"
-        >
-            <div>
-                <p class="text-muted-foreground text-sm">
+        <header class="app-brand-panel px-6 py-7 sm:px-8 sm:py-9">
+            <div
+                aria-hidden="true"
+                class="app-barcode-pattern absolute top-0 right-0 h-full w-28 opacity-70 sm:w-44"
+            />
+            <div
+                aria-hidden="true"
+                class="bg-primary/10 absolute right-16 bottom-0 size-36 translate-y-1/2 rounded-full blur-2xl sm:right-32 sm:size-52"
+            />
+            <div class="relative max-w-2xl">
+                <p class="text-sm font-semibold text-[#b9ff66]">
                     Hari ini di {{ storeName }}
                 </p>
-                <h1 class="app-page-title mt-1">
+                <h1
+                    class="mt-2 text-3xl font-semibold tracking-[-0.045em] text-balance text-white sm:text-4xl"
+                >
                     Selamat datang, {{ firstName }}.
                 </h1>
-                <p class="text-muted-foreground mt-2">
-                    Ringkasan toko dari transaksi dan stok yang tercatat.
+                <p
+                    class="mt-3 max-w-xl text-sm leading-6 text-white/65 sm:text-base"
+                >
+                    Pantau penjualan, Shift, dan stok toko dari satu ringkasan.
                 </p>
             </div>
         </header>
@@ -154,7 +164,7 @@ defineOptions({
             >
                 <div class="flex items-start gap-3">
                     <div
-                        class="bg-accent text-primary mt-0.5 flex size-10 shrink-0 items-center justify-center rounded-lg"
+                        class="bg-brand mt-0.5 flex size-10 shrink-0 items-center justify-center rounded-xl text-white"
                     >
                         <CheckCircle2 v-if="hasOpenShift" class="size-5" />
                         <Clock3 v-else class="size-5" />
@@ -222,17 +232,21 @@ defineOptions({
             </div>
         </section>
 
-        <section class="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <section class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
             <article
                 v-for="stat in stats"
                 :key="stat.label"
-                class="bg-card rounded-xl border p-5"
+                class="bg-card hover:border-foreground rounded-2xl border p-5 transition-colors"
             >
                 <div class="flex items-center justify-between">
                     <p class="text-muted-foreground text-sm font-medium">
                         {{ stat.label }}
                     </p>
-                    <component :is="stat.icon" class="text-primary size-4" />
+                    <span
+                        class="bg-brand flex size-9 items-center justify-center rounded-xl text-white"
+                    >
+                        <component :is="stat.icon" class="size-4" />
+                    </span>
                 </div>
                 <p class="mt-5 text-2xl font-semibold tracking-tight">
                     {{ stat.value }}
@@ -270,7 +284,7 @@ defineOptions({
                                 ? '/shifts'
                                 : '/sales'
                         "
-                        class="text-primary text-sm font-semibold"
+                        class="text-brand hover:text-brand-dark text-sm font-semibold"
                     >
                         Lihat semua
                     </Link>
@@ -283,7 +297,7 @@ defineOptions({
                         class="hover:bg-muted/40 flex items-center gap-4 px-5 py-4 focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset"
                     >
                         <div
-                            class="bg-accent text-primary flex size-9 shrink-0 items-center justify-center rounded-lg"
+                            class="bg-brand flex size-9 shrink-0 items-center justify-center rounded-xl text-white"
                         >
                             <ReceiptText class="size-4" />
                         </div>
@@ -339,7 +353,7 @@ defineOptions({
                     <Link
                         v-if="canManageInventory"
                         href="/inventory"
-                        class="text-primary text-sm font-semibold"
+                        class="text-brand hover:text-brand-dark text-sm font-semibold"
                     >
                         Periksa stok
                     </Link>
@@ -377,7 +391,7 @@ defineOptions({
                     v-else
                     class="flex min-h-56 flex-col items-center justify-center p-6 text-center"
                 >
-                    <PackageCheck class="text-primary size-7" />
+                    <PackageCheck class="text-brand size-7" />
                     <h3 class="mt-3 font-semibold">Stok dalam batas aman</h3>
                     <p class="text-muted-foreground mt-1 text-sm">
                         Tidak ada produk aktif di bawah batas minimum.

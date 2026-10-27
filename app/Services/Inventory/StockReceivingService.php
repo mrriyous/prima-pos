@@ -38,6 +38,7 @@ class StockReceivingService
                 'received_at' => $data['received_at'],
                 'reason' => $data['reason'],
                 'supplier_name' => $data['supplier_name'] ?? null,
+                'delivery_cost' => $data['delivery_cost'] ?? 0,
                 'notes' => $data['notes'] ?? null,
                 'status' => StockReceiving::STATUS_DRAFT,
                 'created_by' => $user->id,
@@ -67,6 +68,7 @@ class StockReceivingService
                 'received_at' => $data['received_at'],
                 'reason' => $data['reason'],
                 'supplier_name' => $data['supplier_name'] ?? null,
+                'delivery_cost' => $data['delivery_cost'] ?? $receiving->delivery_cost,
                 'notes' => $data['notes'] ?? null,
             ]);
             $this->syncItems($receiving, $items);
@@ -77,10 +79,12 @@ class StockReceivingService
 
     public function complete(User $user, StockReceiving $receiving): StockReceiving
     {
-        $this->assertDraft($receiving);
-
         return DB::transaction(function () use ($user, $receiving): StockReceiving {
+            app(InventoryCostingPolicyService::class)->lockedCurrent($user->business_id, $user->id);
             $locked = StockReceiving::query()->whereKey($receiving->id)->lockForUpdate()->firstOrFail();
+            if ($locked->isCompleted()) {
+                return $locked->load(['items.product', 'items.unit', 'creator', 'completedBy', 'inventoryTransactions.lines']);
+            }
             if (! $locked->isDraft()) {
                 throw ValidationException::withMessages([
                     'receiving' => 'Penerimaan ini sudah diselesaikan.',
@@ -97,7 +101,14 @@ class StockReceivingService
             $movementType = $this->movementType($locked->reason);
             $location = $this->inventory->locationFor($locked->location_id);
 
-            foreach ($items as $item) {
+            $costs = $items->map(fn ($item): float => $item->unit_cost !== null ? (float) $item->unit_cost : $this->suggestedUnitCost($item->product, $item->unit, (float) InventoryBalance::withoutGlobalScope(LocationScope::class)->where('product_id', $item->product_id)->where('inventory_location_id', $location->id)->value('average_cost')));
+            try {
+                $deliveryAllocations = CostAllocation::split(LayerCostingEngine::money($locked->delivery_cost), $items->map(fn ($item, $index): int => LayerCostingEngine::money(round((float) $item->quantity * $costs[$index], 2)))->all());
+            } catch (\InvalidArgumentException $exception) {
+                throw ValidationException::withMessages(['delivery_cost' => 'Biaya pengiriman membutuhkan total harga barang lebih dari nol.']);
+            }
+
+            foreach ($items as $index => $item) {
                 if ($item->product->trashed()) {
                     throw ValidationException::withMessages([
                         'items' => $item->product->name.' sudah dihapus. Hapus dari daftar penerimaan.',
@@ -127,6 +138,7 @@ class StockReceivingService
                     $movementType,
                     $locked->number,
                     $locked,
+                    $deliveryAllocations[$index] / 100,
                 );
 
                 $line = $transaction->lines->firstOrFail();
@@ -138,6 +150,7 @@ class StockReceivingService
                     'old_stock' => round($newStock - $baseQuantity, 4),
                     'new_stock' => $newStock,
                     'unit_cost' => $unitCost,
+                    'allocated_delivery_cost' => $deliveryAllocations[$index] / 100,
                 ]);
             }
 

@@ -31,7 +31,7 @@ import { dashboard, login } from '@/routes';
                 class="relative mx-auto mt-10 flex h-52 max-w-sm items-end justify-center"
             >
                 <div
-                    class="absolute bottom-0 h-28 w-64 rounded-[2rem] bg-emerald-100 dark:bg-emerald-950/60"
+                    class="bg-primary/20 absolute bottom-0 h-28 w-64 rounded-[2rem]"
                 />
                 <div class="relative mb-5 flex items-end gap-5">
                     <div
@@ -53,7 +53,7 @@ import { dashboard, login } from '@/routes';
             <Link
                 v-if="$page.props.auth.user"
                 :href="dashboard()"
-                class="bg-primary hover:bg-primary/90 focus-visible:ring-primary mt-8 inline-flex h-12 items-center justify-center rounded-xl px-8 text-sm font-semibold text-white shadow-sm focus-visible:ring-2 focus-visible:ring-offset-2"
+                class="bg-action text-action-foreground focus-visible:ring-ring mt-8 inline-flex h-12 items-center justify-center rounded-xl px-8 text-sm font-semibold shadow-sm hover:bg-[#a9ef55] focus-visible:ring-2 focus-visible:ring-offset-2"
                 >Buka dashboard</Link
             >
             <div

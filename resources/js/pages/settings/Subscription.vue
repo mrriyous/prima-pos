@@ -1,6 +1,7 @@
 <script setup lang="ts">
+import SettingsPageHeader from '@/components/layout/SettingsPageHeader.vue';
 import { Head, Link } from '@inertiajs/vue3';
-import { Calendar, MonitorSmartphone, Receipt } from '@lucide/vue';
+import { MonitorSmartphone, Receipt } from '@lucide/vue';
 import { computed, ref } from 'vue';
 import SubscriptionPurchaseDialog from '@/components/modal/SubscriptionPurchaseDialog.vue';
 import { Button } from '@/components/ui/button';
@@ -59,7 +60,6 @@ defineOptions({
     },
 });
 
-const tab = ref<'overview' | 'invoices'>('overview');
 const purchaseOpen = ref(false);
 
 const usagePercent = computed(() => {
@@ -74,59 +74,27 @@ const usagePercent = computed(() => {
 <template>
     <Head title="Langganan" />
 
-    <div class="app-page">
-        <div>
-            <h1 class="app-page-title">Langganan</h1>
-            <p class="text-muted-foreground text-sm">
-                Kelola langganan dan tagihan.
-            </p>
-        </div>
+    <div class="space-y-6">
+        <SettingsPageHeader title="Langganan" description="Pantau masa aktif, kapasitas Mesin POS, dan pembayaran toko Anda." />
 
-        <nav class="flex gap-1 border-b">
-            <button
-                type="button"
-                class="cursor-pointer border-b-2 px-4 py-2.5 text-sm font-medium"
-                :class="
-                    tab === 'overview'
-                        ? 'border-primary text-primary'
-                        : 'text-muted-foreground hover:text-foreground border-transparent'
-                "
-                @click="tab = 'overview'"
-            >
-                Langganan
-            </button>
-            <button
-                type="button"
-                class="cursor-pointer border-b-2 px-4 py-2.5 text-sm font-medium"
-                :class="
-                    tab === 'invoices'
-                        ? 'border-primary text-primary'
-                        : 'text-muted-foreground hover:text-foreground border-transparent'
-                "
-                @click="tab = 'invoices'"
-            >
-                Tagihan
-            </button>
-        </nav>
-
-        <div v-show="tab === 'overview'" class="space-y-6">
-            <div class="grid gap-6 lg:grid-cols-2 lg:items-stretch">
+        <div class="space-y-6">
+            <div class="grid gap-6 lg:grid-cols-[1.5fr_1fr] lg:items-stretch">
                 <div class="flex flex-col">
                     <h2 class="mb-2 text-sm font-semibold">Paket saat ini</h2>
-                    <div class="app-card flex flex-1 flex-col p-5">
+                    <div class="app-card flex flex-1 flex-col p-5 sm:p-6">
                         <div
                             class="flex flex-wrap items-start justify-between gap-3"
                         >
                             <div>
                                 <h3
-                                    class="flex items-center gap-2 text-xl font-bold"
+                                    class="flex flex-wrap items-center gap-3 text-2xl font-bold"
                                 >
                                     PrimaPOS
                                     <span
                                         class="rounded-full px-2 py-0.5 text-xs font-semibold"
                                         :class="
                                             subscription.status === 'active'
-                                                ? 'bg-primary/10 text-primary'
+                                                ? 'border-brand/20 bg-brand/10 text-brand-dark border'
                                                 : subscription.status ===
                                                     'trialing'
                                                   ? 'bg-amber-100 text-amber-900'
@@ -145,7 +113,7 @@ const usagePercent = computed(() => {
                                             subscription.period_ends_at_display
                                         }}
                                     </template>
-                                    <template v-else>—</template>
+                                    <template v-else>{{ subscription.status === 'active' ? 'Aktif tanpa batas waktu' : 'Belum ada periode berbayar' }}</template>
                                 </p>
                             </div>
                             <p class="text-lg font-semibold">
@@ -251,7 +219,7 @@ const usagePercent = computed(() => {
             <section class="app-card p-5">
                 <div class="mb-4 flex items-center gap-2">
                     <div
-                        class="bg-primary/10 text-primary flex size-9 items-center justify-center rounded-lg"
+                        class="bg-brand/10 text-brand-dark flex size-9 items-center justify-center rounded-lg"
                     >
                         <MonitorSmartphone class="size-4" />
                     </div>
@@ -265,7 +233,7 @@ const usagePercent = computed(() => {
                 </div>
                 <div class="bg-muted h-2.5 overflow-hidden rounded-full">
                     <div
-                        class="bg-primary h-full rounded-full"
+                        class="bg-brand h-full rounded-full"
                         :style="{ width: `${usagePercent}%` }"
                     />
                 </div>
@@ -274,48 +242,28 @@ const usagePercent = computed(() => {
                 </p>
             </section>
 
-            <section class="app-card p-5">
-                <div
-                    class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between"
-                >
-                    <div class="flex items-center gap-3">
-                        <div
-                            class="bg-primary/10 text-primary flex size-9 items-center justify-center rounded-lg"
-                        >
-                            <Receipt class="size-4" />
-                        </div>
-                        <div>
-                            <h3 class="text-sm font-semibold">
-                                Pembayaran berikutnya
-                            </h3>
-                            <p class="text-lg font-bold">
-                                {{ subscription.renewal_price_formatted }}
-                            </p>
-                            <p
-                                v-if="subscription.has_period_end"
-                                class="text-muted-foreground text-xs"
-                            >
-                                <Calendar class="mr-1 inline size-3" />
-                                {{ subscription.period_ends_at_display }}
-                            </p>
-                        </div>
-                    </div>
+            <section class="app-card flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between">
+                <div class="flex items-start gap-3">
+                    <Receipt class="mt-1 size-5 shrink-0 text-brand-dark" />
+                    <div><h3 class="font-semibold">Pembayaran melalui transfer BCA</h3>
+                    <p class="text-muted-foreground mt-1 text-sm leading-6">Buat tagihan, transfer sesuai nominal, lalu unggah bukti. Langganan diperbarui setelah pembayaran diverifikasi.</p></div>
                 </div>
+                <p class="shrink-0 text-sm text-muted-foreground">Tanpa pendebitan otomatis</p>
             </section>
         </div>
 
-        <div v-show="tab === 'invoices'" class="app-card overflow-hidden">
+        <div class="app-card overflow-hidden">
             <div class="border-b px-5 py-4">
                 <h2 class="font-semibold">Tagihan</h2>
                 <p class="text-muted-foreground text-sm">
-                    Riwayat pembayaran langganan.
+                    Tagihan dan status verifikasi pembayaran transfer BCA.
                 </p>
             </div>
             <div
                 v-if="invoices.length === 0"
                 class="text-muted-foreground px-5 py-8 text-sm"
             >
-                Belum ada tagihan.
+                Belum ada tagihan. Pilih paket untuk membuat tagihan pertama Anda.
             </div>
             <div v-else class="overflow-x-auto">
                 <table class="w-full text-sm">
@@ -352,13 +300,13 @@ const usagePercent = computed(() => {
                             </td>
                             <td class="px-5 py-3 text-right">
                                 <Button
-                                    v-if="invoice.status === 'pending'"
-                                    variant="link"
+                                                                        variant="link"
                                     size="sm"
                                     as-child
                                 >
                                     <Link :href="invoice.purchase_url"
-                                        >Bayar</Link
+                                        >
+                                        {{ invoice.status_label === 'Menunggu pembayaran' ? 'Bayar' : 'Lihat detail' }}</Link
                                     >
                                 </Button>
                             </td>

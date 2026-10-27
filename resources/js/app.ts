@@ -23,9 +23,6 @@ void createInertiaApp({
                 return null;
             case name.startsWith("onboarding/"):
                 return null;
-            case name === "settings/Index":
-            case name === "settings/Subscription":
-                return AppLayout;
             case name.startsWith("settings/"):
                 return [AppLayout, SettingsLayout];
             default:

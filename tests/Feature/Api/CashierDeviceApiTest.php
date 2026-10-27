@@ -512,7 +512,8 @@ class CashierDeviceApiTest extends TestCase
             'unit_conversion' => 1,
             'quantity_in_base_unit' => 11,
             'stock_processed' => false,
-            'unit_cost' => 9000,
+            'unit_cost' => null,
+            'costing_status' => 'pending',
         ]);
         $this->assertSame(10, $product->refresh()->stock_quantity);
 
@@ -1960,6 +1961,25 @@ class CashierDeviceApiTest extends TestCase
             ->assertJsonPath('pagination.total', 1)
             ->assertJsonMissing(['number' => 'ADJ-OTHER']);
         $this->assertSame(3, InventoryTransaction::query()->where('user_id', $cashier->id)->count());
+    }
+
+    public function test_cashier_receiving_delivery_survives_draft_edits_and_reaches_valuation(): void
+    {
+        [$machine, $token] = $this->configuredMachine();
+        User::factory()->create(['username' => 'Kasir01']);
+        $product = $this->product();
+        $unit = $product->units()->where('is_base_unit', true)->firstOrFail();
+        $headers = [...$this->deviceHeaders($machine, $token), 'Authorization' => 'Bearer '.$this->login($machine, $token)];
+        $items = [['product_id' => $product->id, 'product_unit_id' => $unit->id, 'quantity' => 10, 'unit_cost' => 9000]];
+        $response = $this->withHeaders($headers)->postJson('/api/cashier/inventory/receivings', ['complete' => false, 'delivery_cost' => 20000, 'items' => $items])->assertCreated();
+        $id = $response->json('operation.id');
+        $this->withHeaders($headers)->getJson("/api/cashier/inventory/receivings/{$id}")->assertOk()->assertJsonPath('draft.delivery_cost', 20000)->assertJsonPath('draft.delivery_cost_label', 'Rp 20.000')->assertJsonPath('draft.landed_total_label', 'Rp 110.000');
+        // An older caller omitting the optional charge must not erase the saved charge.
+        $this->withHeaders($headers)->putJson("/api/cashier/inventory/receivings/{$id}", ['complete' => true, 'items' => $items])->assertOk();
+        $this->assertDatabaseHas('stock_receiving_items', ['stock_receiving_id' => $id, 'unit_cost' => 9000, 'allocated_delivery_cost' => 20000]);
+        $this->withHeaders($headers)->getJson("/api/cashier/inventory/receivings/{$id}")->assertOk()->assertJsonPath('draft.lines.0.allocated_delivery_cost_label', 'Rp 20.000')->assertJsonPath('draft.lines.0.landed_subtotal_label', 'Rp 110.000');
+        $this->withHeaders($headers)->postJson('/api/cashier/inventory/receivings', ['delivery_cost' => -1, 'items' => $items])->assertUnprocessable()->assertJsonValidationErrors('delivery_cost');
+        $this->assertEquals(200000, InventoryBalance::query()->where('product_id', $product->id)->value('stock_value'));
     }
 
     public function test_cashier_receiving_picker_uses_base_stock_and_saves_every_line_field(): void

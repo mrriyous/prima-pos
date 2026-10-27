@@ -1,6 +1,14 @@
 <script setup lang="ts">
 import { Head, router, useForm, usePage } from '@inertiajs/vue3';
-import { Barcode, ImagePlus, Layers, Package, Save } from '@lucide/vue';
+import {
+    Barcode,
+    ImagePlus,
+    Layers,
+    Package,
+    Plus,
+    Save,
+    Trash2,
+} from '@lucide/vue';
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import CustomSelect from '@/components/form/CustomSelect.vue';
 import InputError from '@/components/form/InputError.vue';
@@ -27,6 +35,36 @@ type ProductCategoryOption = {
     code: string;
     option_label: string;
 };
+
+type CreateProductUnit = {
+    client_id: number;
+    name: string;
+    abbreviation: string;
+    conversion_quantity: number | string;
+    price: number | null;
+    price_wholesale: number | null;
+    is_default_sale_unit: boolean;
+    is_default_purchase_unit: boolean;
+    allows_decimal_quantity: boolean;
+    barcode: string;
+};
+
+let nextUnitId = 1;
+
+function newUnit(base = false): CreateProductUnit {
+    return {
+        client_id: nextUnitId++,
+        name: base ? 'Piece' : '',
+        abbreviation: base ? 'PC' : '',
+        conversion_quantity: base ? 1 : '',
+        price: null,
+        price_wholesale: null,
+        is_default_sale_unit: base,
+        is_default_purchase_unit: base,
+        allows_decimal_quantity: false,
+        barcode: '',
+    };
+}
 const props = withDefaults(
     defineProps<{
         product: ProductFormData | null;
@@ -49,12 +87,7 @@ const form = useForm({
     image: null as File | null,
     image_crop: null as ProductImageCrop | null,
     remove_image: false,
-    unit_name: 'Piece',
-    unit_abbreviation: 'PC',
-    price: null as number | null,
-    price_wholesale: null as number | null,
-    allows_decimal_quantity: false,
-    barcode: '',
+    units: [newUnit(true)],
 });
 const imageInput = ref<HTMLInputElement | null>(null);
 const pendingImage = ref<File | null>(null);
@@ -125,8 +158,43 @@ const categoryOptions = computed(() => [
     })),
 ]);
 const baseUnit = computed(
-    () => props.product?.base_unit ?? form.unit_name.trim(),
+    () => props.product?.base_unit ?? form.units[0]?.name.trim(),
 );
+const baseUnitAbbreviation = computed(
+    () => form.units[0]?.abbreviation.trim() || form.units[0]?.name.trim(),
+);
+
+function addUnit(): void {
+    form.units.push(newUnit());
+}
+
+function removeUnit(index: number): void {
+    const [removed] = form.units.splice(index, 1);
+    if (removed.is_default_sale_unit) {
+        form.units[0].is_default_sale_unit = true;
+    }
+    if (removed.is_default_purchase_unit) {
+        form.units[0].is_default_purchase_unit = true;
+    }
+}
+
+function setDefaultUnit(
+    role: 'is_default_sale_unit' | 'is_default_purchase_unit',
+    selectedIndex: number,
+): void {
+    form.units.forEach((unit, index) => {
+        unit[role] = index === selectedIndex;
+    });
+}
+
+function unitError(
+    index: number,
+    field: keyof Omit<CreateProductUnit, 'client_id'>,
+): string | undefined {
+    return (form.errors as Record<string, string | undefined>)[
+        `units.${index}.${field}`
+    ];
+}
 
 const page = usePage();
 const requestedTab = new URLSearchParams(page.url.split('?')[1]).get('tab');
@@ -153,12 +221,21 @@ watch(activeTab, (tab) => {
 function submit(): void {
     const options = { preserveScroll: true };
     if (props.product) {
-        form.transform((data) => ({ ...data, _method: 'put' })).post(
-            `/products/${props.product.id}`,
-            options,
-        );
+        form.transform(({ units: _units, ...data }) => ({
+            ...data,
+            _method: 'put',
+        })).post(`/products/${props.product.id}`, options);
     } else {
-        form.post('/products', options);
+        form.transform((data) => ({
+            ...data,
+            units: data.units.map(
+                ({ client_id: _clientId, ...unit }, index) => ({
+                    ...unit,
+                    conversion_quantity:
+                        index === 0 ? 1 : unit.conversion_quantity,
+                }),
+            ),
+        })).post('/products', options);
     }
 }
 defineOptions({
@@ -188,8 +265,7 @@ defineOptions({
                 >
             </p>
             <p v-else class="text-muted-foreground mt-2">
-                Isi data utama dan satuan dasar. Satuan lain dan barcode
-                tambahan bisa diatur setelah produk disimpan.
+                Isi data produk, lalu tambahkan semua satuan, harga, dan barcode sebelum menyimpan.
             </p>
         </header>
 
@@ -280,98 +356,345 @@ defineOptions({
                         class="app-card-body flex flex-col gap-5"
                     >
                         <div>
-                            <h2 class="font-semibold">
-                                Satuan dasar & harga jual
-                            </h2>
+                            <h2 class="font-semibold">Satuan & Harga</h2>
                             <p class="text-muted-foreground mt-1 text-sm">
-                                Satuan dasar untuk menghitung stok, misalnya
-                                Piece atau Botol. Untuk barang timbang seperti
-                                beras, pakai Kilogram dan centang Bisa dijual
-                                desimal.
+                                Satuan pertama menjadi dasar perhitungan stok.
+                                Tambahkan kemasan lain seperti Dus atau Renceng
+                                beserta harga dan barcode masing-masing.
                             </p>
                         </div>
-                        <div class="grid gap-5 sm:grid-cols-2">
-                            <div class="app-form-field">
-                                <Label for="unit-name" required
-                                    >Nama satuan</Label
+                        <InputError :message="form.errors.units" />
+                        <div class="grid gap-4">
+                            <article
+                                v-for="(unit, index) in form.units"
+                                :key="unit.client_id"
+                                class="overflow-hidden rounded-xl border"
+                            >
+                                <header
+                                    class="bg-muted/35 flex items-center justify-between gap-3 border-b px-4 py-3"
                                 >
-                                <Input
-                                    id="unit-name"
-                                    v-model="form.unit_name"
-                                    autocomplete="off"
-                                    required
-                                />
-                                <InputError :message="form.errors.unit_name" />
-                            </div>
-                            <div class="app-form-field">
-                                <Label for="unit-abbreviation" required>Singkatan</Label>
-                                <Input
-                                    id="unit-abbreviation"
-                                    v-model="form.unit_abbreviation"
-                                    autocomplete="off"
-                                    required
-                                />
-                                <InputError :message="form.errors.unit_abbreviation"/>
-                            </div>
-                            <div class="app-form-field">
-                                <Label for="price" required>Harga jual</Label>
-                                <CurrencyInput
-                                    id="price"
-                                    v-model="form.price"
-                                    required
-                                />
-                                <InputError :message="form.errors.price" />
-                            </div>
-                            <div class="app-form-field">
-                                <Label for="price-wholesale" required
-                                    >Harga grosir</Label
+                                    <div class="min-w-0">
+                                        <div
+                                            class="flex flex-wrap items-center gap-2"
+                                        >
+                                            <h3 class="font-medium">
+                                                {{
+                                                    index === 0
+                                                        ? 'Satuan dasar'
+                                                        : `Satuan ${index + 1}`
+                                                }}
+                                            </h3>
+                                            <span
+                                                v-if="index === 0"
+                                                class="border-primary/25 bg-primary/10 text-primary rounded-md border px-2 py-0.5 text-xs font-medium"
+                                            >
+                                                Dasar stok
+                                            </span>
+                                        </div>
+                                        <p
+                                            class="text-muted-foreground mt-0.5 truncate text-xs"
+                                        >
+                                            {{
+                                                index === 0
+                                                    ? 'Nilai stok dan harga modal dihitung dalam satuan ini.'
+                                                    : `Tentukan isi dalam ${baseUnitAbbreviation || 'satuan dasar'}.`
+                                            }}
+                                        </p>
+                                    </div>
+                                    <Button
+                                        v-if="index > 0"
+                                        type="button"
+                                        variant="outline"
+                                        size="icon-sm"
+                                        class="border-destructive/40 text-destructive hover:bg-destructive/10 hover:text-destructive"
+                                        :aria-label="`Hapus satuan ${index + 1}`"
+                                        @click="removeUnit(index)"
+                                    >
+                                        <Trash2 />
+                                    </Button>
+                                </header>
+
+                                <div
+                                    class="grid gap-5 p-4 sm:grid-cols-2 lg:grid-cols-6"
                                 >
-                                <CurrencyInput
-                                    id="price-wholesale"
-                                    v-model="form.price_wholesale"
-                                    required
-                                />
-                                <InputError
-                                    :message="form.errors.price_wholesale"
-                                />
-                            </div>
-                            <div class="app-form-field sm:col-span-2">
-                                <Label for="barcode">Barcode</Label>
-                                <Input
-                                    id="barcode"
-                                    v-model="form.barcode"
-                                    class="font-mono"
-                                    inputmode="numeric"
-                                    autocomplete="off"
-                                    placeholder="Opsional"
-                                />
-                                <InputError :message="form.errors.barcode" />
-                            </div>
-                            <label class="flex cursor-pointer items-start gap-3 rounded-lg border p-4 sm:col-span-2">
-                                <Checkbox v-model="form.allows_decimal_quantity" class="mt-0.5"/>
-                                <span>
-                                    <span class="block text-sm font-medium">Bisa dijual desimal</span>
-                                    <span class="text-muted-foreground mt-1 block text-xs leading-5">
-                                        Harga jual dihitung per satuan, misalnya per kg. Kasir
-                                        memasukkan berat dari timbangan, misalnya 2,5.
-                                    </span>
-                                </span>
-                            </label>
+                                    <div class="app-form-field lg:col-span-3">
+                                        <Label
+                                            :for="`unit-${index}-name`"
+                                            required
+                                            >Nama satuan</Label
+                                        >
+                                        <Input
+                                            :id="`unit-${index}-name`"
+                                            v-model="unit.name"
+                                            :placeholder="
+                                                index === 0 ? 'Piece' : 'Dus'
+                                            "
+                                            autocomplete="off"
+                                            required
+                                        />
+                                        <InputError
+                                            :message="unitError(index, 'name')"
+                                        />
+                                    </div>
+                                    <div class="app-form-field lg:col-span-3">
+                                        <Label
+                                            :for="`unit-${index}-abbreviation`"
+                                            required
+                                            >Singkatan</Label
+                                        >
+                                        <Input
+                                            :id="`unit-${index}-abbreviation`"
+                                            v-model="unit.abbreviation"
+                                            :placeholder="
+                                                index === 0 ? 'PC' : 'DUS'
+                                            "
+                                            autocomplete="off"
+                                            required
+                                        />
+                                        <InputError
+                                            :message="
+                                                unitError(index, 'abbreviation')
+                                            "
+                                        />
+                                    </div>
+                                    <div
+                                        v-if="index > 0"
+                                        class="app-form-field lg:col-span-2"
+                                    >
+                                        <Label
+                                            :for="`unit-${index}-conversion`"
+                                            required
+                                            >Isi satuan</Label
+                                        >
+                                        <div class="relative">
+                                            <Input
+                                                :id="`unit-${index}-conversion`"
+                                                v-model="
+                                                    unit.conversion_quantity
+                                                "
+                                                type="number"
+                                                min="0.0001"
+                                                step="0.0001"
+                                                class="pr-20"
+                                                required
+                                            />
+                                            <span
+                                                class="text-muted-foreground pointer-events-none absolute inset-y-0 right-4 flex max-w-16 items-center truncate text-sm"
+                                            >
+                                                {{ baseUnitAbbreviation }}
+                                            </span>
+                                        </div>
+                                        <InputError
+                                            :message="
+                                                unitError(
+                                                    index,
+                                                    'conversion_quantity',
+                                                )
+                                            "
+                                        />
+                                    </div>
+                                    <div
+                                        class="app-form-field"
+                                        :class="
+                                            index === 0
+                                                ? 'lg:col-span-3'
+                                                : 'lg:col-span-2'
+                                        "
+                                    >
+                                        <Label
+                                            :for="`unit-${index}-price`"
+                                            required
+                                            >Harga Jual</Label
+                                        >
+                                        <CurrencyInput
+                                            :id="`unit-${index}-price`"
+                                            v-model="unit.price"
+                                            required
+                                        />
+                                        <InputError
+                                            :message="unitError(index, 'price')"
+                                        />
+                                    </div>
+                                    <div
+                                        class="app-form-field"
+                                        :class="
+                                            index === 0
+                                                ? 'lg:col-span-3'
+                                                : 'lg:col-span-2'
+                                        "
+                                    >
+                                        <Label
+                                            :for="`unit-${index}-wholesale-price`"
+                                            required
+                                            >Harga Grosir</Label
+                                        >
+                                        <CurrencyInput
+                                            :id="`unit-${index}-wholesale-price`"
+                                            v-model="unit.price_wholesale"
+                                            required
+                                        />
+                                        <InputError
+                                            :message="
+                                                unitError(
+                                                    index,
+                                                    'price_wholesale',
+                                                )
+                                            "
+                                        />
+                                    </div>
+                                    <div class="app-form-field lg:col-span-6">
+                                        <Label :for="`unit-${index}-barcode`"
+                                            >Barcode</Label
+                                        >
+                                        <Input
+                                            :id="`unit-${index}-barcode`"
+                                            v-model="unit.barcode"
+                                            class="font-mono"
+                                            inputmode="numeric"
+                                            autocomplete="off"
+                                            placeholder="Opsional — scan atau ketik barcode kemasan"
+                                            @keydown.enter.prevent
+                                        />
+                                        <InputError
+                                            :message="
+                                                unitError(index, 'barcode')
+                                            "
+                                        />
+                                    </div>
+                                </div>
+
+                                <div
+                                    class="grid gap-2 border-t p-4 sm:grid-cols-3"
+                                >
+                                    <label
+                                        class="flex cursor-pointer items-start gap-3 rounded-lg border p-3"
+                                        :class="
+                                            unit.is_default_sale_unit
+                                                ? 'border-primary/40 bg-primary/5'
+                                                : ''
+                                        "
+                                    >
+                                        <input
+                                            type="radio"
+                                            name="default-sale-unit"
+                                            class="text-primary focus:ring-primary mt-0.5 size-4"
+                                            :checked="unit.is_default_sale_unit"
+                                            @change="
+                                                setDefaultUnit(
+                                                    'is_default_sale_unit',
+                                                    index,
+                                                )
+                                            "
+                                        />
+                                        <span>
+                                            <span
+                                                class="block text-sm font-medium"
+                                                >Penjualan Utama</span
+                                            >
+                                            <span
+                                                class="text-muted-foreground mt-0.5 block text-xs leading-5"
+                                                >Dipilih otomatis saat
+                                                menjual.</span
+                                            >
+                                        </span>
+                                    </label>
+                                    <label
+                                        class="flex cursor-pointer items-start gap-3 rounded-lg border p-3"
+                                        :class="
+                                            unit.is_default_purchase_unit
+                                                ? 'border-primary/40 bg-primary/5'
+                                                : ''
+                                        "
+                                    >
+                                        <input
+                                            type="radio"
+                                            name="default-purchase-unit"
+                                            class="text-primary focus:ring-primary mt-0.5 size-4"
+                                            :checked="
+                                                unit.is_default_purchase_unit
+                                            "
+                                            @change="
+                                                setDefaultUnit(
+                                                    'is_default_purchase_unit',
+                                                    index,
+                                                )
+                                            "
+                                        />
+                                        <span>
+                                            <span
+                                                class="block text-sm font-medium"
+                                                >Pembelian Utama</span
+                                            >
+                                            <span
+                                                class="text-muted-foreground mt-0.5 block text-xs leading-5"
+                                                >Dipilih otomatis saat menerima
+                                                stok.</span
+                                            >
+                                        </span>
+                                    </label>
+                                    <label
+                                        class="flex cursor-pointer items-start gap-3 rounded-lg border p-3"
+                                        :class="
+                                            unit.allows_decimal_quantity
+                                                ? 'border-primary/40 bg-primary/5'
+                                                : ''
+                                        "
+                                    >
+                                        <Checkbox
+                                            v-model="
+                                                unit.allows_decimal_quantity
+                                            "
+                                            class="mt-0.5"
+                                        />
+                                        <span>
+                                            <span
+                                                class="block text-sm font-medium"
+                                                >Bisa dijual desimal</span
+                                            >
+                                            <span
+                                                class="text-muted-foreground mt-0.5 block text-xs leading-5"
+                                                >Untuk berat seperti 2,5
+                                                kg.</span
+                                            >
+                                        </span>
+                                    </label>
+                                </div>
+                            </article>
+
+                            <Button
+                                type="button"
+                                variant="outline"
+                                size="field"
+                                class="border-dashed"
+                                @click="addUnit"
+                            >
+                                <Plus />
+                                Tambah satuan lain
+                            </Button>
                         </div>
                     </section>
                     <section class="app-card-body flex flex-col gap-5">
                         <h2 class="font-semibold">Gambar produk</h2>
-                        <div class="flex flex-col gap-5 sm:flex-row sm:items-center">
-                            <div class="size-40 shrink-0 overflow-hidden rounded-lg border bg-slate-50">
+                        <div
+                            class="flex flex-col gap-5 sm:flex-row sm:items-center"
+                        >
+                            <div
+                                class="size-40 shrink-0 overflow-hidden rounded-lg border bg-slate-50"
+                            >
                                 <img
                                     v-if="imagePreview"
                                     :src="imagePreview"
                                     :alt="`Gambar ${form.name || 'produk'}`"
                                     class="size-full object-cover"
                                 />
-                                <div v-else class="text-muted-foreground flex size-full flex-col items-center justify-center gap-2 p-4 text-center">
+                                <div
+                                    v-else
+                                    class="text-muted-foreground flex size-full flex-col items-center justify-center gap-2 p-4 text-center"
+                                >
                                     <ImagePlus class="size-8" />
-                                    <span class="text-sm">Belum ada gambar</span>
+                                    <span class="text-sm"
+                                        >Belum ada gambar</span
+                                    >
                                 </div>
                             </div>
                             <div class="flex flex-col gap-3">
@@ -389,7 +712,11 @@ defineOptions({
                                         size="sm"
                                         @click="imageInput?.click()"
                                     >
-                                        {{ imagePreview ? 'Ganti gambar' : 'Pilih gambar' }}
+                                        {{
+                                            imagePreview
+                                                ? 'Ganti gambar'
+                                                : 'Pilih gambar'
+                                        }}
                                     </Button>
                                     <Button
                                         type="button"
@@ -401,10 +728,18 @@ defineOptions({
                                         Hapus
                                     </Button>
                                 </div>
-                                <p class="text-muted-foreground text-xs leading-5">
-                                    JPG, PNG, atau WebP. Maksimal 10 MB dan minimal 256×256 piksel.
+                                <p
+                                    class="text-muted-foreground text-xs leading-5"
+                                >
+                                    JPG, PNG, atau WebP. Maksimal 10 MB dan
+                                    minimal 256×256 piksel.
                                 </p>
-                                <InputError :message="form.errors.image || form.errors.image_crop"/>
+                                <InputError
+                                    :message="
+                                        form.errors.image ||
+                                        form.errors.image_crop
+                                    "
+                                />
                             </div>
                         </div>
                     </section>
@@ -413,8 +748,14 @@ defineOptions({
                         <h2 class="font-semibold">Harga Modal & Stok</h2>
                         <div class="grid gap-5 sm:grid-cols-2">
                             <div class="app-form-field">
-                                <Label for="cost-price" required>Harga Modal</Label>
-                                <CurrencyInput id="cost-price" v-model="form.cost_price" required/>
+                                <Label for="cost-price" required
+                                    >Harga Modal</Label
+                                >
+                                <CurrencyInput
+                                    id="cost-price"
+                                    v-model="form.cost_price"
+                                    required
+                                />
                                 <InputError :message="form.errors.cost_price" />
                                 <p class="text-muted-foreground text-xs">
                                     Harga beli per satuan dasar. Dipakai untuk
@@ -422,7 +763,9 @@ defineOptions({
                                 </p>
                             </div>
                             <div class="app-form-field">
-                                <Label for="minimum-stock" required>Batas Stok Minimum</Label>
+                                <Label for="minimum-stock" required
+                                    >Batas Stok Minimum</Label
+                                >
                                 <div class="relative">
                                     <Input
                                         id="minimum-stock"
@@ -433,32 +776,60 @@ defineOptions({
                                         class="pr-24"
                                         required
                                     />
-                                    <span v-if="baseUnit" class="text-muted-foreground pointer-events-none absolute inset-y-0 right-4 flex max-w-20 items-center truncate text-sm">{{ baseUnit }}</span>
+                                    <span
+                                        v-if="baseUnit"
+                                        class="text-muted-foreground pointer-events-none absolute inset-y-0 right-4 flex max-w-20 items-center truncate text-sm"
+                                        >{{ baseUnit }}</span
+                                    >
                                 </div>
-                                <InputError :message="form.errors.minimum_stock" />
+                                <InputError
+                                    :message="form.errors.minimum_stock"
+                                />
                                 <p class="text-muted-foreground text-xs">
-                                    Peringatan muncul saat stok di bawah batas ini.
+                                    Peringatan muncul saat stok di bawah batas
+                                    ini.
                                 </p>
                             </div>
-                            <label class="flex cursor-pointer items-start gap-3 rounded-lg border p-4 sm:col-span-2">
-                                <Checkbox v-model="form.is_active" class="mt-0.5"/>
+                            <label
+                                class="flex cursor-pointer items-start gap-3 rounded-lg border p-4 sm:col-span-2"
+                            >
+                                <Checkbox
+                                    v-model="form.is_active"
+                                    class="mt-0.5"
+                                />
                                 <span>
-                                    <span class="block text-sm font-medium">Produk Aktif</span>
-                                    <span class="text-muted-foreground mt-1 block text-xs leading-5">
-                                        Aktifkan agar produk dapat dijual dikasir.
+                                    <span class="block text-sm font-medium"
+                                        >Produk Aktif</span
+                                    >
+                                    <span
+                                        class="text-muted-foreground mt-1 block text-xs leading-5"
+                                    >
+                                        Aktifkan agar produk dapat dijual
+                                        dikasir.
                                     </span>
                                 </span>
                             </label>
                         </div>
                     </section>
 
-                    <div class="app-card-body flex flex-col-reverse gap-3 sm:flex-row sm:items-center sm:justify-end">
-                        <p v-if="product && form.isDirty" class="text-sm font-medium text-amber-700">
+                    <div
+                        class="app-card-body flex flex-col-reverse gap-3 sm:flex-row sm:items-center sm:justify-end"
+                    >
+                        <p
+                            v-if="product && form.isDirty"
+                            class="text-sm font-medium text-amber-700"
+                        >
                             Ada perubahan data produk yang belum disimpan.
                         </p>
                         <Button type="submit" :disabled="form.processing">
                             <Save class="size-4" />
-                            {{ form.processing ? 'Menyimpan…' : product ? 'Simpan produk' : 'Buat Produk' }}
+                            {{
+                                form.processing
+                                    ? 'Menyimpan…'
+                                    : product
+                                      ? 'Simpan produk'
+                                      : 'Buat Produk'
+                            }}
                         </Button>
                     </div>
                 </form>

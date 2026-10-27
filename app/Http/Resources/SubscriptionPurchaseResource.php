@@ -27,7 +27,10 @@ class SubscriptionPurchaseResource extends JsonResource
             'proration_days' => $this->proration_days,
             'billing_period_days' => $this->billing_period_days,
             'billing_period_ends_at_display' => $this->billing_period_ends_at_display,
-            'payment_ready' => $this->reusablePayment !== null,
+            'payment_status' => $this->manualPayment?->status,
+            'sender_name' => $this->manualPayment?->sender_name,
+            'review_note' => $this->manualPayment?->review_note,
+            'proof_url' => $this->manualPayment?->proof_path ? route('subscription.purchase.proof', $this->transaction_number) : null,
         ];
     }
 }

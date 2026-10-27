@@ -208,14 +208,10 @@ async function revokeDeviceToken(machine: PosMachineFormValue): Promise<void> {
         >
             <span>{{ seat_limit_message }}</span>
             <Button size="sm" as-child class="shrink-0">
-                <a
-                    href="https://wa.me/6285830154309?text=Halo%2C%20saya%20ingin%20menambah%20kapasitas%20Mesin%20POS."
-                    target="_blank"
-                    rel="noopener noreferrer"
-                >
+                <Link href="/settings/subscription">
                     Tambah kapasitas
                     <ArrowRight />
-                </a>
+                </Link>
             </Button>
         </div>
 

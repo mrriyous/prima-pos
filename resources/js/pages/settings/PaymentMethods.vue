@@ -2,7 +2,7 @@
 import { Head, router, useForm } from '@inertiajs/vue3';
 import { Lock, Pencil, Plus, Trash } from '@lucide/vue';
 import { computed, ref } from 'vue';
-import Heading from '@/components/layout/Heading.vue';
+import SettingsPageHeader from '@/components/layout/SettingsPageHeader.vue';
 import InputError from '@/components/form/InputError.vue';
 import { confirmDialog } from '@/composables/useConfirmDialog';
 import { Button } from '@/components/ui/button';
@@ -170,14 +170,11 @@ async function deleteMethod(method: PaymentMethodRow): Promise<void> {
 <template>
     <Head title="Metode pembayaran" />
 
-    <h1 class="sr-only">Metode pembayaran</h1>
-
     <div class="space-y-6">
         <div
             class="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between"
         >
-            <Heading
-                variant="small"
+            <SettingsPageHeader
                 title="Metode pembayaran"
                 description="Atur metode yang muncul di kasir dan field yang wajib atau opsional diisi."
             />

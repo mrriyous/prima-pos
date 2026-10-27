@@ -153,10 +153,11 @@ class OpeningStockImportService
             'cost_price' => $row->pieceCost,
             'minimum_stock' => 0,
             'is_active' => true,
-            'unit_name' => 'Piece',
-            'unit_abbreviation' => 'PC',
-            'price' => $row->pieceRetail,
-            'price_wholesale' => $row->pieceWholesale,
+            'units' => [[
+                'name' => 'Piece', 'abbreviation' => 'PC', 'conversion_quantity' => 1,
+                'price' => $row->pieceRetail, 'price_wholesale' => $row->pieceWholesale,
+                'allows_decimal_quantity' => false, 'is_default_sale_unit' => true, 'is_default_purchase_unit' => true,
+            ]],
         ]);
     }
 

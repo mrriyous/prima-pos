@@ -315,6 +315,7 @@ defineOptions({
                             ini mengikuti lokasi yang dipilih dan selisih
                             dihitung otomatis.
                         </p>
+                        <p class="text-muted-foreground mt-1 text-sm">Stok bertambah menggunakan modal barang tercatat, atau modal katalog saat stok kosong, tanpa tambahan pengiriman. Stok berkurang mengikuti metode HPP yang berlaku saat diproses.</p>
                     </div>
                     <div class="app-form-field">
                         <Label for="adjustment-product-search"
@@ -512,7 +513,7 @@ defineOptions({
                                 {{ decreasedLines }} turun
                             </span>
                             <span>
-                                Perubahan nilai
+                                Estimasi perubahan nilai
                                 <strong
                                     class="tabular-nums"
                                     :class="changeClass(netValue)"

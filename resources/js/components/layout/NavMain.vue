@@ -1,7 +1,11 @@
 <script setup lang="ts">
-import { Link, usePage } from "@inertiajs/vue3";
-import { ChevronRight } from "@lucide/vue";
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { Link, usePage } from '@inertiajs/vue3';
+import { ChevronRight } from '@lucide/vue';
+import {
+    Collapsible,
+    CollapsibleContent,
+    CollapsibleTrigger,
+} from '@/components/ui/collapsible';
 import {
     SidebarGroup,
     SidebarMenu,
@@ -11,16 +15,16 @@ import {
     SidebarMenuSubButton,
     SidebarMenuSubItem,
     useSidebar,
-} from "@/components/ui/sidebar";
-import { toUrl } from "@/lib/utils";
-import type { NavItem } from "@/types";
-import { onMounted, reactive, watch } from "vue";
+} from '@/components/ui/sidebar';
+import { toUrl } from '@/lib/utils';
+import type { NavItem } from '@/types';
+import { onMounted, reactive, watch } from 'vue';
 
 const props = defineProps<{
     items: NavItem[];
 }>();
 
-const storageKey = "primapos-sidebar-sections";
+const storageKey = 'primapos-sidebar-sections';
 
 const page = usePage();
 const { state } = useSidebar();
@@ -31,14 +35,14 @@ type NavTarget = {
 };
 
 function normalizePath(path: string): string {
-    if (path.length > 1 && path.endsWith("/")) {
+    if (path.length > 1 && path.endsWith('/')) {
         return path.slice(0, -1);
     }
 
     return path;
 }
 
-function navTarget(href: NavItem["href"]): NavTarget | null {
+function navTarget(href: NavItem['href']): NavTarget | null {
     if (!href) {
         return null;
     }
@@ -48,22 +52,22 @@ function navTarget(href: NavItem["href"]): NavTarget | null {
         return null;
     }
 
-    const parsed = url.startsWith("http")
+    const parsed = url.startsWith('http')
         ? new URL(url)
-        : new URL(url, "http://localhost");
+        : new URL(url, 'http://localhost');
 
     return {
         path: normalizePath(parsed.pathname),
-        panel: parsed.searchParams.get("panel"),
+        panel: parsed.searchParams.get('panel'),
     };
 }
 
 function currentTarget(): NavTarget {
-    const parsed = new URL(page.url, "http://localhost");
+    const parsed = new URL(page.url, 'http://localhost');
 
     return {
         path: normalizePath(parsed.pathname),
-        panel: parsed.searchParams.get("panel"),
+        panel: parsed.searchParams.get('panel'),
     };
 }
 
@@ -86,7 +90,11 @@ function activeChild(item: NavItem): NavItem | null {
 
     for (const child of item.children ?? []) {
         const target = navTarget(child.href);
-        if (!target || !targetMatches(target, current) || target.path.length <= matchLength) {
+        if (
+            !target ||
+            !targetMatches(target, current) ||
+            target.path.length <= matchLength
+        ) {
             continue;
         }
 
@@ -116,7 +124,10 @@ function itemActive(item: NavItem): boolean {
 }
 
 function childActive(item: NavItem, child: NavItem): boolean {
-    return sameTarget(navTarget(activeChild(item)?.href), navTarget(child.href));
+    return sameTarget(
+        navTarget(activeChild(item)?.href),
+        navTarget(child.href),
+    );
 }
 
 function firstChildHref(item: NavItem): string | null {
@@ -189,7 +200,7 @@ watch(
 
 <template>
     <SidebarGroup
-        class="px-2.5 py-2 group-data-[collapsible=icon]:px-2 group-data-[collapsible=icon]:py-2"
+        class="px-2.5 py-3 group-data-[collapsible=icon]:px-2 group-data-[collapsible=icon]:py-3"
     >
         <SidebarMenu class="gap-1 group-data-[collapsible=icon]:gap-y-3">
             <template v-for="item in items" :key="item.title">
@@ -204,9 +215,11 @@ watch(
                             :href="item.href!"
                             class="group/link relative flex w-full items-center gap-2.5 rounded-lg border px-2.5 py-2 transition-all duration-150"
                             :class="[
-                                state === 'collapsed' ? 'justify-center px-2' : '',
+                                state === 'collapsed'
+                                    ? 'justify-center px-2'
+                                    : '',
                                 itemActive(item)
-                                    ? 'border-primary/40 bg-white/10'
+                                    ? 'border-sidebar-primary/25 bg-sidebar-primary/10'
                                     : 'border-transparent hover:bg-white/5',
                             ]"
                         >
@@ -214,19 +227,26 @@ watch(
                                 class="flex size-7 shrink-0 items-center justify-center rounded-md transition-all group-data-[collapsible=icon]:size-8"
                                 :class="
                                     itemActive(item)
-                                        ? 'bg-primary shadow-sm'
+                                        ? 'bg-sidebar-primary text-sidebar-primary-foreground'
                                         : 'group-hover/link:bg-white/10'
                                 "
                             >
                                 <component
                                     :is="item.icon"
-                                    class="size-4 text-white/70 transition-colors group-hover/link:text-white group-data-[collapsible=icon]:size-5"
-                                    :class="itemActive(item) && 'text-white'"
+                                    class="size-4 transition-colors group-data-[collapsible=icon]:size-5"
+                                    :class="
+                                        itemActive(item)
+                                            ? 'text-sidebar-primary-foreground'
+                                            : 'text-white/65 group-hover/link:text-white'
+                                    "
                                 />
                             </div>
                             <span
                                 class="flex-1 text-sm font-medium text-white/80 transition-colors group-hover/link:text-white group-data-[collapsible=icon]:hidden"
-                                :class="itemActive(item) && 'font-semibold text-white'"
+                                :class="
+                                    itemActive(item) &&
+                                    'text-sidebar-primary font-semibold'
+                                "
                                 >{{ item.title }}</span
                             >
                             <span
@@ -258,7 +278,7 @@ watch(
                                     class="group/link relative flex w-full items-center justify-center rounded-lg border px-2 py-2 transition-all duration-150"
                                     :class="
                                         itemActive(item)
-                                            ? 'border-primary/40 bg-white/10'
+                                            ? 'border-sidebar-primary/25 bg-sidebar-primary/10'
                                             : 'border-transparent hover:bg-white/5'
                                     "
                                 >
@@ -266,14 +286,18 @@ watch(
                                         class="flex size-8 shrink-0 items-center justify-center rounded-md transition-all"
                                         :class="
                                             itemActive(item)
-                                                ? 'bg-primary shadow-sm'
+                                                ? 'bg-sidebar-primary text-sidebar-primary-foreground'
                                                 : 'group-hover/link:bg-white/10'
                                         "
                                     >
                                         <component
                                             :is="item.icon"
-                                            class="size-5 text-white/70 transition-colors group-hover/link:text-white"
-                                            :class="itemActive(item) && 'text-white'"
+                                            class="size-5 transition-colors"
+                                            :class="
+                                                itemActive(item)
+                                                    ? 'text-sidebar-primary-foreground'
+                                                    : 'text-white/65 group-hover/link:text-white'
+                                            "
                                         />
                                     </div>
                                 </Link>
@@ -284,10 +308,10 @@ watch(
                                 <SidebarMenuButton
                                     :is-active="itemActive(item)"
                                     :tooltip="item.title"
-                                    class="h-auto w-full rounded-lg border px-2.5 py-2 transition-all duration-150 hover:bg-white/5 data-[active=true]:border-primary/40 data-[active=true]:bg-white/10 data-[active=true]:hover:bg-white/10"
+                                    class="data-[active=true]:border-sidebar-primary/25 data-[active=true]:bg-sidebar-primary/10 data-[active=true]:hover:bg-sidebar-primary/10 h-auto w-full rounded-lg border px-2.5 py-2 transition-all duration-150 hover:bg-white/5"
                                     :class="
                                         itemActive(item)
-                                            ? 'border-primary/40 bg-white/10'
+                                            ? 'border-sidebar-primary/25 bg-sidebar-primary/10'
                                             : 'border-transparent'
                                     "
                                 >
@@ -295,19 +319,26 @@ watch(
                                         class="flex size-7 shrink-0 items-center justify-center rounded-md transition-all"
                                         :class="
                                             itemActive(item)
-                                                ? 'bg-primary shadow-sm'
+                                                ? 'bg-sidebar-primary text-sidebar-primary-foreground'
                                                 : 'group-hover/menu-button:bg-white/10'
                                         "
                                     >
                                         <component
                                             :is="item.icon"
-                                            class="size-4 text-white/70 transition-colors"
-                                            :class="itemActive(item) && 'text-white'"
+                                            class="size-4 transition-colors"
+                                            :class="
+                                                itemActive(item)
+                                                    ? 'text-sidebar-primary-foreground'
+                                                    : 'text-white/65'
+                                            "
                                         />
                                     </div>
                                     <span
                                         class="flex-1 text-left text-sm font-medium text-white/80"
-                                        :class="itemActive(item) && 'font-semibold text-white'"
+                                        :class="
+                                            itemActive(item) &&
+                                            'text-sidebar-primary font-semibold'
+                                        "
                                         >{{ item.title }}</span
                                     >
                                     <ChevronRight
@@ -326,12 +357,14 @@ watch(
                                     >
                                         <span
                                             v-if="childActive(item, child)"
-                                            class="absolute top-1/2 -left-1.5 h-5 w-0.5 -translate-y-1/2 rounded-full bg-white"
+                                            class="bg-sidebar-primary absolute top-1/2 -left-1.5 h-5 w-0.5 -translate-y-1/2 rounded-full"
                                         />
                                         <SidebarMenuSubButton
                                             as-child
-                                            :is-active="childActive(item, child)"
-                                            class="h-8 pl-3 text-white/65 hover:bg-white/5 hover:text-white data-[active=true]:bg-white/10 data-[active=true]:font-semibold data-[active=true]:text-white"
+                                            :is-active="
+                                                childActive(item, child)
+                                            "
+                                            class="data-[active=true]:bg-sidebar-primary/10 data-[active=true]:text-sidebar-primary h-8 pl-3 text-white/65 hover:bg-white/5 hover:text-white data-[active=true]:font-semibold"
                                         >
                                             <Link
                                                 :href="child.href!"
@@ -343,11 +376,13 @@ watch(
                                                     class="size-4 shrink-0 transition-colors"
                                                     :class="
                                                         childActive(item, child)
-                                                            ? 'text-white'
+                                                            ? 'text-sidebar-primary'
                                                             : 'text-white/55 group-hover/link:text-white'
                                                     "
                                                 />
-                                                <span class="min-w-0 flex-1 truncate">
+                                                <span
+                                                    class="min-w-0 flex-1 truncate"
+                                                >
                                                     {{ child.title }}
                                                 </span>
                                                 <span

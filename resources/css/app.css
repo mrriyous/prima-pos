@@ -63,9 +63,13 @@
     --color-sidebar-border: var(--sidebar-border);
     --color-sidebar-ring: var(--sidebar-ring);
 
-    --color-brand-emerald: #059669;
-    --color-brand-emerald-dark: #047857;
-    --color-brand-ink: hsl(164 48% 8%);
+    --color-brand: var(--brand);
+    --color-brand-dark: var(--brand-dark);
+    --color-action: var(--action);
+    --color-action-foreground: var(--action-foreground);
+    --color-brand-emerald: var(--brand);
+    --color-brand-emerald-dark: var(--brand-dark);
+    --color-brand-ink: var(--foreground);
 }
 
 @media print {
@@ -130,43 +134,53 @@
             'Onest', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji',
             'Segoe UI Emoji', 'Segoe UI Symbol', 'Noto Color Emoji';
     }
+
+    a.text-primary,
+    .text-primary.font-medium,
+    .text-primary.font-semibold {
+        color: var(--brand-dark);
+    }
 }
 
 :root {
-    --background: white;
-    --foreground: hsl(164 35% 12%);
-    --card: hsl(0 0% 100%);
-    --card-foreground: hsl(0 0% 3.9%);
-    --popover: hsl(0 0% 100%);
-    --popover-foreground: hsl(0 0% 3.9%);
-    --primary: #059669;
-    --primary-foreground: hsl(0 0% 100%);
-    --secondary: hsl(0 0% 92.1%);
-    --secondary-foreground: hsl(0 0% 9%);
-    --muted: hsl(0 0% 96.1%);
-    --muted-foreground: hsl(0 0% 45.1%);
-    --accent: hsl(152 45% 94%);
-    --accent-foreground: hsl(161 94% 24%);
+    --brand: #0f8d59;
+    --brand-dark: #0b7048;
+    --background: #ffffff;
+    --foreground: #102018;
+    --card: #ffffff;
+    --card-foreground: #102018;
+    --popover: #ffffff;
+    --popover-foreground: #102018;
+    --primary: #0b7048;
+    --primary-foreground: #ffffff;
+    --action: #b9ff66;
+    --action-foreground: #102018;
+    --secondary: #e7ede4;
+    --secondary-foreground: #173c2d;
+    --muted: #edf2ea;
+    --muted-foreground: #657169;
+    --accent: #e8fbd0;
+    --accent-foreground: #173c2d;
     --destructive: hsl(0 84.2% 60.2%);
     --destructive-foreground: hsl(0 0% 98%);
-    --border: hsl(0 0% 92.8%);
-    --input: hsl(0 0% 89.8%);
-    --ring: #059669;
-    --chart-1: #059669;
-    --chart-2: hsl(142 71% 45%);
-    --chart-3: hsl(197 37% 24%);
-    --chart-4: hsl(43 74% 66%);
-    --chart-5: hsl(27 87% 67%);
+    --border: #dfe7dc;
+    --input: #cfd9cc;
+    --ring: #0f8d59;
+    --chart-1: #0f8d59;
+    --chart-2: #173c2d;
+    --chart-3: #7f9286;
+    --chart-4: #f2bd4e;
+    --chart-5: #ee785f;
     --radius: 0.5rem;
-    --sidebar-background: hsl(164 48% 8%);
-    --sidebar-foreground: hsl(150 15% 94%);
-    --sidebar-primary: #059669;
-    --sidebar-primary-foreground: hsl(0 0% 100%);
-    --sidebar-accent: hsl(163 38% 15%);
-    --sidebar-accent-foreground: hsl(0 0% 100%);
-    --sidebar-border: hsl(163 30% 18%);
-    --sidebar-ring: #059669;
-    --sidebar: hsl(164 48% 8%);
+    --sidebar-background: #102018;
+    --sidebar-foreground: #f4f7f2;
+    --sidebar-primary: #b9ff66;
+    --sidebar-primary-foreground: #102018;
+    --sidebar-accent: #1c3228;
+    --sidebar-accent-foreground: #ffffff;
+    --sidebar-border: #2a4035;
+    --sidebar-ring: #b9ff66;
+    --sidebar: #102018;
 }
 
 .dark {
@@ -210,7 +224,7 @@
         @apply border-border outline-ring/50;
     }
     body {
-        @apply text-foreground antialiased;
+        @apply bg-background text-foreground antialiased;
         background-attachment: fixed;
     }
     .dark body {
@@ -232,11 +246,11 @@
     }
 
     .app-page-title {
-        @apply text-3xl font-semibold tracking-[-0.035em];
+        @apply text-3xl font-semibold tracking-[-0.045em] text-balance;
     }
 
     .app-card {
-        @apply bg-card hover:border-primary/30 rounded-xl border transition-colors duration-200;
+        @apply bg-card hover:border-foreground rounded-2xl border transition-colors duration-200;
     }
 
     .app-card-header {
@@ -245,6 +259,24 @@
 
     .app-card-body {
         @apply p-5;
+    }
+
+    .app-brand-panel {
+        @apply relative overflow-hidden rounded-2xl border border-[#294136] bg-[#102018] text-white;
+    }
+
+    .app-barcode-pattern {
+        background-image: repeating-linear-gradient(
+            90deg,
+            rgb(185 255 102 / 0.35) 0,
+            rgb(185 255 102 / 0.35) 2px,
+            transparent 2px,
+            transparent 7px,
+            rgb(185 255 102 / 0.16) 7px,
+            rgb(185 255 102 / 0.16) 11px,
+            transparent 11px,
+            transparent 16px
+        );
     }
 
     .app-form-stack {

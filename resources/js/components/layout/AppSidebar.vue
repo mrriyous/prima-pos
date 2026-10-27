@@ -216,11 +216,11 @@ const mainNavigation = computed(() =>
 <template>
     <Sidebar collapsible="icon" variant="sidebar">
         <SidebarHeader
-            class="px-4 py-4 group-data-[collapsible=icon]:px-2 group-data-[collapsible=icon]:py-3"
+            class="border-sidebar-border border-b px-4 py-4 group-data-[collapsible=icon]:px-2 group-data-[collapsible=icon]:py-3"
         >
             <Link
                 :href="dashboard()"
-                class="flex items-center justify-center rounded-lg p-2 group-data-[collapsible=icon]:mx-auto group-data-[collapsible=icon]:size-8 group-data-[collapsible=icon]:p-0"
+                class="focus-visible:ring-sidebar-ring flex items-center justify-center rounded-xl p-2 outline-none group-data-[collapsible=icon]:mx-auto group-data-[collapsible=icon]:size-8 group-data-[collapsible=icon]:p-0 focus-visible:ring-2"
             >
                 <AppLogo />
             </Link>

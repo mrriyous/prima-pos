@@ -185,6 +185,7 @@ class DataImportTest extends TestCase
             ->sole();
         $this->assertSame(5.0, (float) $balance->quantity);
         $this->assertSame(1100.0, (float) $balance->average_cost);
+        $this->assertDatabaseHas('inventory_cost_layers', ['inventory_balance_id' => $balance->id, 'original_quantity' => 5, 'remaining_quantity' => 5, 'original_merchandise_value' => 5500]);
         $packBalance = InventoryBalance::withoutGlobalScopes()
             ->where('product_id', $packProduct->id)
             ->where('inventory_location_id', $inventoryLocation->id)

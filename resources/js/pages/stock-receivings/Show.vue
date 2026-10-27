@@ -15,6 +15,8 @@ type Item = {
     new_stock_label: string | null;
     unit_cost_label: string | null;
     subtotal_label: string | null;
+    allocated_delivery_cost_label: string;
+    landed_subtotal_label: string | null;
 };
 
 type Movement = {
@@ -39,6 +41,8 @@ type Receiving = {
     completed_by: string | null;
     completed_at: string | null;
     total_cost_label: string | null;
+    delivery_cost_label: string;
+    landed_total_label: string | null;
     items: Item[];
     movements: Movement[];
 };
@@ -158,6 +162,14 @@ defineOptions({
                         {{ receiving.total_cost_label ?? '—' }}
                     </dd>
                 </div>
+                <div>
+                    <dt class="text-muted-foreground">Biaya pengiriman masuk</dt>
+                    <dd class="mt-1 font-medium">{{ receiving.delivery_cost_label }}</dd>
+                </div>
+                <div>
+                    <dt class="text-muted-foreground">Nilai persediaan total</dt>
+                    <dd class="mt-1 font-semibold">{{ receiving.landed_total_label ?? '—' }}</dd>
+                </div>
                 <div v-if="receiving.notes" class="sm:col-span-2 lg:col-span-4">
                     <dt class="text-muted-foreground">Catatan</dt>
                     <dd class="mt-1 font-medium whitespace-pre-wrap">
@@ -175,7 +187,7 @@ defineOptions({
                 </p>
             </div>
             <div class="overflow-x-auto">
-                <table class="w-full min-w-240 text-sm">
+                <table class="w-full min-w-320 text-sm">
                     <thead class="bg-muted/50 text-muted-foreground">
                         <tr>
                             <th class="px-5 py-3 text-left font-medium">
@@ -196,6 +208,8 @@ defineOptions({
                             <th class="w-40 px-5 py-3 text-right font-medium">
                                 Subtotal
                             </th>
+                            <th class="w-40 px-4 py-3 text-right font-medium">Pengiriman masuk</th>
+                            <th class="w-40 px-4 py-3 text-right font-medium">Nilai persediaan</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -262,6 +276,8 @@ defineOptions({
                             >
                                 {{ item.subtotal_label ?? '—' }}
                             </td>
+                            <td class="px-4 py-3 text-right whitespace-nowrap tabular-nums">{{ item.allocated_delivery_cost_label }}</td>
+                            <td class="px-4 py-3 text-right whitespace-nowrap tabular-nums">{{ item.landed_subtotal_label ?? '—' }}</td>
                         </tr>
                     </tbody>
                     <tfoot v-if="receiving.total_cost_label">
@@ -277,6 +293,8 @@ defineOptions({
                             >
                                 {{ receiving.total_cost_label }}
                             </td>
+                            <td class="px-4 py-3 text-right font-semibold whitespace-nowrap">{{ receiving.delivery_cost_label }}</td>
+                            <td class="px-4 py-3 text-right font-semibold whitespace-nowrap">{{ receiving.landed_total_label }}</td>
                         </tr>
                     </tfoot>
                 </table>

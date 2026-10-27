@@ -88,10 +88,6 @@ class OfflineSaleSyncService
                     'local_time' => $localClock['time'],
                 ]);
                 $sale->payments()->createMany($paymentRows);
-                $costs = Product::withTrashed()
-                    ->whereIn('id', collect($items)->pluck('product_id'))
-                    ->get()
-                    ->mapWithKeys(fn (Product $product): array => [$product->id => $this->inventory->saleCost($product, $shift->location_id, $completedAt)]);
                 $sale->items()->createMany(array_map(fn (array $item): array => [
                     'product_id' => $item['product_id'],
                     'product_unit_id' => $item['product_unit_id'],
@@ -117,7 +113,10 @@ class OfflineSaleSyncService
                     'receipt_discount_amount' => $item['receipt_discount_amount'],
                     'total_discount_amount' => $item['total_discount_amount'],
                     'net_subtotal' => $item['net_subtotal'],
-                    ...SaleItem::costSnapshot((float) $item['quantity_in_base_unit'], $costs->get((int) $item['product_id']), (float) $item['net_subtotal']),
+                    'unit_cost' => null,
+                    'cost_total' => null,
+                    'gross_profit' => null,
+                    'costing_status' => 'pending',
                     'stock_processed' => false,
                 ], $items));
 

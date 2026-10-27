@@ -202,7 +202,7 @@ watch(open, (isOpen) => {
                             v-for="count in fixedSeatChoices"
                             :key="count"
                             variant="outline"
-                            class="h-auto w-full justify-between rounded-xl p-4 text-left whitespace-normal"
+                            class="h-auto w-full justify-between rounded-xl p-4 text-left whitespace-normal disabled:border-border disabled:bg-muted/30 disabled:text-muted-foreground disabled:opacity-100"
                             :class="
                                 seatChoice === count
                                     ? 'border-primary bg-primary/5 ring-primary/15 ring-2'

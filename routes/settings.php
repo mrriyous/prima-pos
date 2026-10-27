@@ -3,6 +3,7 @@
 use App\Http\Controllers\Settings\BackupController;
 use App\Http\Controllers\Settings\BusinessSettingsController;
 use App\Http\Controllers\Settings\DataImportController;
+use App\Http\Controllers\Settings\InventorySettingsController;
 use App\Http\Controllers\Settings\PaymentMethodController;
 use App\Http\Controllers\Settings\SecurityController;
 use App\Http\Controllers\Settings\SubscriptionController;
@@ -14,24 +15,31 @@ use Inertia\Inertia;
 Route::middleware(['auth', 'tenant'])->group(function () {
     Route::get('settings', fn () => Inertia::render('settings/Index'))->name('settings');
 
+    Route::get('settings/inventory', [InventorySettingsController::class, 'edit'])
+        ->middleware('can:'.Access::MANAGE_STORE)->name('inventory-settings.edit');
+    Route::patch('settings/inventory', [InventorySettingsController::class, 'update'])
+        ->middleware('can:'.Access::MANAGE_STORE)->name('inventory-settings.update');
+
     Route::redirect('settings/profile', '/settings');
     Route::redirect('settings/appearance', '/settings')->name('appearance.edit');
 
-    // Route::get('settings/subscription', [SubscriptionController::class, 'edit'])
-    //     ->middleware('can:'.Access::MANAGE_STORE)
-    //     ->name('subscription.edit');
-    // Route::get('settings/subscription/quote', [SubscriptionController::class, 'quote'])
-    //     ->middleware('can:'.Access::MANAGE_STORE)
-    //     ->name('subscription.quote');
-    // Route::post('settings/subscription', [SubscriptionController::class, 'checkout'])
-    //     ->middleware('can:'.Access::MANAGE_STORE)
-    //     ->name('subscription.checkout');
+    Route::get('settings/subscription', [SubscriptionController::class, 'edit'])
+        ->middleware('can:'.Access::MANAGE_STORE)
+        ->name('subscription.edit');
+    Route::get('settings/subscription/quote', [SubscriptionController::class, 'quote'])
+        ->middleware('can:'.Access::MANAGE_STORE)
+        ->name('subscription.quote');
+    Route::post('settings/subscription', [SubscriptionController::class, 'checkout'])
+        ->middleware('can:'.Access::MANAGE_STORE)
+        ->name('subscription.checkout');
     Route::get('settings/subscription/purchase/{transactionNumber}', [SubscriptionController::class, 'purchase'])
         ->middleware('can:'.Access::MANAGE_STORE)
         ->name('subscription.purchase');
     Route::post('settings/subscription/purchase/{transactionNumber}/pay', [SubscriptionController::class, 'pay'])
         ->middleware('can:'.Access::MANAGE_STORE)
         ->name('subscription.purchase.pay');
+    Route::get('settings/subscription/purchase/{transactionNumber}/proof', [SubscriptionController::class, 'proof'])
+        ->middleware('can:'.Access::MANAGE_STORE)->name('subscription.purchase.proof');
     Route::get('settings/business', [BusinessSettingsController::class, 'edit'])
         ->middleware('can:'.Access::MANAGE_STORE)
         ->name('business.edit');

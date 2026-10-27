@@ -217,20 +217,23 @@ class SubscriptionService
 
     public function checkout(User $user, Business $business, int $seats, string $billingCycle): SubscriptionPurchase
     {
-        $quote = $this->quotePurchase($business, $seats, $billingCycle);
+        return DB::transaction(function () use ($user, $business, $seats, $billingCycle): SubscriptionPurchase {
+            Business::query()->whereKey($business->id)->lockForUpdate()->firstOrFail();
+            $quote = $this->quotePurchase($business, $seats, $billingCycle);
 
-        return DB::transaction(fn (): SubscriptionPurchase => SubscriptionPurchase::query()
-            ->forBusiness($business->id)
-            ->matchingPendingQuote($quote)
-            ->latest('id')
-            ->first()
-            ?? SubscriptionPurchase::query()->create([
-                'business_id' => $business->id,
-                'user_id' => $user->id,
-                ...$quote,
-                'currency' => 'IDR',
-                'status' => SubscriptionPurchase::STATUS_PENDING,
-            ]));
+            return SubscriptionPurchase::query()
+                ->forBusiness($business->id)
+                ->matchingPendingQuote($quote)
+                ->latest('id')
+                ->first()
+                ?? SubscriptionPurchase::query()->create([
+                    'business_id' => $business->id,
+                    'user_id' => $user->id,
+                    ...$quote,
+                    'currency' => 'IDR',
+                    'status' => SubscriptionPurchase::STATUS_PENDING,
+                ]);
+        });
     }
 
     public function startTrial(Business $business): Subscription

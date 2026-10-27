@@ -185,12 +185,13 @@ class OpeningStockDataImportService
                     'product_category_id' => null,
                     'minimum_stock' => 0,
                     'is_active' => true,
-                    'unit_name' => $baseRow['unit_name'] ?? 'Piece',
-                    'unit_abbreviation' => $baseRow['unit_abbreviation'] ?? 'PC',
-                    'price' => round($priceSource['retail_price'] / $priceSource['contents'], 2),
-                    'price_wholesale' => round($priceSource['wholesale_price'] / $priceSource['contents'], 2),
-                    'allows_decimal_quantity' => false,
-                    'barcode' => $baseRow['barcode'] ?? null,
+                    'units' => [[
+                        'name' => $baseRow['unit_name'] ?? 'Piece', 'abbreviation' => $baseRow['unit_abbreviation'] ?? 'PC', 'conversion_quantity' => 1,
+                        'price' => round($priceSource['retail_price'] / $priceSource['contents'], 2),
+                        'price_wholesale' => round($priceSource['wholesale_price'] / $priceSource['contents'], 2),
+                        'allows_decimal_quantity' => false, 'barcode' => $baseRow['barcode'] ?? null,
+                        'is_default_sale_unit' => true, 'is_default_purchase_unit' => true,
+                    ]],
                 ]);
 
                 $baseUnit = $product->units->firstWhere('is_base_unit', true);

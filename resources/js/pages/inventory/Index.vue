@@ -276,7 +276,7 @@ function isNextLink(label: string): boolean {
                         {{ stats.total_value_label }}
                     </p>
                     <p class="text-muted-foreground mt-1 text-xs">
-                        Berdasarkan modal rata-rata (MAV)
+                        Berdasarkan nilai tercatat persediaan
                     </p>
                 </div>
             </div>
@@ -492,7 +492,7 @@ function isNextLink(label: string): boolean {
                                 Status
                             </th>
                             <th class="px-5 py-2.5 text-right font-medium">
-                                MAV/unit
+                                Nilai/unit
                             </th>
                             <th
                                 class="px-5 py-1.5 text-right"

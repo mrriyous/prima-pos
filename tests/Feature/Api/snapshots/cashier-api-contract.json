@@ -89,6 +89,10 @@
                     }
                 ]
             },
+            "inventory_costing": {
+                "method": "mav",
+                "receiving_delivery_cost": true
+            },
             "pos_machine": {
                 "id": 1,
                 "name": "Kasir depan",

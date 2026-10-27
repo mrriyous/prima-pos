@@ -227,7 +227,7 @@ defineExpose({ close, open });
             :disabled="disabled"
             :class="
                 cn(
-                    'border-input bg-white focus-visible:border-primary focus-visible:ring-primary/20 flex h-11 w-full cursor-pointer items-center justify-between gap-3 rounded-lg border px-4 py-2 text-left text-sm shadow-xs transition-all outline-none hover:border-emerald-300 hover:shadow-md focus-visible:shadow-lg focus-visible:ring-3 disabled:pointer-events-none disabled:opacity-50 dark:hover:border-emerald-800',
+                    'border-input focus-visible:border-ring focus-visible:ring-primary/20 hover:border-primary flex h-11 w-full cursor-pointer items-center justify-between gap-3 rounded-lg border bg-white px-4 py-2 text-left text-sm shadow-xs transition-all outline-none hover:shadow-md focus-visible:shadow-lg focus-visible:ring-3 disabled:pointer-events-none disabled:opacity-50',
                     props.class,
                 )
             "

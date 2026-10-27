@@ -191,7 +191,6 @@ class SaleCheckoutService
 
                 $remainingReceiptDiscount = $discount;
                 $remainingReceiptBase = $receiptDiscountBase;
-                $costs = $products->map(fn (Product $product): float => $this->inventory->saleCost($product, $shift->location_id, $completedAt));
                 $itemRows = [];
                 foreach ($lines as $line) {
                     $product = $line['product'];
@@ -230,7 +229,10 @@ class SaleCheckoutService
                         'receipt_discount_amount' => $receiptDiscountShare,
                         'total_discount_amount' => $lineDiscount,
                         'net_subtotal' => $netSubtotal,
-                        ...SaleItem::costSnapshot($baseQuantity, $costs->get($product->id), $netSubtotal),
+                        'unit_cost' => null,
+                        'cost_total' => null,
+                        'gross_profit' => null,
+                        'costing_status' => 'pending',
                         'stock_processed' => false,
                     ];
                 }

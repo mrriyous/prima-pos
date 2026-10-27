@@ -7,8 +7,25 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-/** @property Product $product @property ProductUnit|null $productUnit @property string $quantity @property string $base_quantity @property string $unit_cost @property string $total_cost @property string $balance_quantity_after @property string $average_cost_after @property-read string $unit_name @property-read string $quantity_label @property-read string $balance_quantity_after_label @property-read string $total_cost_label */
-#[Fillable(['inventory_transaction_id', 'product_id', 'product_unit_id', 'quantity', 'base_quantity', 'unit_cost', 'total_cost', 'balance_quantity_after', 'average_cost_after'])]
+/**
+ * @property Product $product
+ * @property ProductUnit|null $productUnit
+ * @property string $quantity
+ * @property string $base_quantity
+ * @property string $unit_cost
+ * @property string $total_cost
+ * @property string $balance_quantity_after
+ * @property string $average_cost_after
+ * @property string $costing_method
+ * @property int $inventory_costing_policy_id
+ * @property string $merchandise_cost_total
+ * @property string $delivery_cost_total
+ * @property-read string $unit_name
+ * @property-read string $quantity_label
+ * @property-read string $balance_quantity_after_label
+ * @property-read string $total_cost_label
+ */
+#[Fillable(['inventory_transaction_id', 'product_id', 'product_unit_id', 'quantity', 'base_quantity', 'unit_cost', 'total_cost', 'balance_quantity_after', 'average_cost_after', 'inventory_costing_policy_id', 'costing_method', 'merchandise_cost_total', 'delivery_cost_total'])]
 class InventoryTransactionLine extends Model
 {
     protected function casts(): array

@@ -156,7 +156,7 @@ async function approve(): Promise<void> {
     const confirmed = await confirmDialog({
         title: 'Setujui dan posting stok?',
         description:
-            'Stok setiap produk di lokasi ini disesuaikan dengan hasil hitung. Langkah ini tidak bisa dibatalkan.',
+            'Stok disesuaikan dengan hasil hitung. Stok bertambah dinilai menggunakan modal barang tercatat (atau modal katalog saat stok kosong), tanpa tambahan pengiriman. Stok berkurang mengikuti metode HPP yang berlaku. Langkah ini tidak bisa dibatalkan.',
         confirmLabel: 'Setujui & Posting',
         cancelLabel: 'Kembali',
         variant: 'default',

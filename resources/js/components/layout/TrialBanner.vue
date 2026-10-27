@@ -27,13 +27,13 @@ const title = computed(() =>
 
 <template>
     <section
-        class="relative mx-4 mt-4 overflow-hidden rounded-xl border border-emerald-200 bg-emerald-50/80 px-4 py-4 sm:mx-6 sm:px-5 lg:mx-8"
+        class="bg-primary/20 border-primary relative mx-4 mt-4 overflow-hidden rounded-2xl border px-4 py-4 sm:mx-6 sm:px-5 lg:mx-8"
         role="status"
         aria-label="Status masa trial"
     >
         <CalendarDays
             aria-hidden="true"
-            class="pointer-events-none absolute -right-5 -bottom-8 size-32 rotate-6 text-emerald-600/[0.07] sm:size-36"
+            class="text-foreground/[0.06] pointer-events-none absolute -right-5 -bottom-8 size-32 rotate-6 sm:size-36"
             :stroke-width="1.5"
         />
 
@@ -42,7 +42,7 @@ const title = computed(() =>
         >
             <div class="flex min-w-0 items-start gap-3.5 sm:items-center">
                 <div
-                    class="flex size-11 shrink-0 items-center justify-center rounded-full bg-white text-emerald-700 ring-1 ring-emerald-100"
+                    class="text-foreground ring-primary flex size-11 shrink-0 items-center justify-center rounded-full bg-white ring-1"
                     aria-hidden="true"
                 >
                     <CalendarDays class="size-5" :stroke-width="2" />
@@ -50,12 +50,12 @@ const title = computed(() =>
 
                 <div class="min-w-0">
                     <p
-                        class="text-base font-semibold tracking-[-0.015em] text-emerald-950"
+                        class="text-foreground text-base font-semibold tracking-[-0.015em]"
                     >
                         {{ title }}
                     </p>
                     <p
-                        class="mt-0.5 max-w-3xl text-sm leading-5 text-emerald-950/70"
+                        class="text-foreground/70 mt-0.5 max-w-3xl text-sm leading-5"
                     >
                         Nikmati semua fitur PrimaPOS. Upgrade sebelum masa trial
                         berakhir agar operasional tetap berjalan.

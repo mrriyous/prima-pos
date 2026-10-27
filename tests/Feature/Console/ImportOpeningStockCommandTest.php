@@ -146,7 +146,11 @@ class ImportOpeningStockCommandTest extends TestCase
     {
         $product = app(ProductCatalogService::class)->create([
             'name' => 'Teh Gelas Original 175ml', 'sku' => 'TGO175001', 'cost_price' => 792, 'minimum_stock' => 20,
-            'is_active' => true, 'unit_name' => 'Piece', 'unit_abbreviation' => 'PC', 'price' => 3792, 'price_wholesale' => 1792,
+            'is_active' => true,
+            'units' => [[
+                'name' => 'Piece', 'abbreviation' => 'PC', 'conversion_quantity' => 1, 'price' => 3792, 'price_wholesale' => 1792,
+                'is_default_sale_unit' => true, 'is_default_purchase_unit' => true, 'allows_decimal_quantity' => false,
+            ]],
         ]);
         app(ProductUnitService::class)->create($product, [
             'name' => 'Kotak', 'abbreviation' => 'KTK', 'conversion_quantity' => 24, 'price' => 43000, 'price_wholesale' => 43000,

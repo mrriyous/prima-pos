@@ -40,6 +40,7 @@ class ProductController extends Controller
             ->inCategory($filters['category'] ?? null)
             ->withStatus($filters['status'] ?? null)
             ->orderBy('created_at', 'desc')
+            ->orderBy('id', 'desc')
             ->paginate(50)
             ->withQueryString();
 
@@ -63,7 +64,8 @@ class ProductController extends Controller
     public function store(StoreProductRequest $request): RedirectResponse
     {
         $product = $this->catalog->create($request->productData());
-        Inertia::flash('toast', ['type' => 'success', 'message' => 'Produk ditambahkan. Lengkapi satuan dan barcode lainnya di sini.']);
+        $unitCount = $product->units->count();
+        Inertia::flash('toast', ['type' => 'success', 'message' => "Produk berhasil ditambahkan dengan {$unitCount} satuan."]);
 
         return to_route('products.edit', [$product, 'tab' => 'units']);
     }

@@ -19,7 +19,7 @@ class InventoryExportService
         return response()->streamDownload(function () use ($filters): void {
             $output = new SplFileObject('php://output', 'w');
             $output->fwrite("\xEF\xBB\xBF");
-            $output->fputcsv(['SKU', 'Produk', 'Kategori', 'Lokasi', 'Stok', 'Satuan', 'Stok minimum', 'Status', 'MAV per unit', 'Nilai stok'], ';');
+            $output->fputcsv(['SKU', 'Produk', 'Kategori', 'Lokasi', 'Stok', 'Satuan', 'Stok minimum', 'Status', 'Nilai per unit', 'Nilai stok'], ';');
 
             foreach (InventoryBalance::query()->listed($filters)->lazy(500) as $balance) {
                 $output->fputcsv([

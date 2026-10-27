@@ -27,6 +27,7 @@ use App\Http\Resources\Cashier\ShiftOverviewResource;
 use App\Http\Resources\Cashier\ShiftResource;
 use App\Models\CashierShift;
 use App\Models\HeldTransaction;
+use App\Models\InventoryCostingPolicy;
 use App\Models\PosMachine;
 use App\Models\ProductBarcode;
 use App\Models\ProductUnit;
@@ -86,6 +87,10 @@ class CashierDeviceController extends Controller
             'business' => BusinessResource::make($machine->business)->resolve($request),
             'location' => LocationResource::make($location)->resolve($request),
             'receipt' => $receiptTemplates->resolve($location),
+            'inventory_costing' => [
+                'method' => InventoryCostingPolicy::query()->where('business_id', $machine->business_id)->whereNull('ended_at')->orderByDesc('id')->value('method') ?? 'mav',
+                'receiving_delivery_cost' => true,
+            ],
             'pos_machine' => [
                 'id' => $machine->id,
                 'name' => $machine->name,

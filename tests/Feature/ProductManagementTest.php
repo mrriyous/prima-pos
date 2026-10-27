@@ -256,6 +256,79 @@ class ProductManagementTest extends TestCase
                 ->where('barcodes.0.is_primary', true));
     }
 
+    public function test_product_is_created_with_multiple_units_prices_and_barcodes_in_one_submission(): void
+    {
+        $user = User::factory()->manager()->create();
+
+        $this->actingAs($user)->post(route('products.store'), [
+            ...$this->productInfo(),
+            'units' => [
+                [
+                    'name' => 'Piece', 'abbreviation' => 'PC', 'conversion_quantity' => 1,
+                    'price' => 5000, 'price_wholesale' => 4500, 'barcode' => '8990000000005',
+                    'is_default_sale_unit' => true, 'is_default_purchase_unit' => false,
+                    'allows_decimal_quantity' => false,
+                ],
+                [
+                    'name' => 'Dus', 'abbreviation' => 'DUS', 'conversion_quantity' => 12,
+                    'price' => 54000, 'price_wholesale' => 50000, 'barcode' => '8990000000012',
+                    'is_default_sale_unit' => false, 'is_default_purchase_unit' => true,
+                    'allows_decimal_quantity' => false,
+                ],
+            ],
+        ])->assertSessionHasNoErrors();
+
+        $product = Product::query()->where('sku', 'KOPI-001')->firstOrFail();
+        $units = $product->units()->with(['prices', 'barcodes'])->orderBy('id')->get();
+
+        $this->assertCount(2, $units);
+        $this->assertTrue($units[0]->is_base_unit);
+        $this->assertTrue($units[0]->is_default_sale_unit);
+        $this->assertFalse($units[0]->is_default_purchase_unit);
+        $this->assertSame(5000.0, (float) $units[0]->prices->sole()->amount);
+        $this->assertSame(4500.0, (float) $units[0]->prices->sole()->amount_wholesale);
+        $this->assertSame('8990000000005', $units[0]->barcodes->sole()->barcode);
+
+        $this->assertFalse($units[1]->is_base_unit);
+        $this->assertTrue($units[1]->is_default_purchase_unit);
+        $this->assertSame(12.0, (float) $units[1]->conversion_quantity);
+        $this->assertSame(54000.0, (float) $units[1]->prices->sole()->amount);
+        $this->assertSame(50000.0, (float) $units[1]->prices->sole()->amount_wholesale);
+        $this->assertSame('8990000000012', $units[1]->barcodes->sole()->barcode);
+    }
+
+    public function test_multi_unit_product_rejects_duplicate_unit_data_without_creating_partial_records(): void
+    {
+        $user = User::factory()->manager()->create();
+
+        $this->actingAs($user)->post(route('products.store'), [
+            ...$this->productInfo(),
+            'units' => [
+                [
+                    'name' => 'Piece', 'abbreviation' => 'PC', 'conversion_quantity' => 1,
+                    'price' => 5000, 'price_wholesale' => 4500, 'barcode' => '8990000000005',
+                    'is_default_sale_unit' => true, 'is_default_purchase_unit' => true,
+                    'allows_decimal_quantity' => false,
+                ],
+                [
+                    'name' => 'piece', 'abbreviation' => 'pc', 'conversion_quantity' => 12,
+                    'price' => 54000, 'price_wholesale' => 50000, 'barcode' => '8990000000005',
+                    'is_default_sale_unit' => false, 'is_default_purchase_unit' => false,
+                    'allows_decimal_quantity' => false,
+                ],
+            ],
+        ])->assertSessionHasErrors([
+            'units.1.name',
+            'units.1.abbreviation',
+            'units.1.barcode',
+        ]);
+
+        $this->assertDatabaseMissing('products', ['sku' => 'KOPI-001']);
+        $this->assertSame(0, ProductUnit::withTrashed()->count());
+        $this->assertSame(0, ProductPrice::withTrashed()->count());
+        $this->assertSame(0, ProductBarcode::withTrashed()->count());
+    }
+
     public function test_saving_product_info_leaves_units_prices_and_barcodes_untouched(): void
     {
         $user = User::factory()->manager()->create();

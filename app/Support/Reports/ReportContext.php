@@ -45,7 +45,7 @@ final class ReportContext
         return Sale::query()
             ->withoutGlobalScope(LocationScope::class)
             ->whereIn('location_id', $context['location_ids'])
-            ->whereBetween('local_date', [$context['from'], $context['to']])
+            ->whereBetween('local_date', [$context['from'], $context['to'].' 23:59:59'])
             ->notVoided();
     }
 
@@ -56,7 +56,7 @@ final class ReportContext
             ->withoutGlobalScope(LocationScope::class)
             ->whereIn('location_id', $context['location_ids'])
             ->where('status', SaleReturn::STATUS_COMPLETED)
-            ->whereBetween('local_date', [$context['from'], $context['to']]);
+            ->whereBetween('local_date', [$context['from'], $context['to'].' 23:59:59']);
 
         if (! $includeVoids) {
             $query->where('type', SaleReturn::TYPE_RETURN);

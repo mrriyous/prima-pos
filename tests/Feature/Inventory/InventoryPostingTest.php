@@ -140,7 +140,7 @@ class InventoryPostingTest extends TestCase
                 ->where('movements.data.2.lines.0.total_cost_label', 'Rp 50.000'));
     }
 
-    public function test_checkout_records_cost_and_a_later_receiving_does_not_change_it(): void
+    public function test_checkout_leaves_cost_pending_until_stock_posting(): void
     {
         $manager = User::factory()->manager()->create();
         $cashier = User::factory()->create(['business_id' => $manager->business_id, 'location_id' => $manager->location_id]);
@@ -153,18 +153,17 @@ class InventoryPostingTest extends TestCase
         $this->checkout($this->openShift($cashier), $product, 2, 30000);
         $item = SaleItem::query()->firstOrFail();
         $this->assertFalse($item->stock_processed);
-        $this->assertSame(10000.0, (float) $item->unit_cost);
-        $this->assertSame(20000.0, (float) $item->cost_total);
-        $this->assertSame(10000.0, (float) $item->gross_profit);
+        $this->assertSame('pending', $item->costing_status);
+        $this->assertNull($item->costing_method);
 
         $inventory->receive($manager, $product, $stock, $unit, 10, 12000);
         $this->artisan('sales:process-stock')->assertSuccessful();
 
-        $this->assertSame(10000.0, (float) $item->fresh()->unit_cost);
+        $this->assertSame(11000.0, (float) $item->fresh()->unit_cost);
         $balance = InventoryBalance::withoutGlobalScopes()->where('product_id', $product->id)->firstOrFail();
         $this->assertSame(18.0, (float) $balance->quantity);
-        $this->assertSame(200000.0, (float) $balance->stock_value);
-        $this->assertSame(11111.1111, (float) $balance->average_cost);
+        $this->assertSame(198000.0, (float) $balance->stock_value);
+        $this->assertSame(11000.0, (float) $balance->average_cost);
         $this->assertDatabaseMissing('inventory_transactions', ['type' => 'cost_correction']);
     }
 
@@ -217,7 +216,7 @@ class InventoryPostingTest extends TestCase
         $this->artisan('sales:process-stock')->assertSuccessful();
         $inventory->receive($manager, $product, $stock, $unit, 3, 12000);
 
-        $this->assertBalance($product, -2, 12000, -20000);
+        $this->assertBalance($product, -2, 10000, -20000);
         $this->assertDatabaseHas('inventory_transaction_lines', ['product_id' => $product->id, 'base_quantity' => 0, 'total_cost' => -6000]);
     }
 
@@ -238,7 +237,7 @@ class InventoryPostingTest extends TestCase
         $this->assertDatabaseHas('inventory_transaction_lines', ['product_id' => $product->id, 'base_quantity' => 0, 'total_cost' => -20000]);
     }
 
-    public function test_sale_cost_is_the_average_when_the_sale_happened(): void
+    public function test_sale_cost_estimate_uses_current_balance_regardless_of_device_time(): void
     {
         $manager = User::factory()->manager()->create();
         $product = $this->product(0, 8000);
@@ -251,9 +250,9 @@ class InventoryPostingTest extends TestCase
         $this->travelTo(Carbon::parse('2026-10-09 12:00:00', 'UTC'));
         $inventory->receive($manager, $product, $stock, $unit, 10, 12000);
 
-        $this->assertSame(10000.0, $inventory->saleCost($product, $manager->location_id, Carbon::parse('2026-10-09 10:00:00', 'UTC')));
+        $this->assertSame(11000.0, $inventory->saleCost($product, $manager->location_id, Carbon::parse('2026-10-09 10:00:00', 'UTC')));
         $this->assertSame(11000.0, $inventory->saleCost($product, $manager->location_id, Carbon::parse('2026-10-09 13:00:00', 'UTC')));
-        $this->assertSame(8000.0, $inventory->saleCost($product, $manager->location_id, Carbon::parse('2026-10-09 07:00:00', 'UTC')));
+        $this->assertSame(11000.0, $inventory->saleCost($product, $manager->location_id, Carbon::parse('2026-10-09 07:00:00', 'UTC')));
     }
 
     public function test_a_product_sold_before_any_receiving_uses_the_catalog_cost(): void

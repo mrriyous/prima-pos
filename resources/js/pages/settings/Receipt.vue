@@ -2,7 +2,7 @@
 import { Head, useForm } from '@inertiajs/vue3';
 import { RotateCcw, Save } from '@lucide/vue';
 import { computed, nextTick, ref } from 'vue';
-import Heading from '@/components/layout/Heading.vue';
+import SettingsPageHeader from '@/components/layout/SettingsPageHeader.vue';
 import ReceiptPreview from '@/components/settings/ReceiptPreview.vue';
 import ReceiptSectionEditor from '@/components/settings/ReceiptSectionEditor.vue';
 import { Button } from '@/components/ui/button';
@@ -119,11 +119,8 @@ function submit(): void {
 <template>
     <Head title="Struk" />
 
-    <h1 class="sr-only">Struk</h1>
-
     <div class="space-y-6">
-        <Heading
-            variant="small"
+        <SettingsPageHeader
             title="Struk"
             description="Susun header dan footer struk. Variabel diisi otomatis sesuai lokasi yang mencetak."
         />

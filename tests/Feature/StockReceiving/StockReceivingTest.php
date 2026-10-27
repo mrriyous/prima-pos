@@ -206,7 +206,7 @@ class StockReceivingTest extends TestCase
         ]);
     }
 
-    public function test_a_document_cannot_be_completed_twice(): void
+    public function test_repeating_completion_returns_the_document_without_posting_stock_twice(): void
     {
         $user = User::factory()->manager()->create();
         $product = $this->createProduct(stock: 5, cost: 2000);
@@ -228,7 +228,7 @@ class StockReceivingTest extends TestCase
         $this->actingAs($user)->from(route('stock-receivings.show', $receiving))
             ->post(route('stock-receivings.complete', $receiving))
             ->assertRedirect()
-            ->assertSessionHasErrors('receiving');
+            ->assertSessionHasNoErrors();
 
         $this->assertSame(8.0, (float) InventoryBalance::query()->where('product_id', $product->id)->value('quantity'));
         $this->assertSame(1, InventoryTransaction::query()->count());

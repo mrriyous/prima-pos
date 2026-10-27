@@ -7,9 +7,12 @@ use App\Models\Location;
 use App\Models\Subscription;
 use App\Models\SubscriptionPurchase;
 use App\Models\User;
+use App\Services\Subscription\ManualSubscriptionPaymentService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Storage;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
 
@@ -17,7 +20,7 @@ class SubscriptionPaymentTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_owner_pays_through_mayar_and_the_webhook_activates_the_subscription(): void
+    public function test_owner_submits_manual_transfer_and_operator_activates_subscription(): void
     {
         config([
             'mayar.api_key' => 'test-key',
@@ -107,40 +110,37 @@ class SubscriptionPaymentTest extends TestCase
                 ->where('purchase.transaction_number', $purchase->transaction_number)
                 ->where('purchase.seat_quantity', 2)
                 ->where('purchase.price_formatted', 'Rp 1.980.000')
-                ->where('purchase.payment_ready', false));
+                ->where('purchase.payment_status', null));
 
         Http::assertNotSent(fn ($request): bool => $request->url() === 'https://api.mayar.id/hl/v2/payments/create');
 
-        $this->actingAs($owner)
-            ->post(route('subscription.purchase.pay', $purchase->transaction_number))
-            ->assertRedirect('https://mayar.id/pay/abc');
-
-        $this->actingAs($owner)
-            ->get(route('subscription.purchase', $purchase->transaction_number))
-            ->assertInertia(fn (Assert $page) => $page->where('purchase.payment_ready', true));
-        $this->actingAs($owner)
-            ->post(route('subscription.purchase.pay', $purchase->transaction_number))
-            ->assertRedirect('https://mayar.id/pay/abc');
-        $this->assertCount(1, Http::recorded(fn ($request): bool => $request->url() === 'https://api.mayar.id/hl/v2/payments/create'));
+        Storage::fake('local');
+        $url = route('subscription.purchase.pay', $purchase->transaction_number);
+        $this->actingAs($owner)->post($url)->assertSessionHasErrors(['proof', 'sender_name']);
+        $this->actingAs($owner)->post($url, [
+            'sender_name' => 'Pemilik Toko',
+            'proof' => UploadedFile::fake()->create('transfer.pdf', 20, 'application/pdf'),
+        ])->assertRedirect()->assertSessionHasNoErrors();
+        $this->assertSame('pending', $purchase->fresh()->status);
+        $this->assertSame('trialing', Subscription::withoutGlobalScopes()->where('business_id', $business->id)->first()->status);
+        $this->actingAs($owner)->get(route('subscription.purchase', $purchase->transaction_number))
+            ->assertInertia(fn (Assert $page) => $page->where('purchase.payment_status', 'under_review')->where('bank.account_number', '5325068083'));
+        $this->actingAs($owner)->get(route('subscription.purchase.proof', $purchase->transaction_number))->assertOk();
+        $this->actingAs($owner)->post($url, [
+            'sender_name' => 'Pemilik Toko', 'proof' => UploadedFile::fake()->create('again.pdf', 20, 'application/pdf'),
+        ])->assertSessionHasErrors('payment');
         $this->assertSame(1, $purchase->payments()->count());
-        $this->actingAs($owner)
-            ->get(route('subscription.edit'))
-            ->assertInertia(fn (Assert $page) => $page
-                ->where('billing.email', 'pemilik-bayar@example.com')
-                ->has('invoices', 1)
-                ->where('invoices.0.transaction_number', $purchase->transaction_number)
-                ->where('invoices.0.price_formatted', 'Rp 1.980.000')
-                ->where('invoices.0.status_label', 'Menunggu'));
-
-        $this->postJson(route('webhooks.mayar', ['token' => 'secret-token']), [
-            'event' => 'payment.received',
-            'data' => [
-                'productId' => 'prod_1',
-                'transactionId' => 'trx_1',
-            ],
-        ])->assertOk();
-
-        $this->artisan('payments:process-mayar-webhook')->assertSuccessful();
+        $this->assertCount(1, Storage::disk('local')->allFiles());
+        $this->artisan('subscriptions:review', ['transaction' => $purchase->transaction_number, '--reject' => true, '--operator' => 'Alfi', '--note' => 'Nominal belum sesuai'])->assertSuccessful();
+        $this->assertSame('rejected', $purchase->fresh()->manualPayment->status);
+        $this->actingAs($owner)->post($url, [
+            'sender_name' => 'Pemilik Toko', 'proof' => UploadedFile::fake()->create('fixed.pdf', 20, 'application/pdf'),
+        ])->assertSessionHasNoErrors();
+        $this->artisan('subscriptions:review', ['transaction' => $purchase->transaction_number, '--approve' => true, '--operator' => 'Alfi'])->assertSuccessful();
+        $end = Subscription::withoutGlobalScopes()->where('business_id', $business->id)->first()->current_period_ends_at;
+        $this->artisan('subscriptions:review', ['transaction' => $purchase->transaction_number, '--approve' => true, '--operator' => 'Alfi'])->assertSuccessful();
+        $this->assertTrue($end->equalTo(Subscription::withoutGlobalScopes()->where('business_id', $business->id)->first()->current_period_ends_at));
+        Http::assertNotSent(fn ($request): bool => str_contains($request->url(), 'api.mayar.id'));
 
         $purchase->refresh();
         $subscription = Subscription::withoutGlobalScopes()->where('business_id', $business->id)->firstOrFail();
@@ -148,7 +148,7 @@ class SubscriptionPaymentTest extends TestCase
         $this->assertSame(Subscription::STATUS_ACTIVE, $subscription->status);
         $this->assertSame(2, $subscription->seat_quantity);
         $this->assertSame('yearly', $subscription->billing_cycle);
-        $this->assertSame('mayar', $subscription->provider);
+        $this->assertSame('manual_bank_transfer', $subscription->provider);
         $this->assertTrue(
             $subscription->current_period_ends_at?->isFuture(),
             'Subscription end: '.($subscription->current_period_ends_at?->toIso8601String() ?? 'null').'; now: '.now()->toIso8601String(),
@@ -241,28 +241,39 @@ class SubscriptionPaymentTest extends TestCase
         $this->assertSame(17, $purchase->proration_days);
         $this->assertSame(31, $purchase->billing_period_days);
 
-        $this->actingAs($owner)
-            ->post(route('subscription.purchase.pay', $purchase->transaction_number))
-            ->assertRedirect('https://mayar.id/pay/prorata');
-
-        Http::assertSent(fn ($request): bool => $request->url() === 'https://api.mayar.id/hl/v2/payments/create'
-            && $request['amount'] === 54291
-            && $request['description'] === 'Tambah 1 Mesin POS PrimaPOS');
-
-        $this->postJson(route('webhooks.mayar', ['token' => 'secret-token']), [
-            'event' => 'payment.received',
-            'data' => [
-                'productId' => 'prod_prorata',
-                'transactionId' => 'trx_prorata',
-            ],
-        ])->assertOk();
-
-        $this->artisan('payments:process-mayar-webhook')->assertSuccessful();
+        Storage::fake('local');
+        $this->actingAs($owner)->post(route('subscription.purchase.pay', $purchase->transaction_number), [
+            'sender_name' => 'Pemilik Prorata', 'proof' => UploadedFile::fake()->create('proof.pdf', 20, 'application/pdf'),
+        ])->assertSessionHasNoErrors();
+        app(ManualSubscriptionPaymentService::class)->review($purchase->transaction_number, 'Alfi', true, 'Mutasi sesuai');
+        Http::assertNotSent(fn ($request): bool => str_contains($request->url(), 'api.mayar.id'));
 
         $subscription = Subscription::withoutGlobalScopes()->where('business_id', $business->id)->firstOrFail();
         $this->assertSame(2, $subscription->seat_quantity);
         $this->assertTrue($subscription->current_period_starts_at?->equalTo($periodStart));
         $this->assertTrue($subscription->current_period_ends_at?->equalTo($periodEnd));
+    }
+
+    public function test_operator_cannot_approve_an_expired_seat_addition(): void
+    {
+        $business = Business::query()->create(['name' => 'Expired', 'slug' => 'expired-review', 'status' => Business::STATUS_ACTIVE]);
+        $user = User::factory()->create(['business_id' => $business->id]);
+        $subscription = Subscription::withoutGlobalScopes()->create([
+            'business_id' => $business->id, 'status' => 'active', 'seat_quantity' => 1,
+            'price_per_seat' => 99000, 'currency' => 'IDR', 'billing_cycle' => 'monthly',
+            'current_period_starts_at' => now()->subMonth(), 'current_period_ends_at' => now()->subDay(),
+        ]);
+        $purchase = SubscriptionPurchase::query()->create([
+            'business_id' => $business->id, 'user_id' => $user->id,
+            'purchase_type' => 'seat_addition', 'previous_seat_quantity' => 1, 'seat_quantity' => 2,
+            'seat_delta' => 1, 'price_per_seat' => 99000, 'price' => 10000, 'currency' => 'IDR',
+            'billing_cycle' => 'monthly', 'status' => 'pending', 'billing_period_ends_at' => $subscription->current_period_ends_at,
+        ]);
+        $purchase->payments()->create(['provider' => 'manual_bank_transfer', 'status' => 'under_review', 'amount' => 10000, 'currency' => 'IDR']);
+        $this->artisan('subscriptions:review', ['transaction' => $purchase->transaction_number, '--approve' => true, '--operator' => 'Alfi'])->assertFailed();
+        $this->assertSame(1, $subscription->fresh()->seat_quantity);
+        $this->assertSame('pending', $purchase->fresh()->status);
+        $this->assertSame('under_review', $purchase->fresh()->manualPayment->status);
     }
 
     public function test_purchase_page_is_scoped_to_the_current_business(): void
@@ -321,7 +332,9 @@ class SubscriptionPaymentTest extends TestCase
             ->assertNotFound();
 
         $this->actingAs($secondOwner)
-            ->post(route('subscription.purchase.pay', $purchase->transaction_number))
-            ->assertNotFound();
+            ->post(route('subscription.purchase.pay', $purchase->transaction_number), [
+                'sender_name' => 'Other', 'proof' => UploadedFile::fake()->create('proof.pdf', 20, 'application/pdf'),
+            ])->assertNotFound();
+        $this->actingAs($secondOwner)->get(route('subscription.purchase.proof', $purchase->transaction_number))->assertNotFound();
     }
 }

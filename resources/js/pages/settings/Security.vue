@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { Form, Head } from '@inertiajs/vue3';
 import SecurityController from '@/actions/App/Http/Controllers/Settings/SecurityController';
-import Heading from '@/components/layout/Heading.vue';
+import SettingsPageHeader from '@/components/layout/SettingsPageHeader.vue';
 import InputError from '@/components/form/InputError.vue';
 import PasswordInput from '@/components/form/PasswordInput.vue';
 import { Button } from '@/components/ui/button';
@@ -23,12 +23,9 @@ defineOptions({
 <template>
     <Head title="Pengaturan keamanan" />
 
-    <h1 class="sr-only">Pengaturan keamanan</h1>
-
     <div class="space-y-6">
-        <Heading
-            variant="small"
-            title="Perbarui kata sandi"
+        <SettingsPageHeader
+            title="Keamanan"
             description="Gunakan kata sandi yang panjang dan unik agar akun tetap aman"
         />
 

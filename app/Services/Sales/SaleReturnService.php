@@ -11,7 +11,11 @@ use App\Models\SaleReturn;
 use App\Models\SaleReturnItem;
 use App\Models\SaleReturnPayment;
 use App\Models\User;
+use App\Services\Inventory\CostAllocation;
+use App\Services\Inventory\InventoryCostingPolicyService;
 use App\Services\Inventory\InventoryService;
+use App\Services\Inventory\LayerCostingEngine;
+use App\Services\Inventory\SaleReturnCostService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -55,6 +59,7 @@ class SaleReturnService
     public function void(User $user, Sale $sale, string $reason): SaleReturn
     {
         return DB::transaction(function () use ($user, $sale, $reason): SaleReturn {
+            app(InventoryCostingPolicyService::class)->lockedCurrent($sale->business_id, $user->id);
             $lockedSale = Sale::query()->lockForUpdate()->findOrFail($sale->id);
             $shift = CashierShift::query()
                 ->whereKey($lockedSale->cashier_shift_id)
@@ -110,6 +115,7 @@ class SaleReturnService
         ?string $approvalMethod = null,
     ): SaleReturn {
         return DB::transaction(function () use ($cashier, $sale, $requestedItems, $notes, $type, $processingShiftId, $approver, $refundMethod, $referenceNumber, $idempotencyKey, $approvalMethod): SaleReturn {
+            app(InventoryCostingPolicyService::class)->lockedCurrent($sale->business_id, $cashier->id);
             $fingerprint = $this->requestFingerprint($sale, $requestedItems, $notes, $refundMethod, $referenceNumber);
             if ($idempotencyKey !== null) {
                 $existing = SaleReturn::query()->where('idempotency_key', $idempotencyKey)->lockForUpdate()->first();
@@ -189,8 +195,9 @@ class SaleReturnService
         }
 
         $remainingQuantities = [];
+        $remainingBaseQuantities = [];
         $remainingRefunds = [];
-        $lines = collect($requestedItems)->map(function (array $requested) use ($itemsById, &$remainingQuantities, &$remainingRefunds): array {
+        $lines = collect($requestedItems)->map(function (array $requested) use ($itemsById, &$remainingQuantities, &$remainingBaseQuantities, &$remainingRefunds): array {
             $item = $itemsById->get((int) $requested['sale_item_id']);
             if (! $item instanceof SaleItem) {
                 throw ValidationException::withMessages(['items' => 'Salah satu barang bukan bagian dari transaksi ini.']);
@@ -206,7 +213,13 @@ class SaleReturnService
                 : round(((float) $item->net_subtotal / (float) $item->quantity) * $quantity, 2);
             $remainingQuantities[$item->id] = round($remainingQuantity - $quantity, 4);
             $remainingRefunds[$item->id] = round($remainingRefund - $refundAmount, 2);
-            $baseQuantity = round((float) $item->unit_conversion * $quantity, 4);
+            $remainingBase = $remainingBaseQuantities[$item->id] ?? round((float) $item->quantity_in_base_unit - (float) $item->returnItems->sum('base_quantity'), 4);
+            $baseQuantity = CostAllocation::proportion(
+                LayerCostingEngine::quantity($remainingBase),
+                LayerCostingEngine::quantity($quantity),
+                LayerCostingEngine::quantity($remainingQuantity),
+            ) / 10000;
+            $remainingBaseQuantities[$item->id] = round($remainingBase - $baseQuantity, 4);
 
             return [
                 'item' => $item,
@@ -261,7 +274,8 @@ class SaleReturnService
             /** @var SaleItem $item */
             $item = $line['item'];
             $product = Product::query()->withTrashed()->findOrFail($item->product_id);
-            $saleReturn->items()->create([
+            $cost = app(SaleReturnCostService::class)->calculate($item, $line['base_quantity']);
+            $returnItem = $saleReturn->items()->create([
                 'sale_item_id' => $item->id,
                 'invoice_number' => $sale->invoice_number,
                 'return_number' => $saleReturn->receipt_number,
@@ -278,10 +292,15 @@ class SaleReturnService
                 'reason' => $line['reason'],
                 'notes' => $line['notes'],
                 'refund_amount' => $line['refund_amount'],
-                'unit_cost' => $item->unit_cost,
+                'unit_cost' => $line['base_quantity'] > 0 ? round($cost['total'] / $line['base_quantity'], 4) : 0,
                 'original_unit_cost' => $item->unit_cost,
-                'cost_total' => $line['cost_total'],
+                'cost_total' => $cost['total'],
+                'costing_method' => $item->costing_method,
+                'inventory_costing_policy_id' => $item->inventory_costing_policy_id,
+                'merchandise_cost_total' => $cost['merchandise'],
+                'delivery_cost_total' => $cost['delivery'],
             ]);
+            app(SaleReturnCostService::class)->record($returnItem, $cost);
             if ($line['disposition'] === SaleReturnItem::DISPOSITION_SELLABLE) {
                 $this->inventory->restoreSoldStock(
                     $cashier,
@@ -290,10 +309,13 @@ class SaleReturnService
                     $item->product_unit_id,
                     $line['quantity'],
                     $line['base_quantity'],
-                    (float) $item->unit_cost,
+                    $line['base_quantity'] > 0 ? $cost['total'] / $line['base_quantity'] : 0,
                     $type === SaleReturn::TYPE_VOID ? 'sale_void' : 'sale_return',
                     ($type === SaleReturn::TYPE_VOID ? 'Pembatalan ' : 'Retur ').$sale->invoice_number,
                     $saleReturn,
+                    $cost['delivery'],
+                    $item,
+                    $cost['uncovered_quantity'],
                 );
             }
         }

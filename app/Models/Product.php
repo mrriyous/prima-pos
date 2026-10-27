@@ -8,13 +8,35 @@ use App\Traits\AppActivityLog;
 use App\Traits\BelongsToBusiness;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
-/** @property int $id @property int $business_id @property string $name @property string|null $image_key @property string $sku @property string $unit @property string $cost_price @property string $average_cost_price @property int $stock_quantity @property string $minimum_stock @property int|null $product_category_id @property ProductCategory|null $category @property ProductUnit|null $defaultSaleUnit @property \Illuminate\Database\Eloquent\Collection<int, ProductUnit> $units @property \Illuminate\Database\Eloquent\Collection<int, InventoryBalance> $inventoryBalances @property InventoryBalance|null $inventoryBalance @property-read string|null $image_url @property-read string|null $image_medium_url @property-read string|null $image_thumb_url @property-read string|null $image_original_url */
+/**
+ * @property int $id
+ * @property int $business_id
+ * @property string $name
+ * @property string|null $image_key
+ * @property string $sku
+ * @property string $unit
+ * @property string $cost_price
+ * @property string $average_cost_price
+ * @property int $stock_quantity
+ * @property string $minimum_stock
+ * @property int|null $product_category_id
+ * @property ProductCategory|null $category
+ * @property ProductUnit|null $defaultSaleUnit
+ * @property Collection<int, ProductUnit> $units
+ * @property Collection<int, InventoryBalance> $inventoryBalances
+ * @property InventoryBalance|null $inventoryBalance
+ * @property-read string|null $image_url
+ * @property-read string|null $image_medium_url
+ * @property-read string|null $image_thumb_url
+ * @property-read string|null $image_original_url
+ */
 #[Fillable([
     'business_id', 'product_category_id', 'name', 'image_key', 'sku', 'unit', 'cost_price',
     'average_cost_price', 'stock_quantity', 'minimum_stock', 'is_active',

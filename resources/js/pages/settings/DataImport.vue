@@ -11,7 +11,7 @@ import {
     XCircle,
 } from "@lucide/vue";
 import { computed, onMounted, onUnmounted, ref, watch } from "vue";
-import Heading from "@/components/layout/Heading.vue";
+import SettingsPageHeader from "@/components/layout/SettingsPageHeader.vue";
 import DataImportDetailModal from "@/components/modal/ImportData/DataImportDetailModal.vue";
 import UploadDataImportModal from "@/components/modal/ImportData/UploadDataImportModal.vue";
 import { Button } from "@/components/ui/button";
@@ -103,12 +103,9 @@ defineOptions({
 <template>
     <Head title="Import Data" />
 
-    <h1 class="sr-only">Import Data</h1>
-
     <div class="space-y-6">
         <div class="app-page-header flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-            <Heading
-                variant="small"
+            <SettingsPageHeader
                 title="Import Data"
                 description="Pantau import produk dan stok awal yang diproses di background."
             />

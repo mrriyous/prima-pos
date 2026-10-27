@@ -38,6 +38,7 @@ type LineItem = {
 };
 
 type ReceivingDetail = {
+    delivery_cost?: number;
     id: number;
     number: string;
     received_at: string;
@@ -104,6 +105,7 @@ const form = useForm({
         props.receiving?.received_at ?? props.defaults?.received_at ?? '',
     reason: props.receiving?.reason ?? 'supplier_purchase',
     supplier_name: props.receiving?.supplier_name ?? '',
+    delivery_cost: props.receiving?.delivery_cost ?? 0,
     notes: props.receiving?.notes ?? '',
     items: initialItems,
     complete: false as boolean,
@@ -273,6 +275,7 @@ function submit(): void {
         received_at: form.received_at,
         reason: form.reason,
         supplier_name: form.supplier_name || null,
+        delivery_cost: form.delivery_cost,
         notes: form.notes || null,
         items: payloadItems(),
         complete: form.complete,
@@ -376,6 +379,11 @@ defineOptions({
                             placeholder="Opsional"
                         />
                         <InputError :message="form.errors.supplier_name" />
+                    </div>
+                    <div class="app-form-field">
+                        <Label for="delivery-cost">Biaya pengiriman masuk</Label>
+                        <CurrencyInput id="delivery-cost" v-model="form.delivery_cost" />
+                        <InputError :message="form.errors.delivery_cost" />
                     </div>
                     <div class="app-form-field sm:col-span-2">
                         <Label for="receiving-notes">Catatan</Label>

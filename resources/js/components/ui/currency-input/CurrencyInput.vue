@@ -139,7 +139,7 @@ watch(
     <div
         :class="
             cn(
-                'border-input flex h-11 w-full overflow-hidden rounded-lg border bg-white shadow-xs transition-all hover:border-emerald-300 hover:shadow-md focus-within:border-primary focus-within:ring-3 focus-within:ring-primary/20 focus-within:shadow-lg dark:bg-neutral-900 dark:hover:border-emerald-800',
+                'border-input flex h-11 w-full overflow-hidden rounded-lg border bg-white shadow-xs transition-all hover:border-primary hover:shadow-md focus-within:border-ring focus-within:ring-3 focus-within:ring-primary/20 focus-within:shadow-lg',
                 props.class,
             )
         "

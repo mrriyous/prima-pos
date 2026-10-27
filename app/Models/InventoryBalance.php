@@ -11,8 +11,26 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Query\Builder as QueryBuilder;
 
-/** @property int $id @property int $product_id @property Product $product @property InventoryLocation $location @property string $quantity @property string $average_cost @property string $stock_value @property-read string $stock_status @property-read string $stock_status_label @property-read string $quantity_label @property-read string $minimum_stock_label @property-read string $average_cost_label @property-read string $stock_value_label */
-#[Fillable(['business_id', 'location_id', 'product_id', 'inventory_location_id', 'quantity', 'average_cost', 'stock_value'])]
+/**
+ * @property int $id
+ * @property int $business_id
+ * @property int $product_id
+ * @property Product $product
+ * @property InventoryLocation $location
+ * @property string $quantity
+ * @property string $average_cost
+ * @property string $stock_value
+ * @property string $merchandise_value
+ * @property string $delivery_value
+ * @property bool $cost_layers_initialized
+ * @property-read string $stock_status
+ * @property-read string $stock_status_label
+ * @property-read string $quantity_label
+ * @property-read string $minimum_stock_label
+ * @property-read string $average_cost_label
+ * @property-read string $stock_value_label
+ */
+#[Fillable(['business_id', 'location_id', 'product_id', 'inventory_location_id', 'quantity', 'average_cost', 'stock_value', 'merchandise_value', 'delivery_value', 'cost_layers_initialized'])]
 class InventoryBalance extends Model
 {
     use BelongsToBusiness;

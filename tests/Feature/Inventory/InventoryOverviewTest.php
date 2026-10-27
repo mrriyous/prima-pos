@@ -122,7 +122,7 @@ class InventoryOverviewTest extends TestCase
         $this->assertStringContainsString('text/csv', (string) $response->headers->get('Content-Type'));
         $lines = explode("\n", trim(str_replace("\xEF\xBB\xBF", '', $response->streamedContent())));
         $this->assertCount(2, $lines);
-        $this->assertSame('SKU;Produk;Kategori;Lokasi;Stok;Satuan;"Stok minimum";Status;"MAV per unit";"Nilai stok"', $lines[0]);
+        $this->assertSame('SKU;Produk;Kategori;Lokasi;Stok;Satuan;"Stok minimum";Status;"Nilai per unit";"Nilai stok"', $lines[0]);
         $this->assertStringContainsString(';"Gula Pasir";', $lines[1]);
         $this->assertStringEndsWith(';3;pcs;5;Menipis;15250,5;45751,5', $lines[1]);
     }

@@ -127,6 +127,9 @@ class CashierInventoryController extends Controller
             'completed_by' => $stockReceiving->completedBy?->name,
             'completed_at_label' => $stockReceiving->completed_at_label,
             'total_cost_label' => $totalCostLabel,
+            'delivery_cost' => (float) $stockReceiving->delivery_cost,
+            'delivery_cost_label' => $stockReceiving->delivery_cost_label,
+            'landed_total_label' => $stockReceiving->landed_total_label,
             'lines' => $displayLines,
             'items' => $this->draftItems($request, $stockReceiving->items->map(fn ($item): array => [
                 'product' => $item->product, 'product_unit_id' => $item->unit_id, 'quantity' => (float) $item->quantity,
@@ -251,6 +254,7 @@ class CashierInventoryController extends Controller
         $complete = $request->boolean('complete', true);
         $data = $request->validate([
             'complete' => ['sometimes', 'boolean'],
+            'delivery_cost' => ['nullable', 'numeric', 'min:0', 'max:999999999999'],
             'reason' => ['sometimes', 'string', Rule::in(StockReceiving::reasons())],
             'supplier_name' => ['nullable', 'string', 'max:150'],
             'notes' => ['nullable', 'string', 'max:2000'],
@@ -258,11 +262,12 @@ class CashierInventoryController extends Controller
             'items.*.product_id' => ['required', 'integer'],
             'items.*.product_unit_id' => ['required', 'integer'],
             'items.*.quantity' => ['required', 'numeric', 'gt:0'],
-            'items.*.unit_cost' => $complete ? ['required', 'numeric', 'gt:0'] : ['nullable', 'numeric', 'min:0'],
+            'items.*.unit_cost' => $complete ? ['required', 'numeric', 'min:0'] : ['nullable', 'numeric', 'min:0'],
         ]);
 
         return [
             'received_at' => now()->toDateTimeString(),
+            ...(array_key_exists('delivery_cost', $data) ? ['delivery_cost' => $data['delivery_cost'] ?? 0] : []),
             'reason' => $data['reason'] ?? StockReceiving::REASON_SUPPLIER_PURCHASE,
             'supplier_name' => $data['supplier_name'] ?? null,
             'notes' => $data['notes'] ?? null,

@@ -24,7 +24,7 @@ const { isMobile, state, openMobile, setOpenMobile } = useSidebar()
   <div
     v-if="collapsible === 'none'"
     data-slot="sidebar"
-    :class="cn('text-sidebar-foreground flex h-full w-(--sidebar-width) flex-col bg-linear-to-br from-[#0b1f1a] to-[#07543f] dark:from-[#06120f] dark:to-[#10251f]', props.class)"
+    :class="cn('bg-sidebar text-sidebar-foreground flex h-full w-(--sidebar-width) flex-col', props.class)"
     v-bind="$attrs"
   >
     <slot />
@@ -36,7 +36,7 @@ const { isMobile, state, openMobile, setOpenMobile } = useSidebar()
       data-slot="sidebar"
       data-mobile="true"
       :side="side"
-      class="text-sidebar-foreground w-(--sidebar-width) bg-linear-to-br from-[#0b1f1a] to-[#07543f] p-0 [&>button]:hidden dark:from-[#06120f] dark:to-[#10251f]"
+      class="bg-sidebar text-sidebar-foreground w-(--sidebar-width) p-0 [&>button]:hidden"
       :style="{
         '--sidebar-width': SIDEBAR_WIDTH_MOBILE,
       }"
@@ -87,7 +87,7 @@ const { isMobile, state, openMobile, setOpenMobile } = useSidebar()
     >
       <div
         data-sidebar="sidebar"
-        class="group-data-[variant=floating]:border-sidebar-border flex h-full w-full flex-col overflow-hidden bg-linear-to-br from-[#0b1f1a] to-[#07543f] group-data-[variant=floating]:rounded-lg group-data-[variant=floating]:border group-data-[variant=floating]:shadow-sm dark:from-[#06120f] dark:to-[#10251f]"
+        class="bg-sidebar group-data-[variant=floating]:border-sidebar-border flex h-full w-full flex-col overflow-hidden group-data-[variant=floating]:rounded-lg group-data-[variant=floating]:border group-data-[variant=floating]:shadow-sm"
       >
         <slot />
       </div>

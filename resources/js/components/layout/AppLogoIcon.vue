@@ -10,17 +10,23 @@ const props = withDefaults(
     defineProps<{
         className?: HTMLAttributes['class'];
         variant?: 'icon' | 'full';
+        onDark?: boolean;
     }>(),
     {
         variant: 'icon',
+        onDark: false,
     },
 );
 
-const src = computed(() =>
-    props.variant === 'full'
-        ? '/assets/images/prima_pos_logo_full.png'
-        : '/assets/images/prima_pos_logo.png',
-);
+const src = computed(() => {
+    if (props.variant === 'icon') {
+        return '/assets/images/prima_pos_logo.png';
+    }
+
+    return props.onDark
+        ? '/assets/images/PrimaPosHorizontal2.png'
+        : '/assets/images/PrimaPosHorizontal.png';
+});
 </script>
 
 <template>

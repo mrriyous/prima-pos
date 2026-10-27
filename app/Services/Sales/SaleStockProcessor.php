@@ -3,13 +3,16 @@
 namespace App\Services\Sales;
 
 use App\Models\Business;
+use App\Models\InventoryCostShortfall;
 use App\Models\Location;
 use App\Models\Product;
 use App\Models\Sale;
 use App\Models\SaleItem;
 use App\Models\User;
+use App\Services\Inventory\InventoryCostingPolicyService;
 use App\Services\Inventory\InventoryService;
 use App\Support\TenantContext;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Throwable;
 
@@ -63,6 +66,7 @@ class SaleStockProcessor
     public function process(Sale $sale): int
     {
         return DB::transaction(function () use ($sale): int {
+            app(InventoryCostingPolicyService::class)->lockedCurrent($sale->business_id);
             $items = SaleItem::query()
                 ->where('sale_id', $sale->id)
                 ->where('stock_processed', false)
@@ -77,10 +81,6 @@ class SaleStockProcessor
                 $location = $this->inventory->locationFor($sale->location_id);
                 foreach ($items as $item) {
                     $product = Product::withoutGlobalScopes()->findOrFail($item->product_id);
-                    // Sales recorded before checkout captured the cost still carry zero.
-                    $unitCost = (float) $item->unit_cost > 0
-                        ? (float) $item->unit_cost
-                        : $this->inventory->saleCost($product, $sale->location_id, $sale->completed_at);
                     $issued = $this->inventory->issueSold(
                         $cashier,
                         $product,
@@ -88,25 +88,48 @@ class SaleStockProcessor
                         $item->product_unit_id,
                         (float) $item->quantity,
                         (float) $item->quantity_in_base_unit,
-                        $unitCost,
+                        0,
                         'Penjualan '.$sale->invoice_number,
                         $sale,
                         $sale->completed_at,
                     );
+                    $shortfalls = InventoryCostShortfall::query()->where('inventory_transaction_line_id', $issued['transaction']->lines->first()->id);
+                    foreach ($shortfalls->get() as $shortfall) {
+                        $shortfall->update(['sale_item_id' => $item->id]);
+                    }
                     $item->update([
-                        ...SaleItem::costSnapshot((float) $item->quantity_in_base_unit, $issued['unit_cost'], (float) $item->net_subtotal),
+                        'unit_cost' => $issued['unit_cost'],
+                        'cost_total' => $issued['total_cost'],
+                        'gross_profit' => round((float) $item->net_subtotal - $issued['total_cost'], 2),
+                        'merchandise_cost_total' => $issued['merchandise_cost_total'],
+                        'delivery_cost_total' => $issued['delivery_cost_total'],
+                        'costing_method' => $issued['costing_method'],
+                        'inventory_costing_policy_id' => $issued['inventory_costing_policy_id'],
+                        'costing_status' => $shortfalls->where('remaining_quantity', '>', 0)->exists() ? 'provisional' : 'final',
+                        'costed_at' => now(),
                         'stock_processed' => true,
                         'stock_processed_at' => now(),
                     ]);
+                    $item->forceFill(['inventory_transaction_line_id' => $issued['transaction']->lines->first()->id])->save();
                 }
             };
 
             $business = $sale->business_id === null ? null : Business::query()->find($sale->business_id);
-            if ($business instanceof Business) {
-                $location = $sale->location_id === null ? null : Location::withoutGlobalScopes()->find($sale->location_id);
-                app(TenantContext::class)->runAs($business, $location, $deduct);
-            } else {
-                $deduct();
+            $previousUser = Auth::user();
+            Auth::setUser($cashier);
+            try {
+                if ($business instanceof Business) {
+                    $location = $sale->location_id === null ? null : Location::withoutGlobalScopes()->find($sale->location_id);
+                    app(TenantContext::class)->runAs($business, $location, $deduct);
+                } else {
+                    $deduct();
+                }
+            } finally {
+                if ($previousUser !== null) {
+                    Auth::setUser($previousUser);
+                } else {
+                    Auth::forgetUser();
+                }
             }
 
             return $items->count();

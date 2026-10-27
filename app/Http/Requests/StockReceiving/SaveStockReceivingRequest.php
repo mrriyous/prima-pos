@@ -23,6 +23,7 @@ class SaveStockReceivingRequest extends FormRequest
             'reason' => ['required', 'string', Rule::in(StockReceiving::reasons())],
             'supplier_name' => ['nullable', 'string', 'max:150'],
             'notes' => ['nullable', 'string', 'max:2000'],
+            'delivery_cost' => ['nullable', 'numeric', 'min:0', 'max:999999999999'],
             'items' => ['required', 'array', 'min:1'],
             'items.*.product_id' => ['required', 'integer'],
             'items.*.unit_id' => ['required', 'integer'],
@@ -71,6 +72,7 @@ class SaveStockReceivingRequest extends FormRequest
             'reason' => (string) $this->validated('reason'),
             'supplier_name' => $this->validated('supplier_name'),
             'notes' => $this->validated('notes'),
+            ...($this->exists('delivery_cost') ? ['delivery_cost' => $this->validated('delivery_cost') ?? 0] : []),
             'items' => $items,
         ];
     }

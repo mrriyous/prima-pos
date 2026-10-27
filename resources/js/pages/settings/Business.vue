@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import SettingsPageHeader from '@/components/layout/SettingsPageHeader.vue';
 import { Head, Link, router } from '@inertiajs/vue3';
 import {
     Building2,
@@ -132,12 +133,7 @@ async function deleteLocation(location: LocationRow): Promise<void> {
     <Head title="Pengaturan bisnis" />
 
     <div class="flex flex-col gap-6">
-        <div>
-            <h1 class="text-2xl font-bold tracking-tight">Pengaturan bisnis</h1>
-            <p class="text-muted-foreground mt-1 text-sm">
-                Kelola informasi toko dan lokasi.
-            </p>
-        </div>
+        <SettingsPageHeader title="Pengaturan bisnis" description="Kelola informasi toko dan lokasi." />
 
         <div class="grid grid-cols-1 gap-4 lg:grid-cols-[240px_1fr]">
             <aside class="relative hidden lg:block">
@@ -204,7 +200,7 @@ async function deleteLocation(location: LocationRow): Promise<void> {
             <div class="min-w-0">
                 <section v-if="section === 'business'" class="group relative">
                     <div
-                        class="hover:border-primary/30 relative overflow-hidden rounded-2xl border bg-white px-4 py-4 transition-colors md:px-6 md:py-6"
+                        class="hover:border-foreground relative overflow-hidden rounded-2xl border bg-white px-4 py-4 transition-colors md:px-6 md:py-6"
                     >
                         <div
                             class="mb-6 flex items-start justify-between gap-4"
@@ -316,7 +312,7 @@ async function deleteLocation(location: LocationRow): Promise<void> {
                             <article
                                 v-for="location in locations"
                                 :key="location.id"
-                                class="hover:border-primary/30 overflow-hidden rounded-2xl border bg-white transition-colors"
+                                class="hover:border-foreground overflow-hidden rounded-2xl border bg-white transition-colors"
                             >
                                 <div
                                     class="flex min-w-0 flex-col gap-4 p-4 sm:flex-row sm:items-stretch sm:gap-5 sm:p-5"

@@ -7,7 +7,7 @@ import {
     Download,
     ShieldAlert,
 } from '@lucide/vue';
-import Heading from '@/components/layout/Heading.vue';
+import SettingsPageHeader from '@/components/layout/SettingsPageHeader.vue';
 import { Button } from '@/components/ui/button';
 
 type BackupRow = {
@@ -62,11 +62,8 @@ defineOptions({
 <template>
     <Head title="Backup" />
 
-    <h1 class="sr-only">Backup</h1>
-
     <div class="space-y-6">
-        <Heading
-            variant="small"
+        <SettingsPageHeader
             title="Backup"
             description="Unduh salinan lengkap database PrimaPOS dalam format SQL."
         />

@@ -185,12 +185,12 @@ class ProductDataImportService
                     ...$attributes,
                     'sku' => $sku,
                     'product_category_id' => $attributes['category_code'] !== '' ? $categoryIds[$attributes['category_code']] : null,
-                    'unit_name' => $base['name'],
-                    'unit_abbreviation' => $base['abbreviation'],
-                    'price' => $base['price'],
-                    'price_wholesale' => $base['price_wholesale'],
-                    'allows_decimal_quantity' => $base['allows_decimal_quantity'],
-                    'barcode' => $base['barcode'],
+                    'units' => [[
+                        'name' => $base['name'], 'abbreviation' => $base['abbreviation'], 'conversion_quantity' => 1,
+                        'price' => $base['price'], 'price_wholesale' => $base['price_wholesale'],
+                        'allows_decimal_quantity' => $base['allows_decimal_quantity'], 'barcode' => $base['barcode'],
+                        'is_default_sale_unit' => true, 'is_default_purchase_unit' => true,
+                    ]],
                 ]);
                 foreach (collect($productData['units'])->where('is_base_unit', false) as $unit) {
                     $this->units->create($product, $unit);

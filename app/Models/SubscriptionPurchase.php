@@ -83,7 +83,11 @@ class SubscriptionPurchase extends Model
     {
         return match ($this->status) {
             self::STATUS_PAID => 'Lunas',
-            self::STATUS_PENDING => 'Menunggu',
+            self::STATUS_PENDING => match ($this->manualPayment?->status) {
+                SubscriptionPurchasePayment::STATUS_REVIEW => 'Menunggu verifikasi',
+                SubscriptionPurchasePayment::STATUS_REJECTED => 'Perlu perbaikan',
+                default => 'Menunggu pembayaran',
+            },
             default => $this->status,
         };
     }
@@ -170,6 +174,12 @@ class SubscriptionPurchase extends Model
             ->where('proration_days', $quote['proration_days'])
             ->where('billing_period_ends_at', $quote['billing_period_ends_at'])
             ->where('created_at', '>', now()->subDay());
+    }
+
+    public function manualPayment(): HasOne
+    {
+        return $this->hasOne(SubscriptionPurchasePayment::class)
+            ->where('provider', SubscriptionPurchasePayment::PROVIDER_MANUAL)->latestOfMany();
     }
 
     public function isPending(): bool

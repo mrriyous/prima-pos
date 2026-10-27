@@ -38,7 +38,7 @@ const headerLeftClass = computed(() =>
 
 <template>
     <header
-        class="fixed top-0 right-0 left-0 z-40 flex h-16 shrink-0 items-center gap-2 border-b bg-white px-4 transition-all duration-200 ease-linear"
+        class="bg-background/90 fixed top-0 right-0 left-0 z-40 flex h-16 shrink-0 items-center gap-2 border-b px-4 backdrop-blur-xl transition-all duration-200 ease-linear"
         :class="headerLeftClass"
     >
         <div
@@ -46,7 +46,7 @@ const headerLeftClass = computed(() =>
         >
             <div class="flex min-w-0 flex-1 items-center gap-2 overflow-hidden">
                 <SidebarTrigger
-                    class="hover:bg-sidebar-accent/50 -ml-1 h-10 w-10 shrink-0 transition-colors min-[768px]:h-7 min-[768px]:w-7"
+                    class="hover:bg-accent -ml-1 h-10 w-10 shrink-0 transition-colors min-[768px]:h-8 min-[768px]:w-8"
                 />
                 <div
                     v-if="breadcrumbs && breadcrumbs.length > 0"
@@ -59,7 +59,7 @@ const headerLeftClass = computed(() =>
             <div class="flex shrink-0 items-center gap-2">
                 <div
                     v-if="storeIsOpen"
-                    class="hidden rounded-full bg-emerald-100 px-3 py-1.5 text-xs font-semibold text-emerald-800 sm:block"
+                    class="bg-primary/35 text-foreground border-primary hidden rounded-full border px-3 py-1.5 text-xs font-semibold sm:block"
                 >
                     Toko buka
                 </div>
@@ -68,7 +68,7 @@ const headerLeftClass = computed(() =>
                     <DropdownMenuTrigger as-child>
                         <Button
                             variant="ghost"
-                            class="hover:bg-sidebar-accent/50 relative h-9 w-auto rounded-lg px-2 transition-colors"
+                            class="hover:bg-accent relative h-9 w-auto rounded-lg px-2 shadow-none transition-colors"
                         >
                             <Avatar class="size-7 overflow-hidden rounded-lg">
                                 <AvatarImage

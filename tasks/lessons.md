@@ -1,5 +1,7 @@
 # Project Lessons
 
+- COGS method settings are prospectively editable at any time. Never infer a permanent lock after the first stock posting. Version policy changes, resolve the method when inventory costing posts, and preserve historical sale snapshots. Maintain receipt layers continuously under MAV and FIFO; track immutable acquisition values separately from adjusted remaining carrying values. Never collapse receipt layers or restart them on a method change. MAV withdrawals need explicit layer-value reconciliation so future FIFO uses carrying values without changing prior COGS or inventory value.
+
 - Modal scroll behavior is a shared primitive concern. Keep `DialogContent` bounded by the dynamic viewport and vertically scrollable by default so every standard modal—including Tambah Satuan—inherits short-screen support; reserve per-modal internal scroll regions for specialized fixed-header/fixed-footer layouts.
 - Keep `/settings/import-data` focused on import history. Open the informative upload workflow from an explicit **Upload Data** action, and keep validation errors out of table rows; every import gets a **Lihat detail** action where metadata, results, references, and the complete error list belong.
 - Present the mutually exclusive Product and Opening Stock upload types as large, fully clickable selection cards with clear descriptions and a visible selected indicator, not as a compact dropdown. Keep native radio semantics and keyboard focus even when the requested visual resembles a checkbox.
@@ -279,3 +281,18 @@
 ## 2026-10-13 — Brainstorm before turning product exploration into a specification
 
 - When the user asks to brainstorm a new operating model, keep the response exploratory: surface alternative domain models, workflows, tradeoffs, and decision questions before changing the PRD. Do not convert the first plausible model into a requirement until the user chooses the direction.
+
+## 2026-10-19 — Theme redesigns must cover every application shell
+
+- When changing the product theme, audit the public landing page, split authentication layout, simple authentication layout, and authenticated admin shell together. Shared color tokens are not enough when a layout still carries hardcoded gradients or legacy accent colors; visually verify each shell before calling the redesign complete.
+
+## 2026-10-19 — Action lime is a fill, not a structural color
+
+- Keep `#b9ff66` for filled actions and compact active controls with dark-foundation foreground. Use PrimaPOS green `#0f8d59` for borders, rings, focus, and selected-card structure, then its darker `#0b7048` shade for small text or green fills with white text; translucent lime cannot carry state clearly on white.
+- A disabled option must still communicate its label and price. Do not lower the opacity of an entire pricing row; use a muted surface and muted text while preserving legibility.
+- Bind informational states explicitly to `brand` / `brand-dark` tokens instead of generic `primary`. Tabs, status badges, icons, progress bars, and selected-card borders must not change when the action-button color changes.
+
+## 2026-10-26 — Settings need a product-level information hierarchy
+
+- Group settings by user intent (business, operations, data, account), rather than putting every new feature under general settings. A consequential setting needs explained choices, current state, change impact, and saved/unsaved feedback; a full-width select alone is not a finished settings experience.
+- All settings pages must share the same layout-owned width and title/subtitle component as Pengaturan. Avoid per-page width overrides, nested page padding, and small section headings used as page titles.

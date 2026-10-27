@@ -27,6 +27,8 @@ class StockReceivingItemResource extends JsonResource
             'new_stock_label' => $this->new_stock_label,
             'unit_cost_label' => $this->unit_cost_label,
             'subtotal_label' => $this->subtotal_label,
+            'allocated_delivery_cost_label' => $this->allocated_delivery_cost_label,
+            'landed_subtotal_label' => $this->landed_subtotal_label,
         ];
     }
 }

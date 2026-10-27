@@ -16,7 +16,7 @@ class ProductCatalogService
         private readonly ProductBarcodeService $barcodes,
     ) {}
 
-    /** @param array{name: string, sku: string, cost_price: int|float|string, product_category_id?: int|null, minimum_stock: int|float|string, is_active: bool, image?: UploadedFile|null, image_crop?: array{left: float, top: float, width: float, height: float}|null, unit_name: string, unit_abbreviation: string, price: int|float|string, price_wholesale: int|float|string, allows_decimal_quantity?: bool, barcode?: string|null} $data */
+    /** @param array{name: string, sku: string, cost_price: int|float|string, product_category_id?: int|null, minimum_stock: int|float|string, is_active: bool, image?: UploadedFile|null, image_crop?: array{left: float, top: float, width: float, height: float}|null, units: list<array{name: string, abbreviation: string, conversion_quantity: int|float|string, price: int|float|string, price_wholesale: int|float|string, is_default_sale_unit: bool, is_default_purchase_unit: bool, allows_decimal_quantity: bool, barcode?: string|null}>} $data */
     public function create(array $data): Product
     {
         $imageKey = null;
@@ -24,9 +24,10 @@ class ProductCatalogService
 
         try {
             return DB::transaction(function () use ($data, &$imageKey, &$businessId): Product {
+                $baseData = $data['units'][0];
                 $product = Product::create([
                     'product_category_id' => $data['product_category_id'] ?? null,
-                    'name' => $data['name'], 'sku' => $data['sku'], 'unit' => $data['unit_abbreviation'],
+                    'name' => $data['name'], 'sku' => $data['sku'], 'unit' => $baseData['abbreviation'],
                     'cost_price' => $data['cost_price'], 'stock_quantity' => 0,
                     'minimum_stock' => $data['minimum_stock'], 'is_active' => $data['is_active'],
                 ]);
@@ -38,12 +39,16 @@ class ProductCatalogService
                 }
 
                 $base = $this->units->createBase($product, [
-                    'name' => $data['unit_name'], 'abbreviation' => $data['unit_abbreviation'],
-                    'price' => $data['price'], 'price_wholesale' => $data['price_wholesale'],
-                    'allows_decimal_quantity' => $data['allows_decimal_quantity'] ?? false,
+                    'name' => $baseData['name'], 'abbreviation' => $baseData['abbreviation'],
+                    'price' => $baseData['price'], 'price_wholesale' => $baseData['price_wholesale'],
+                    'allows_decimal_quantity' => $baseData['allows_decimal_quantity'],
                 ]);
-                if (filled($data['barcode'] ?? null)) {
-                    $this->barcodes->create($base, ['barcode' => (string) $data['barcode']]);
+                if (filled($baseData['barcode'] ?? null)) {
+                    $this->barcodes->create($base, ['barcode' => (string) $baseData['barcode']]);
+                }
+
+                foreach (array_slice($data['units'], 1) as $unitData) {
+                    $this->units->create($product, $unitData);
                 }
 
                 return $product->load(['category', 'units.barcodes', 'units.resolvablePrices']);

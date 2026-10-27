@@ -27,6 +27,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
     'product_sku', 'barcode', 'product_unit_id', 'unit_name', 'quantity', 'unit_refund_amount',
     'base_quantity', 'disposition', 'reason', 'notes', 'refund_amount', 'unit_cost',
     'original_unit_cost', 'cost_total',
+    'costing_method', 'inventory_costing_policy_id', 'merchandise_cost_total', 'delivery_cost_total',
 ])]
 class SaleReturnItem extends Model
 {

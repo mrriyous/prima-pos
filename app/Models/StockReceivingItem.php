@@ -41,6 +41,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
     'old_stock',
     'new_stock',
     'unit_cost',
+    'allocated_delivery_cost',
     'notes',
 ])]
 class StockReceivingItem extends Model
@@ -56,6 +57,16 @@ class StockReceivingItem extends Model
             'new_stock' => 'decimal:4',
             'unit_cost' => 'decimal:4',
         ];
+    }
+
+    public function getAllocatedDeliveryCostLabelAttribute(): string
+    {
+        return CashierShift::formatRupiah($this->allocated_delivery_cost);
+    }
+
+    public function getLandedSubtotalLabelAttribute(): ?string
+    {
+        return $this->subtotal === null ? null : CashierShift::formatRupiah((float) $this->subtotal + (float) $this->allocated_delivery_cost);
     }
 
     /** @return BelongsTo<StockReceiving, $this> */

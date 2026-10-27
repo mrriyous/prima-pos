@@ -33,6 +33,9 @@ class StockReceivingDetailResource extends JsonResource
             'completed_by' => $this->completedBy?->name,
             'completed_at' => $this->completed_at_label,
             'total_cost_label' => $this->total_cost_label,
+            'delivery_cost' => (float) $this->delivery_cost,
+            'delivery_cost_label' => $this->delivery_cost_label,
+            'landed_total_label' => $this->landed_total_label,
             'items' => $this->items->map(fn (StockReceivingItem $item): array => [
                 'id' => $item->id,
                 'product_id' => $item->product_id,
@@ -54,6 +57,8 @@ class StockReceivingDetailResource extends JsonResource
                 'new_stock_label' => $item->new_stock_label,
                 'unit_cost_label' => $item->unit_cost_label,
                 'subtotal_label' => $item->subtotal_label,
+                'allocated_delivery_cost_label' => $item->allocated_delivery_cost_label,
+                'landed_subtotal_label' => $item->landed_subtotal_label,
                 'notes' => $item->notes,
                 'units' => ProductUnitOptionResource::collection($item->unit_options)->resolve($request),
             ])->values(),

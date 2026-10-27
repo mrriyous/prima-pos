@@ -51,6 +51,7 @@ use Illuminate\Support\Carbon;
     'branch_id',
     'received_at',
     'supplier_name',
+    'delivery_cost',
     'reason',
     'notes',
     'status',
@@ -152,6 +153,16 @@ class StockReceiving extends Model
         }
 
         return CashierShift::formatRupiah($this->items->sum(fn (StockReceivingItem $item): float => (float) $item->subtotal));
+    }
+
+    public function getDeliveryCostLabelAttribute(): string
+    {
+        return CashierShift::formatRupiah($this->delivery_cost);
+    }
+
+    public function getLandedTotalLabelAttribute(): ?string
+    {
+        return $this->total_cost_label === null ? null : CashierShift::formatRupiah((float) $this->items->sum('subtotal') + (float) $this->delivery_cost);
     }
 
     public function getReceivedDateFormattedAttribute(): string
