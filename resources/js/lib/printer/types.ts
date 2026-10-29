@@ -13,6 +13,7 @@ export type PrinterPreferences = {
 };
 
 export type ReceiptItem = {
+    unit_price_formatted: string;
     name: string;
     quantity: number;
     unit: string | null;

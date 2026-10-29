@@ -4,6 +4,7 @@ namespace App\Services\Sales\Reports;
 
 use App\Contracts\Reports\ReportContract;
 use App\Support\Reports\ReportContext;
+use Illuminate\Support\Carbon;
 
 final class SalesSummaryReport implements ReportContract
 {
@@ -27,12 +28,12 @@ final class SalesSummaryReport implements ReportContract
             ->selectRaw('local_date, COUNT(*) as transaction_count, COALESCE(SUM(gross_subtotal), 0) as gross_sales, COALESCE(SUM(discount), 0) as discounts, COALESCE(SUM(total), 0) as sales')
             ->groupBy('local_date')
             ->get()
-            ->keyBy(fn ($row): string => (string) $row->local_date);
+            ->keyBy(fn ($row): string => Carbon::parse($row->local_date)->toDateString());
         $returnsByDay = (clone $returns)
             ->selectRaw('local_date, COALESCE(SUM(total_amount), 0) as returns')
             ->groupBy('local_date')
             ->get()
-            ->keyBy(fn ($row): string => (string) $row->local_date);
+            ->keyBy(fn ($row): string => Carbon::parse($row->local_date)->toDateString());
 
         $buckets = $this->reports->dayBuckets($context['from'], $context['to']);
         $netSeries = [];

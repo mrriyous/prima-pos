@@ -42,6 +42,7 @@ type Item = {
     sku: string;
     barcode: string | null;
     unit: string | null;
+    unit_abbreviation: string | null;
     quantity: number;
     quantity_label: string;
     returnable_quantity: number;
@@ -197,8 +198,9 @@ const receiptSale = computed((): ReceiptSale => ({
     change_amount_formatted: props.sale.change_amount_formatted,
     items: props.sale.items.map((item) => ({
         name: item.name,
+        unit_price_formatted: item.unit_price_formatted,
         quantity: item.quantity,
-        unit: item.unit,
+        unit: item.unit_abbreviation ?? item.unit,
         subtotal_formatted: item.subtotal_formatted,
         discount: item.discount,
         discount_formatted: item.discount_formatted,

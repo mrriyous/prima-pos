@@ -224,6 +224,7 @@ class Sale extends Model
     {
         return $this->load([
             'items.returnItems',
+            'items.productUnit',
             'cashier' => fn ($cashier) => $cashier->withTrashed(),
             'location' => fn ($location) => $location->withTrashed(),
             'payments',

@@ -37,6 +37,7 @@ const SAMPLE_SALE: ReceiptSale = {
     items: [
         {
             name: 'Contoh Produk dengan Nama Panjang 500 ml',
+            unit_price_formatted: 'Rp 10.000',
             quantity: 2,
             unit: 'pcs',
             subtotal_formatted: 'Rp 20.000',
@@ -46,6 +47,7 @@ const SAMPLE_SALE: ReceiptSale = {
         },
         {
             name: 'Produk Tanpa Diskon',
+            unit_price_formatted: 'Rp 10.000',
             quantity: 1,
             unit: 'pcs',
             subtotal_formatted: 'Rp 10.000',

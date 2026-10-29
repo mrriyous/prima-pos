@@ -296,3 +296,10 @@
 
 - Group settings by user intent (business, operations, data, account), rather than putting every new feature under general settings. A consequential setting needs explained choices, current state, change impact, and saved/unsaved feedback; a full-width select alone is not a finished settings experience.
 - All settings pages must share the same layout-owned width and title/subtitle component as Pengaturan. Avoid per-page width overrides, nested page padding, and small section headings used as page titles.
+
+## 2026-10-27 — Verify receipt formats across both applications
+
+- When describing the current receipt format, inspect the cashier app's receipt builder as well as the website renderer. The cashier app has unit-aware quantity formatting and weighed-item detail lines; do not generalize the website renderer's simpler layout to printed cashier receipts.
+- Receipt item requirements: always print the short unit beside the product name. Print the scanned barcode on the next row, falling back to SKU, with quantity and line amount alongside it.
+
+- Updated receipt layout: product name and short unit on the first row; quantity × unit price on the left and gross line total on the right of the second row. The latest approved example replaces the earlier barcode/SKU row.

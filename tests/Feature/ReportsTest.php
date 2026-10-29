@@ -100,13 +100,25 @@ class ReportsTest extends TestCase
                 $kpis->contains(fn (array $kpi): bool => $kpi['key'] === $key && (float) $kpi['value_raw'] === $value),
                 "$slug did not report $key as $value. Actual KPIs: ".$kpis->toJson(),
             );
+
+            if ($slug === 'sales-summary') {
+                $payload = $response->viewData('page')['props']['payload'];
+
+                $this->assertSame([10000.0], $payload['chart']['datasets'][0]['data']);
+                $this->assertSame(1, $payload['table']['rows'][0]['transactions']);
+                $this->assertSame('Rp 20.000', $payload['table']['rows'][0]['gross_sales']);
+                $this->assertSame('Rp 10.000', $payload['table']['rows'][0]['returns']);
+                $this->assertSame('Rp 10.000', $payload['table']['rows'][0]['net_sales']);
+            }
         }
 
         $this->actingAs($manager)->get(route('reports.show', ['reportSlug' => 'returns-and-voids', ...$query]))
             ->assertInertia(fn (Assert $page) => $page
                 ->where('payload.kpis', fn ($kpis): bool => collect($kpis)->contains(
                     fn (array $kpi): bool => $kpi['key'] === 'void_amount' && (float) $kpi['value_raw'] === 10000.0
-                )));
+                ))
+                ->where('payload.chart.datasets.0.data.0', 10000)
+                ->where('payload.chart.datasets.1.data.0', 10000));
     }
 
     public function test_report_csv_export_uses_the_active_filters(): void

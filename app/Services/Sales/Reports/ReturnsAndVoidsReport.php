@@ -5,6 +5,7 @@ namespace App\Services\Sales\Reports;
 use App\Contracts\Reports\ReportContract;
 use App\Models\SaleReturn;
 use App\Support\Reports\ReportContext;
+use Illuminate\Support\Carbon;
 
 final class ReturnsAndVoidsReport implements ReportContract
 {
@@ -24,7 +25,7 @@ final class ReturnsAndVoidsReport implements ReportContract
             ->selectRaw('local_date, type, COALESCE(SUM(total_amount), 0) as amount')
             ->groupBy('local_date', 'type')
             ->get()
-            ->groupBy(fn ($row): string => (string) $row->local_date);
+            ->groupBy(fn ($row): string => Carbon::parse($row->local_date)->toDateString());
         $buckets = $this->reports->dayBuckets($context['from'], $context['to']);
         $returnSeries = [];
         $voidSeries = [];

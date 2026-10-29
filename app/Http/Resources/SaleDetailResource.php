@@ -89,6 +89,7 @@ class SaleDetailResource extends JsonResource
                 'sku' => $item->product_sku,
                 'barcode' => $item->barcode,
                 'unit' => $item->unit_name,
+                'unit_abbreviation' => $item->productUnit?->abbreviation ?? $item->unit_name,
                 'quantity' => (float) $item->quantity,
                 'quantity_label' => $item->quantity_label,
                 'unit_price' => (float) $item->unit_price,

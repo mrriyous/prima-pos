@@ -73,14 +73,8 @@ export function saleReceiptLines(
 
     for (const item of sale.items) {
         const amount = toPrinterText(item.subtotal_formatted);
-        const [firstLine = '', ...overflow] = wrapPrinterText(
-            `${formatQuantity(item.quantity)}x ${item.name}`,
-            Math.max(1, width - amount.length - 1),
-        );
-        columns(firstLine, amount);
-        for (const line of wrapPrinterText(overflow.join(' '), width - 2)) {
-            columns(`  ${line}`, '');
-        }
+        text(`${item.name} ${item.unit ?? ''}`.trim());
+        columns(`${formatQuantity(item.quantity)}x ${item.unit_price_formatted}`, amount);
         if (item.discount > 0) {
             columns(
                 `  ${discountLabel('Disk', item.discount_percentage_label)}`,
